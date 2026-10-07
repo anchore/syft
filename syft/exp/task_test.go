@@ -13,6 +13,12 @@ import (
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
+	"github.com/anchore/syft/syft/source"
+)
+
+var (
+	imageSource     = source.Description{Metadata: source.ImageMetadata{}}
+	directorySource = source.Description{Metadata: source.DirectoryMetadata{}}
 )
 
 type taskTestCataloger struct {
@@ -54,13 +60,13 @@ func TestCatalogerConfigAPIsApplySelection(t *testing.T) {
 			WithSubSelections("python"),
 	)
 
-	names, err := ListCatalogers(config)
+	names, err := ListCatalogers(config, directorySource)
 	require.NoError(t, err)
 	assert.Contains(t, names, "python-package-cataloger")
 	assert.Contains(t, names, "python-installed-package-cataloger")
 	assert.NotContains(t, names, "ruby-gemfile-cataloger")
 
-	info, err := CatalogerInfo(config)
+	info, err := CatalogerInfo(config, directorySource)
 	require.NoError(t, err)
 	require.NotEmpty(t, info)
 	for _, catalogerInfo := range info {
@@ -82,7 +88,7 @@ func TestCatalogerInfoDescribesCustomCatalogers(t *testing.T) {
 		)).
 		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("custom"))
 
-	info, err := CatalogerInfo(config)
+	info, err := CatalogerInfo(config, directorySource)
 	require.NoError(t, err)
 	require.Len(t, info, 1)
 	assert.Equal(t, "custom-cataloger", info[0].Name)
@@ -136,4 +142,54 @@ func TestTaskCapabilitiesReturnsCopies(t *testing.T) {
 	assert.Contains(t, second.Selectors, "custom")
 	assert.Equal(t, "value", second.Capabilities[0].Default.([]any)[0].(map[string]any)["key"])
 	assert.Equal(t, "value", input.Capabilities[0].Default.([]any)[0].(map[string]any)["key"])
+}
+
+func TestListCatalogersUsesSourceDefaults(t *testing.T) {
+	tests := []struct {
+		name        string
+		selection   cataloging.SelectionRequest
+		src         source.Description
+		contains    []string
+		notContains []string
+	}{
+		{
+			name:        "image defaults",
+			src:         imageSource,
+			contains:    []string{"python-installed-package-cataloger"},
+			notContains: []string{"python-package-cataloger"},
+		},
+		{
+			name:     "directory defaults",
+			src:      directorySource,
+			contains: []string{"python-installed-package-cataloger", "python-package-cataloger"},
+		},
+		{
+			name:        "removal only keeps the source defaults",
+			selection:   cataloging.NewSelectionRequest().WithRemovals("python"),
+			src:         directorySource,
+			contains:    []string{"ruby-gemfile-cataloger"},
+			notContains: []string{"python-installed-package-cataloger", "python-package-cataloger"},
+		},
+		{
+			name:      "file tokens are accepted",
+			selection: cataloging.NewSelectionRequest().WithDefaults("directory", "file").WithRemovals("file"),
+			src:       directorySource,
+			contains:  []string{"python-package-cataloger"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := syft.DefaultCreateSBOMConfig().WithCatalogerSelection(tt.selection)
+
+			names, err := ListCatalogers(config, tt.src)
+			require.NoError(t, err)
+			for _, name := range tt.contains {
+				assert.Contains(t, names, name)
+			}
+			for _, name := range tt.notContains {
+				assert.NotContains(t, names, name)
+			}
+		})
+	}
 }

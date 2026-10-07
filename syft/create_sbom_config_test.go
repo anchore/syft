@@ -636,3 +636,57 @@ func TestCreateSBOMConfig_archiveTaskGroup(t *testing.T) {
 			"java's own squash-inlined depth must not be written to either")
 	})
 }
+
+// the exp listing goes through the task.SelectConfigCatalogerTasks bridge, this keeps it in lockstep with what
+// makeTaskGroups actually runs.
+func TestSelectConfigCatalogerTasksMatchesMakeTaskGroups(t *testing.T) {
+	imgSrc := source.Description{Metadata: source.ImageMetadata{}}
+	dirSrc := source.Description{Metadata: source.DirectoryMetadata{}}
+
+	tests := []struct {
+		name string
+		cfg  *CreateSBOMConfig
+		src  source.Description
+	}{
+		{name: "image defaults", cfg: DefaultCreateSBOMConfig(), src: imgSrc},
+		{name: "directory defaults", cfg: DefaultCreateSBOMConfig(), src: dirSrc},
+		{
+			name: "removal only",
+			cfg:  DefaultCreateSBOMConfig().WithCatalogerSelection(cataloging.NewSelectionRequest().WithRemovals("java")),
+			src:  dirSrc,
+		},
+		{
+			name: "sub-select with file tokens",
+			cfg:  DefaultCreateSBOMConfig().WithCatalogerSelection(cataloging.NewSelectionRequest().WithRemovals("file").WithSubSelections("python")),
+			src:  imgSrc,
+		},
+		{
+			name: "user catalogers",
+			cfg: DefaultCreateSBOMConfig().WithCatalogers(
+				pkgcataloging.NewAlwaysEnabledCatalogerReference(newDummyCataloger("persistent")),
+				pkgcataloging.NewCatalogerReference(newDummyCataloger("selectable"), []string{"directory"}),
+			),
+			src: dirSrc,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pkgTasks, _, _, err := tt.cfg.selectTasks(tt.src)
+			require.NoError(t, err)
+
+			catalogerTasks, err := task.SelectConfigCatalogerTasks(tt.cfg, tt.src)
+			require.NoError(t, err)
+
+			var want, got []string
+			for _, tsk := range pkgTasks {
+				want = append(want, tsk.Name())
+			}
+			for _, tsk := range catalogerTasks {
+				got = append(got, tsk.Name())
+			}
+			require.NotEmpty(t, got)
+			assert.Equal(t, want, got)
+		})
+	}
+}

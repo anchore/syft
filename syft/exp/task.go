@@ -12,6 +12,7 @@ import (
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
+	"github.com/anchore/syft/syft/source"
 )
 
 // Task describes a package cataloger before Syft constructs it.
@@ -116,9 +117,11 @@ func SelectCatalogerTasks(tasks []Task, selection cataloging.SelectionRequest) (
 	return result, nil
 }
 
-// ListCatalogers returns package cataloger names selected by the configuration.
-func ListCatalogers(config *syft.CreateSBOMConfig) ([]string, error) {
-	tasks, err := selectedConfigTasks(config)
+// ListCatalogers returns the package cataloger names a scan of the given source would run with this configuration.
+// The source only needs enough metadata to pick default selection tags, e.g.
+// source.Description{Metadata: source.ImageMetadata{}} or source.Description{Metadata: source.DirectoryMetadata{}}.
+func ListCatalogers(config *syft.CreateSBOMConfig, src source.Description) ([]string, error) {
+	tasks, err := selectedConfigTasks(config, src)
 	if err != nil {
 		return nil, err
 	}
@@ -131,9 +134,10 @@ func ListCatalogers(config *syft.CreateSBOMConfig) ([]string, error) {
 	return names, nil
 }
 
-// CatalogerInfo returns capability information for package catalogers selected by the configuration.
-func CatalogerInfo(config *syft.CreateSBOMConfig) ([]Capabilities, error) {
-	tasks, err := selectedConfigTasks(config)
+// CatalogerInfo returns capability information for the package catalogers a scan of the given source would run with
+// this configuration. See ListCatalogers for what the source needs to contain.
+func CatalogerInfo(config *syft.CreateSBOMConfig, src source.Description) ([]Capabilities, error) {
+	tasks, err := selectedConfigTasks(config, src)
 	if err != nil {
 		return nil, err
 	}
@@ -157,16 +161,12 @@ func CatalogerInfo(config *syft.CreateSBOMConfig) ([]Capabilities, error) {
 	return result, nil
 }
 
-func selectedConfigTasks(config *syft.CreateSBOMConfig) ([]Task, error) {
+func selectedConfigTasks(config *syft.CreateSBOMConfig, src source.Description) ([]Task, error) {
 	if config == nil {
 		return nil, fmt.Errorf("create SBOM config is nil")
 	}
 
-	internalTasks, err := config.CatalogerTasks()
-	if err != nil {
-		return nil, err
-	}
-	selectedTasks, err := task.SelectCatalogerTasks(internalTasks, config.CatalogerSelectionRequest())
+	selectedTasks, err := task.SelectConfigCatalogerTasks(config, src)
 	if err != nil {
 		return nil, err
 	}
