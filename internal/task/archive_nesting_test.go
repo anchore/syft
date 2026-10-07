@@ -411,7 +411,7 @@ func markerTask() Task {
 // javaTask is the java archive cataloger as the cataloging factory builds it, so a jar is met as a jar
 // wherever it sits in a chain.
 func javaTask() Task {
-	return NewPackageTask(CatalogingFactoryConfig{}, java.NewArchiveCataloger(java.DefaultArchiveCatalogerConfig()))
+	return NewPackageTask(CatalogingFactoryConfig{}, NewCatalogerTask(java.NewArchiveCataloger(java.DefaultArchiveCatalogerConfig())))
 }
 
 // fileMetadataTask records every file, so each file inside an archive gets an archive-to-file edge.

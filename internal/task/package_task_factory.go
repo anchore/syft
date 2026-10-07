@@ -26,7 +26,7 @@ import (
 // PackageFactory describes a package cataloger task and creates its cataloger.
 type PackageFactory interface {
 	Factory
-	Cataloger(CatalogingFactoryConfig) pkg.Cataloger
+	CatalogerTask(CatalogingFactoryConfig) CatalogerTask
 }
 
 type packageFactory struct {
@@ -57,45 +57,30 @@ func (f packageFactory) Selectors() []string {
 	return selectors(f.name, append(slices.Clone(f.tags), pkgcataloging.PackageTag)...)
 }
 
-func (f packageFactory) Cataloger(cfg CatalogingFactoryConfig) pkg.Cataloger {
-	return f.catalogerFactory(cfg)
+// CatalogerTask describes the cataloger for the given config without constructing it.
+func (f packageFactory) CatalogerTask(cfg CatalogingFactoryConfig) CatalogerTask {
+	return NewCatalogerTaskFactory(f.name, func() pkg.Cataloger {
+		return f.catalogerFactory(cfg)
+	}, f.tags...)
 }
 
 func (f packageFactory) Task(cfg CatalogingFactoryConfig) Task {
-	return NewPackageTaskFromFactory(cfg, f.name, f.catalogerFactory, f.tags...)
+	return NewPackageTask(cfg, f.CatalogerTask(cfg))
 }
 
-// NewPackageTask creates a Task function for a generic pkg.Cataloger, honoring the common configuration options.
-func NewPackageTask(cfg CatalogingFactoryConfig, c pkg.Cataloger, tags ...string) Task {
-	if c == nil {
-		return nil
-	}
-
-	return NewPackageTaskFromFactory(cfg, c.Name(), func(CatalogingFactoryConfig) pkg.Cataloger {
-		return c
-	}, tags...)
-}
-
-// NewPackageTaskFromFactory creates a package task without constructing its cataloger.
-func NewPackageTaskFromFactory(cfg CatalogingFactoryConfig, name string, catalogerFactory func(CatalogingFactoryConfig) pkg.Cataloger, tags ...string) Task {
-	if catalogerFactory == nil {
-		return nil
-	}
+// NewPackageTask creates the scan Task for a package cataloger: progress reporting plus CatalogPackages, with results
+// added to the SBOM. The cataloger is not constructed until the task runs.
+func NewPackageTask(cfg CatalogingFactoryConfig, catalogerTask CatalogerTask) Task {
+	name := catalogerTask.Name()
 
 	fn := func(ctx context.Context, resolver file.Resolver, sbom sbomsync.Builder) error {
-		c := catalogerFactory(cfg)
-		if c == nil {
-			return nil
-		}
-
-		catalogerName := c.Name()
-		log.WithFields("name", catalogerName).Trace("starting package cataloger")
+		log.WithFields("name", name).Trace("starting package cataloger")
 
 		info := monitor.GenericTask{
 			Title: monitor.Title{
-				Default: prettyName(catalogerName),
+				Default: prettyName(name),
 			},
-			ID:            catalogerName,
+			ID:            name,
 			ParentID:      monitor.PackageCatalogingTaskID,
 			Context:       "",
 			HideOnSuccess: true,
@@ -103,26 +88,39 @@ func NewPackageTaskFromFactory(cfg CatalogingFactoryConfig, name string, catalog
 
 		t := bus.StartCatalogerTask(ctx, info, -1, "")
 
-		pkgs, relationships, err := c.Catalog(ctx, resolver)
-
-		log.WithFields("cataloger", catalogerName).Debugf("discovered %d packages", len(pkgs))
-
-		pkgs, relationships = finalizePkgCatalogerResults(cfg, resolver, catalogerName, pkgs, relationships)
-
-		pkgs, relationships = applyCompliance(cfg.ComplianceConfig, pkgs, relationships)
+		pkgs, relationships, err := CatalogPackages(ctx, cfg, resolver, catalogerTask)
 
 		sbom.AddPackages(pkgs...)
 		sbom.AddRelationships(relationships...)
 		t.Add(int64(len(pkgs)))
 
 		t.SetCompleted()
-		log.WithFields("name", catalogerName).Trace("package cataloger completed")
+		log.WithFields("name", name).Trace("package cataloger completed")
 
 		return err
 	}
-	tags = append(slices.Clone(tags), pkgcataloging.PackageTag)
 
-	return NewTask(name, fn, tags...)
+	return NewTask(name, fn, catalogerTask.Tags()...)
+}
+
+// CatalogPackages constructs and runs the task's cataloger, then applies the post-processing every package cataloger
+// gets during a scan (FoundBy, CPE generation, license content rules, file ownership, compliance, etc).
+func CatalogPackages(ctx context.Context, cfg CatalogingFactoryConfig, resolver file.Resolver, catalogerTask CatalogerTask) ([]pkg.Package, []artifact.Relationship, error) {
+	c, err := catalogerTask.cataloger()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	catalogerName := c.Name()
+	pkgs, relationships, err := c.Catalog(ctx, resolver)
+
+	log.WithFields("cataloger", catalogerName).Debugf("discovered %d packages", len(pkgs))
+
+	pkgs, relationships = finalizePkgCatalogerResults(cfg, resolver, catalogerName, pkgs, relationships)
+
+	pkgs, relationships = applyCompliance(cfg.ComplianceConfig, pkgs, relationships)
+
+	return pkgs, relationships, err
 }
 
 func finalizePkgCatalogerResults(cfg CatalogingFactoryConfig, resolver file.PathResolver, catalogerName string, pkgs []pkg.Package, relationships []artifact.Relationship) ([]pkg.Package, []artifact.Relationship) {

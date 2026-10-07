@@ -12,7 +12,6 @@ import (
 	"github.com/anchore/syft/syft/cataloging/filecataloging"
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
 	"github.com/anchore/syft/syft/file"
-	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/sbom"
 	"github.com/anchore/syft/syft/source"
 )
@@ -454,11 +453,7 @@ func (c *CreateSBOMConfig) catalogerTasks(cfg task.CatalogingFactoryConfig) (tas
 			continue
 		}
 
-		name := packageFactory.Name()
-		factory := packageFactory
-		catalogerTasks = append(catalogerTasks, task.NewCatalogerTaskFactory(name, func() pkg.Cataloger {
-			return factory.Cataloger(cfg)
-		}, packageFactory.Selectors()...))
+		catalogerTasks = append(catalogerTasks, packageFactory.CatalogerTask(cfg))
 	}
 
 	for _, catalogerRef := range c.packageCatalogerReferences {
@@ -485,7 +480,7 @@ func (c *CreateSBOMConfig) catalogerTasks(cfg task.CatalogingFactoryConfig) (tas
 func packageTasks(catalogerTasks task.CatalogerTasks, cfg task.CatalogingFactoryConfig) []task.Task {
 	result := make([]task.Task, 0, len(catalogerTasks))
 	for _, catalogerTask := range catalogerTasks {
-		result = append(result, task.NewPackageTask(cfg, catalogerTask, catalogerTask.Tags()...))
+		result = append(result, task.NewPackageTask(cfg, catalogerTask))
 	}
 	return result
 }

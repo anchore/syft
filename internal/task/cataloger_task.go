@@ -9,8 +9,8 @@ import (
 
 	"github.com/scylladb/go-set/strset"
 
+	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/internal/sbomsync"
-	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
 	"github.com/anchore/syft/syft/file"
@@ -75,18 +75,24 @@ func (t CatalogerTask) AlwaysEnabled() bool {
 	return t.alwaysEnabled
 }
 
-// Catalog constructs and runs the package cataloger.
-func (t CatalogerTask) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
+// cataloger constructs the package cataloger for this task.
+func (t CatalogerTask) cataloger() (pkg.Cataloger, error) {
 	if t.catalogerFactory == nil {
-		return nil, nil, fmt.Errorf("cataloger task %q has no cataloger factory", t.name)
+		return nil, fmt.Errorf("cataloger task %q has no cataloger factory", t.name)
 	}
 
 	cataloger := t.catalogerFactory()
 	if cataloger == nil {
-		return nil, nil, fmt.Errorf("cataloger task %q constructed a nil cataloger", t.name)
+		return nil, fmt.Errorf("cataloger task %q constructed a nil cataloger", t.name)
 	}
 
-	return cataloger.Catalog(ctx, resolver)
+	if cataloger.Name() != t.name {
+		// the task name drives selection and the cataloger manifest while the cataloger name drives FoundBy, so a
+		// mismatch means the SBOM disagrees with itself about which cataloger found what
+		log.WithFields("task", t.name, "cataloger", cataloger.Name()).Warn("cataloger name does not match its task name")
+	}
+
+	return cataloger, nil
 }
 
 // Validate checks that all tasks have unique, non-empty names.

@@ -91,9 +91,11 @@ func (t Task) AlwaysEnabled() bool {
 	return t.catalogerTask.AlwaysEnabled()
 }
 
-// Catalog constructs and runs the package cataloger.
+// Catalog constructs and runs the package cataloger, applying the same post-processing a scan does (FoundBy, CPE
+// generation, license content rules, file ownership, compliance, etc).
 func (t Task) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
-	return t.catalogerTask.Catalog(ctx, resolver)
+	// ponytail: always syft's default cataloging config, take one as an argument once tasks can come from a CreateSBOMConfig
+	return task.CatalogPackages(ctx, task.DefaultCatalogingFactoryConfig(), resolver, t.catalogerTask)
 }
 
 // SelectCatalogerTasks returns matching tasks without constructing catalogers.

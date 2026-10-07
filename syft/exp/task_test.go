@@ -23,6 +23,7 @@ var (
 
 type taskTestCataloger struct {
 	name string
+	pkgs []pkg.Package
 }
 
 func (c taskTestCataloger) Name() string {
@@ -30,7 +31,7 @@ func (c taskTestCataloger) Name() string {
 }
 
 func (c taskTestCataloger) Catalog(context.Context, file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
-	return nil, nil, nil
+	return c.pkgs, nil, nil
 }
 
 func TestSelectCatalogerTasksDoesNotConstructCatalogers(t *testing.T) {
@@ -192,4 +193,17 @@ func TestListCatalogersUsesSourceDefaults(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTaskCatalogAppliesScanPostProcessing(t *testing.T) {
+	catalogerTask := NewCatalogerTask(taskTestCataloger{
+		name: "custom-cataloger",
+		pkgs: []pkg.Package{{Name: "a", Version: "1.0", Type: pkg.NpmPkg}},
+	})
+
+	pkgs, _, err := catalogerTask.Catalog(context.Background(), file.NewMockResolverForPaths())
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "custom-cataloger", pkgs[0].FoundBy)
+	assert.NotEmpty(t, pkgs[0].CPEs)
 }

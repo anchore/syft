@@ -7,14 +7,18 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wagoodman/go-progress"
 
 	"github.com/anchore/syft/internal/archive"
 	"github.com/anchore/syft/internal/testutils"
+	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/cpe"
+	"github.com/anchore/syft/syft/event/monitor"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
+	"github.com/anchore/syft/syft/sbom"
 )
 
 func TestDefaultPackageTaskFactoriesDescribeConstructedTasks(t *testing.T) {
@@ -25,8 +29,8 @@ func TestDefaultPackageTaskFactoriesDescribeConstructedTasks(t *testing.T) {
 			packageFactory, ok := factory.(PackageFactory)
 			require.True(t, ok)
 
-			cataloger := packageFactory.Cataloger(cfg)
-			require.NotNil(t, cataloger)
+			cataloger, err := packageFactory.CatalogerTask(cfg).cataloger()
+			require.NoError(t, err)
 			assert.Equal(t, factory.Name(), cataloger.Name())
 
 			tsk := factory.Task(cfg)
@@ -52,6 +56,17 @@ func TestPackageFactoryTaskDoesNotConstructCataloger(t *testing.T) {
 	require.NotNil(t, tsk)
 	assert.Equal(t, "test-cataloger", tsk.Name())
 	assert.Zero(t, constructed)
+}
+
+func TestPackageTaskErrorsOnNilCataloger(t *testing.T) {
+	factory := newPackageTaskFactory("nil-cataloger", func(CatalogingFactoryConfig) pkg.Cataloger {
+		return nil
+	})
+
+	err := RunTask(context.Background(), factory.Task(DefaultCatalogingFactoryConfig()), nil, sbomsync.NewBuilder(&sbom.SBOM{}), &monitor.TaskProgress{
+		Manual: progress.NewManual(-1),
+	})
+	require.ErrorContains(t, err, `cataloger task "nil-cataloger" constructed a nil cataloger`)
 }
 
 func Test_hasAuthoritativeCPE(t *testing.T) {
