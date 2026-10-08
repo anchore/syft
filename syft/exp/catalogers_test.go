@@ -2,6 +2,7 @@ package exp
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,18 +32,19 @@ func (c taskTestCataloger) Name() string {
 }
 
 func (c taskTestCataloger) Catalog(context.Context, file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
-	return c.pkgs, nil, nil
+	// post-processing mutates the returned slice, so hand out a copy each call
+	return slices.Clone(c.pkgs), nil, nil
 }
 
-func TestSelectCatalogerTasksDoesNotConstructCatalogers(t *testing.T) {
+func TestSelectPackageCatalogersDoesNotConstructCatalogers(t *testing.T) {
 	constructed := 0
-	catalogerTask := NewCatalogerTaskFactory("custom-cataloger", func() pkg.Cataloger {
+	cataloger := SelectablePackageCataloger(LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger {
 		constructed++
 		return taskTestCataloger{name: "custom-cataloger"}
-	}, WithTags("custom"))
+	}), "custom")
 
-	selected, err := SelectCatalogerTasks(
-		[]Task{catalogerTask},
+	selected, err := SelectPackageCatalogers(
+		[]pkg.Cataloger{cataloger},
 		cataloging.NewSelectionRequest().WithDefaults("custom"),
 	)
 	require.NoError(t, err)
@@ -96,25 +98,14 @@ func TestCatalogerInfoOmitsCatalogersWithoutCapabilities(t *testing.T) {
 	info, err := CatalogerInfo(config, directorySource)
 	require.NoError(t, err)
 	assert.Empty(t, info)
-
-	_, ok := NewCatalogerTask(taskTestCataloger{name: "custom-cataloger"}).Capabilities()
-	assert.False(t, ok)
 }
 
-func TestSelectCatalogerTasksIncludesAlwaysEnabledTasks(t *testing.T) {
-	persistent := NewCatalogerTaskFactory(
-		"persistent-cataloger",
-		func() pkg.Cataloger { return taskTestCataloger{name: "persistent-cataloger"} },
-		AlwaysEnabled(),
-	)
-	selectable := NewCatalogerTaskFactory(
-		"selected-cataloger",
-		func() pkg.Cataloger { return taskTestCataloger{name: "selected-cataloger"} },
-		WithTags("selected"),
-	)
+func TestSelectPackageCatalogersIncludesAlwaysEnabled(t *testing.T) {
+	persistent := AlwaysEnabled(taskTestCataloger{name: "persistent-cataloger"})
+	selectable := SelectablePackageCataloger(taskTestCataloger{name: "selected-cataloger"}, "selected")
 
-	selected, err := SelectCatalogerTasks(
-		[]Task{persistent, selectable},
+	selected, err := SelectPackageCatalogers(
+		[]pkg.Cataloger{persistent, selectable},
 		cataloging.NewSelectionRequest().WithDefaults("selected"),
 	)
 	require.NoError(t, err)
@@ -173,15 +164,40 @@ func TestListCatalogersUsesSourceDefaults(t *testing.T) {
 	}
 }
 
-func TestTaskCatalogAppliesScanPostProcessing(t *testing.T) {
-	catalogerTask := NewCatalogerTask(taskTestCataloger{
+func TestCatalogPackagesUsesConfig(t *testing.T) {
+	cataloger := taskTestCataloger{
 		name: "custom-cataloger",
 		pkgs: []pkg.Package{{Name: "a", Version: "1.0", Type: pkg.NpmPkg}},
-	})
+	}
 
-	pkgs, _, err := catalogerTask.Catalog(context.Background(), file.NewMockResolverForPaths())
-	require.NoError(t, err)
-	require.Len(t, pkgs, 1)
-	assert.Equal(t, "custom-cataloger", pkgs[0].FoundBy)
-	assert.NotEmpty(t, pkgs[0].CPEs)
+	tests := []struct {
+		name     string
+		config   *syft.CreateSBOMConfig
+		wantCPEs bool
+	}{
+		{
+			name:     "defaults generate CPEs",
+			config:   syft.DefaultCreateSBOMConfig(),
+			wantCPEs: true,
+		},
+		{
+			name:   "config disables CPE generation",
+			config: syft.DefaultCreateSBOMConfig().WithDataGenerationConfig(cataloging.DataGenerationConfig{GenerateCPEs: false}),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pkgs, _, err := CatalogPackages(context.Background(), tt.config, file.NewMockResolverForPaths(), cataloger)
+			require.NoError(t, err)
+			require.Len(t, pkgs, 1)
+			assert.Equal(t, "custom-cataloger", pkgs[0].FoundBy)
+			assert.Equal(t, tt.wantCPEs, len(pkgs[0].CPEs) > 0)
+		})
+	}
+}
+
+func TestCatalogPackagesRequiresConfig(t *testing.T) {
+	_, _, err := CatalogPackages(context.Background(), nil, nil, taskTestCataloger{name: "custom-cataloger"})
+	require.ErrorContains(t, err, "config is nil")
 }

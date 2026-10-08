@@ -47,14 +47,14 @@ func AlwaysEnabled(c pkg.Cataloger) pkg.Cataloger {
 	return s
 }
 
-// PackageCatalogerTags returns the selection tags for a package cataloger (just the name and "package" tag if it was
+// packageCatalogerTags returns the selection tags for a package cataloger (just the name and "package" tag if it was
 // never decorated with SelectablePackageCataloger).
-func PackageCatalogerTags(c pkg.Cataloger) []string {
+func packageCatalogerTags(c pkg.Cataloger) []string {
 	return slices.Clone(asSelectable(c).tags)
 }
 
-// IsAlwaysEnabled reports whether the package cataloger was decorated with AlwaysEnabled.
-func IsAlwaysEnabled(c pkg.Cataloger) bool {
+// isAlwaysEnabled reports whether the package cataloger was decorated with AlwaysEnabled.
+func isAlwaysEnabled(c pkg.Cataloger) bool {
 	return asSelectable(c).alwaysEnabled
 }
 
@@ -136,7 +136,7 @@ func SelectPackageCatalogers(catalogers []pkg.Cataloger, fileTasks []Task, req c
 	var selectable, persistent []pkg.Cataloger
 	byName := make(map[string]pkg.Cataloger, len(catalogers))
 	for _, c := range catalogers {
-		if IsAlwaysEnabled(c) {
+		if isAlwaysEnabled(c) {
 			persistent = append(persistent, c)
 			continue
 		}
@@ -155,7 +155,7 @@ func SelectPackageCatalogers(catalogers []pkg.Cataloger, fileTasks []Task, req c
 		// selection only looks at names and tags, so a no-op task stands in for the cataloger
 		selectionTasks = append(selectionTasks, NewTask(c.Name(), func(context.Context, file.Resolver, sbomsync.Builder) error {
 			return nil
-		}, PackageCatalogerTags(c)...))
+		}, packageCatalogerTags(c)...))
 	}
 
 	groups, selection, err := SelectInGroups([][]Task{selectionTasks, fileTasks}, req)

@@ -72,14 +72,14 @@ func TestSelectablePackageCatalogerMergesInsteadOfNesting(t *testing.T) {
 	first := SelectablePackageCataloger(base, "a")
 	second := AlwaysEnabled(SelectablePackageCataloger(first, "b"))
 
-	assert.Equal(t, []string{"a", "package"}, PackageCatalogerTags(first))
-	assert.Equal(t, []string{"a", "b", "package"}, PackageCatalogerTags(second))
-	assert.False(t, IsAlwaysEnabled(first))
-	assert.True(t, IsAlwaysEnabled(second))
+	assert.Equal(t, []string{"a", "package"}, packageCatalogerTags(first))
+	assert.Equal(t, []string{"a", "b", "package"}, packageCatalogerTags(second))
+	assert.False(t, isAlwaysEnabled(first))
+	assert.True(t, isAlwaysEnabled(second))
 	assert.Equal(t, base, second.(*selectablePackageCataloger).cataloger)
 
 	// undecorated catalogers still get the default tags
-	assert.Equal(t, []string{"package"}, PackageCatalogerTags(base))
+	assert.Equal(t, []string{"package"}, packageCatalogerTags(base))
 }
 
 func TestValidatePackageCatalogers(t *testing.T) {

@@ -100,7 +100,7 @@ func NewPackageTask(cfg CatalogingFactoryConfig, cataloger pkg.Cataloger) Task {
 		return err
 	}
 
-	return NewTask(name, fn, PackageCatalogerTags(cataloger)...)
+	return NewTask(name, fn, packageCatalogerTags(cataloger)...)
 }
 
 // CatalogPackages runs the package cataloger, then applies the post-processing every package cataloger gets during a

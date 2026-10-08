@@ -378,13 +378,28 @@ func finalTaskSelectionRequest(req cataloging.SelectionRequest, src source.Descr
 func init() {
 	// let syft/exp share the selection path used by CreateSBOM without exporting more of CreateSBOMConfig
 	task.SelectConfigPackageCatalogers = func(config any, src source.Description) ([]pkg.Cataloger, error) {
-		c, ok := config.(*CreateSBOMConfig)
-		if !ok || c == nil {
-			return nil, fmt.Errorf("expected a non-nil *syft.CreateSBOMConfig, got %T", config)
+		c, err := asCreateSBOMConfig(config)
+		if err != nil {
+			return nil, err
 		}
 		catalogers, _, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
 		return catalogers, err
 	}
+	task.ConfigCatalogingFactoryConfig = func(config any) (task.CatalogingFactoryConfig, error) {
+		c, err := asCreateSBOMConfig(config)
+		if err != nil {
+			return task.CatalogingFactoryConfig{}, err
+		}
+		return c.catalogingFactoryConfig(), nil
+	}
+}
+
+func asCreateSBOMConfig(config any) (*CreateSBOMConfig, error) {
+	c, ok := config.(*CreateSBOMConfig)
+	if !ok || c == nil {
+		return nil, fmt.Errorf("expected a non-nil *syft.CreateSBOMConfig, got %T", config)
+	}
+	return c, nil
 }
 
 // selectCatalogers returns the package catalogers (not yet constructed) and file tasks a scan of the given source
