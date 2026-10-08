@@ -29,7 +29,9 @@ func TestDefaultPackageTaskFactoriesDescribeConstructedTasks(t *testing.T) {
 			packageFactory, ok := factory.(PackageFactory)
 			require.True(t, ok)
 
-			cataloger, err := packageFactory.CatalogerTask(cfg).cataloger()
+			lazy, ok := packageFactory.PackageCataloger(cfg).(*selectablePackageCataloger).cataloger.(*lazyPackageCataloger)
+			require.True(t, ok)
+			cataloger, err := lazy.construct()
 			require.NoError(t, err)
 			assert.Equal(t, factory.Name(), cataloger.Name())
 

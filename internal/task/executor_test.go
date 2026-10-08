@@ -35,7 +35,7 @@ func Test_RunTask_GenericParserPanicBecomesUnknown(t *testing.T) {
 		}, "executor_test.go")
 	s := &sbom.SBOM{}
 
-	err := RunTask(context.Background(), NewPackageTask(DefaultCatalogingFactoryConfig(), NewCatalogerTask(c)), file.NewMockResolverForPaths("executor_test.go"), sbomsync.NewBuilder(s), &monitor.TaskProgress{
+	err := RunTask(context.Background(), NewPackageTask(DefaultCatalogingFactoryConfig(), c), file.NewMockResolverForPaths("executor_test.go"), sbomsync.NewBuilder(s), &monitor.TaskProgress{
 		Manual: progress.NewManual(-1),
 	})
 

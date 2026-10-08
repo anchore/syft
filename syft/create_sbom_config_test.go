@@ -637,9 +637,9 @@ func TestCreateSBOMConfig_archiveTaskGroup(t *testing.T) {
 	})
 }
 
-// the exp listing goes through the task.SelectConfigCatalogerTasks bridge, this keeps it in lockstep with what
+// the exp listing goes through the task.SelectConfigPackageCatalogers bridge, this keeps it in lockstep with what
 // makeTaskGroups actually runs.
-func TestSelectConfigCatalogerTasksMatchesMakeTaskGroups(t *testing.T) {
+func TestSelectConfigPackageCatalogersMatchesMakeTaskGroups(t *testing.T) {
 	imgSrc := source.Description{Metadata: source.ImageMetadata{}}
 	dirSrc := source.Description{Metadata: source.DirectoryMetadata{}}
 
@@ -675,14 +675,14 @@ func TestSelectConfigCatalogerTasksMatchesMakeTaskGroups(t *testing.T) {
 			pkgTasks, _, _, err := tt.cfg.selectTasks(tt.src)
 			require.NoError(t, err)
 
-			catalogerTasks, err := task.SelectConfigCatalogerTasks(tt.cfg, tt.src)
+			catalogers, err := task.SelectConfigPackageCatalogers(tt.cfg, tt.src)
 			require.NoError(t, err)
 
 			var want, got []string
 			for _, tsk := range pkgTasks {
 				want = append(want, tsk.Name())
 			}
-			for _, tsk := range catalogerTasks {
+			for _, tsk := range catalogers {
 				got = append(got, tsk.Name())
 			}
 			require.NotEmpty(t, got)

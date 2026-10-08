@@ -8,8 +8,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/capabilities/internal"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/pkg/cataloger/binary"
 )
 
@@ -143,7 +144,7 @@ func TestMergeConfigSections(t *testing.T) {
 				map[string][]string{},
 				map[string][]string{},
 				[]binary.Classifier{},
-				[]capabilities.CatalogerInfo{},
+				[]internalcaps.CatalogerInfo{},
 				tt.existingDoc,
 				tt.newConfigs,
 				tt.newAppConfigs,
@@ -243,7 +244,7 @@ func TestMergePreservesManualCapabilities(t *testing.T) {
 				Type: "generic",
 				Parsers: []capabilities.Parser{
 					{
-						ParserFunction: "parseTest",
+						Function: "parseTest",
 						Capabilities: capabilities.CapabilitySet{
 							{Name: "license", Default: true}, // manual value
 						},
@@ -259,9 +260,9 @@ func TestMergePreservesManualCapabilities(t *testing.T) {
 			Type: "generic",
 			Parsers: []DiscoveredParser{
 				{
-					ParserFunction: "parseTest",
-					Method:         "glob",
-					Criteria:       []string{"**/*.test"},
+					Function: "parseTest",
+					Method:   "glob",
+					Criteria: []string{"**/*.test"},
 				},
 			},
 		},
@@ -280,7 +281,7 @@ func TestMergePreservesManualCapabilities(t *testing.T) {
 		map[string][]string{},
 		map[string][]string{},
 		[]binary.Classifier{},
-		[]capabilities.CatalogerInfo{
+		[]internalcaps.CatalogerInfo{
 			{Name: "test-cataloger", Selectors: []string{"test"}},
 		},
 		existingDoc,
@@ -354,9 +355,9 @@ func TestCatalogerConfigFieldUpdatedForNewCatalogers(t *testing.T) {
 						Type: "generic",
 						Parsers: []DiscoveredParser{
 							{
-								ParserFunction: "parseTest",
-								Method:         "glob",
-								Criteria:       []string{"**/*.test"},
+								Function: "parseTest",
+								Method:   "glob",
+								Criteria: []string{"**/*.test"},
 							},
 						},
 					},
@@ -367,7 +368,7 @@ func TestCatalogerConfigFieldUpdatedForNewCatalogers(t *testing.T) {
 					map[string][]string{},
 					map[string][]string{},
 					[]binary.Classifier{},
-					[]capabilities.CatalogerInfo{
+					[]internalcaps.CatalogerInfo{
 						{Name: tt.catalogerName, Selectors: []string{"test"}},
 					},
 					&capabilities.Document{Catalogers: []capabilities.CatalogerEntry{}},
@@ -387,7 +388,7 @@ func TestCatalogerConfigFieldUpdatedForNewCatalogers(t *testing.T) {
 					map[string][]string{},
 					map[string][]string{},
 					[]binary.Classifier{},
-					[]capabilities.CatalogerInfo{
+					[]internalcaps.CatalogerInfo{
 						{Name: tt.catalogerName, Selectors: []string{"test"}},
 					},
 					&capabilities.Document{Catalogers: []capabilities.CatalogerEntry{}},

@@ -1,3 +1,7 @@
+// Package capabilities is the model for the capabilities.yaml files that live next to each package cataloger (see
+// syft/pkg/cataloger/README.md): what each cataloger detects, parses, emits, and which package data it can populate.
+//
+// APIs in this package can change or be removed without notice.
 package capabilities
 
 // ArtifactDetectionMethod specifies the type of artifact detection mechanism
@@ -89,7 +93,7 @@ type CatalogerEntry struct {
 
 // Parser represents a parser function and its artifact detection criteria for generic catalogers
 type Parser struct {
-	ParserFunction  string        `yaml:"function" json:"function"`                                       // AUTO-GENERATED (used as preservation key)
+	Function        string        `yaml:"function" json:"function"`                                       // AUTO-GENERATED (used as preservation key)
 	Detector        Detector      `yaml:"detector" json:"detector"`                                       // AUTO-GENERATED - how artifacts are detected
 	MetadataTypes   []string      `yaml:"metadata_types,omitempty" json:"metadata_types,omitempty"`       // AUTO-GENERATED - pkg metadata types emitted by this parser
 	PackageTypes    []string      `yaml:"package_types,omitempty" json:"package_types,omitempty"`         // AUTO-GENERATED - package types emitted by this parser

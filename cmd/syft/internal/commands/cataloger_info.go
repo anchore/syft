@@ -19,9 +19,10 @@ import (
 	"github.com/anchore/clio"
 	"github.com/anchore/syft/cmd/syft/internal/options"
 	"github.com/anchore/syft/internal/bus"
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/task"
 	"github.com/anchore/syft/syft/cataloging"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	_ "github.com/anchore/syft/syft/pkg/cataloger" // register all cataloger capabilities, otherwise the info command will not function
 )
 
@@ -158,7 +159,7 @@ func CatalogerCaps(app clio.Application) *cobra.Command {
 }
 
 func runCatalogerInfo(opts *catalogerInfoOptions) error {
-	doc, err := capabilities.LoadDocument()
+	doc, err := internalcaps.LoadDocument()
 	if err != nil {
 		return fmt.Errorf("unable to load cataloger capabilities: %w", err)
 	}

@@ -80,7 +80,7 @@ func TestCatalogerConfigAPIsApplySelection(t *testing.T) {
 	t.Fatal("python-package-cataloger capability information not found")
 }
 
-func TestCatalogerInfoDescribesCustomCatalogers(t *testing.T) {
+func TestCatalogerInfoOmitsCatalogersWithoutCapabilities(t *testing.T) {
 	config := syft.DefaultCreateSBOMConfig().
 		WithoutCatalogers().
 		WithCatalogers(pkgcataloging.NewCatalogerReference(
@@ -89,12 +89,16 @@ func TestCatalogerInfoDescribesCustomCatalogers(t *testing.T) {
 		)).
 		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("custom"))
 
+	names, err := ListCatalogers(config, directorySource)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"custom-cataloger"}, names)
+
 	info, err := CatalogerInfo(config, directorySource)
 	require.NoError(t, err)
-	require.Len(t, info, 1)
-	assert.Equal(t, "custom-cataloger", info[0].Name)
-	assert.Equal(t, "custom", info[0].Type)
-	assert.Contains(t, info[0].Selectors, "custom")
+	assert.Empty(t, info)
+
+	_, ok := NewCatalogerTask(taskTestCataloger{name: "custom-cataloger"}).Capabilities()
+	assert.False(t, ok)
 }
 
 func TestSelectCatalogerTasksIncludesAlwaysEnabledTasks(t *testing.T) {
@@ -117,32 +121,6 @@ func TestSelectCatalogerTasksIncludesAlwaysEnabledTasks(t *testing.T) {
 	require.Len(t, selected, 2)
 	assert.Equal(t, "selected-cataloger", selected[0].Name())
 	assert.Equal(t, "persistent-cataloger", selected[1].Name())
-}
-
-func TestTaskCapabilitiesReturnsCopies(t *testing.T) {
-	input := Capabilities{
-		Selectors: []string{"custom"},
-		Capabilities: CapabilitySet{
-			{Default: []any{map[string]any{"key": "value"}}},
-		},
-	}
-	catalogerTask := NewCatalogerTaskFactory(
-		"custom-cataloger",
-		func() pkg.Cataloger { return taskTestCataloger{name: "custom-cataloger"} },
-		WithTags("custom"),
-		WithCapabilities(input),
-	)
-
-	first, ok := catalogerTask.Capabilities()
-	require.True(t, ok)
-	first.Selectors[0] = "changed"
-	first.Capabilities[0].Default.([]any)[0].(map[string]any)["key"] = "changed"
-
-	second, ok := catalogerTask.Capabilities()
-	require.True(t, ok)
-	assert.Contains(t, second.Selectors, "custom")
-	assert.Equal(t, "value", second.Capabilities[0].Default.([]any)[0].(map[string]any)["key"])
-	assert.Equal(t, "value", input.Capabilities[0].Default.([]any)[0].(map[string]any)["key"])
 }
 
 func TestListCatalogersUsesSourceDefaults(t *testing.T) {

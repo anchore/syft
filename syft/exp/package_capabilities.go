@@ -5,20 +5,23 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/syft/exp/capabilities"
+	// registers the embedded capabilities.yaml files with internal/capabilities via init()
 	_ "github.com/anchore/syft/syft/pkg/cataloger"
 )
 
-// PackageCatalogerCapabilities returns capability information for all package catalogers.
-func PackageCatalogerCapabilities() ([]Capabilities, error) {
-	entries, err := capabilities.Packages()
+// PackageCatalogerCapabilities returns the capabilities.yaml entries for all package catalogers, sorted by name. Every
+// call returns a fresh copy, so callers may modify the result.
+func PackageCatalogerCapabilities() ([]capabilities.CatalogerEntry, error) {
+	entries, err := internalcaps.Packages()
 	if err != nil {
 		return nil, fmt.Errorf("unable to load package cataloger capabilities: %w", err)
 	}
 
-	result := make([]Capabilities, 0, len(entries))
+	result := make([]capabilities.CatalogerEntry, 0, len(entries))
 	for _, entry := range entries {
-		result = append(result, toCapabilities(entry))
+		result = append(result, cloneCatalogerEntry(entry))
 	}
 
 	sort.Slice(result, func(i, j int) bool {
@@ -28,62 +31,55 @@ func PackageCatalogerCapabilities() ([]Capabilities, error) {
 	return result, nil
 }
 
-func toCapabilities(entry capabilities.CatalogerEntry) Capabilities {
-	return Capabilities{
+func cloneCatalogerEntry(entry capabilities.CatalogerEntry) capabilities.CatalogerEntry {
+	return capabilities.CatalogerEntry{
 		Ecosystem:       entry.Ecosystem,
 		Name:            entry.Name,
 		Type:            entry.Type,
-		Source:          toSource(entry.Source),
+		Source:          entry.Source,
 		Config:          entry.Config,
 		Selectors:       slices.Clone(entry.Selectors),
-		Parsers:         convert(entry.Parsers, toParser),
-		Detectors:       convert(entry.Detectors, toDetector),
+		Parsers:         convert(entry.Parsers, cloneParser),
+		Detectors:       convert(entry.Detectors, cloneDetector),
 		MetadataTypes:   slices.Clone(entry.MetadataTypes),
 		PackageTypes:    slices.Clone(entry.PackageTypes),
 		PURLTypes:       slices.Clone(entry.PURLTypes),
 		JSONSchemaTypes: slices.Clone(entry.JSONSchemaTypes),
-		Capabilities:    toCapabilitySet(entry.Capabilities),
+		Capabilities:    cloneCapabilitySet(entry.Capabilities),
 	}
 }
 
-func toSource(source capabilities.Source) Source {
-	return Source{
-		File:     source.File,
-		Function: source.Function,
-	}
-}
-
-func toParser(parser capabilities.Parser) Parser {
-	return Parser{
-		ParserFunction:  parser.ParserFunction,
-		Detector:        toDetector(parser.Detector),
+func cloneParser(parser capabilities.Parser) capabilities.Parser {
+	return capabilities.Parser{
+		Function:        parser.Function,
+		Detector:        cloneDetector(parser.Detector),
 		MetadataTypes:   slices.Clone(parser.MetadataTypes),
 		PackageTypes:    slices.Clone(parser.PackageTypes),
 		PURLTypes:       slices.Clone(parser.PURLTypes),
 		JSONSchemaTypes: slices.Clone(parser.JSONSchemaTypes),
-		Capabilities:    toCapabilitySet(parser.Capabilities),
+		Capabilities:    cloneCapabilitySet(parser.Capabilities),
 	}
 }
 
-func toDetector(detector capabilities.Detector) Detector {
-	return Detector{
-		Method:     ArtifactDetectionMethod(detector.Method),
+func cloneDetector(detector capabilities.Detector) capabilities.Detector {
+	return capabilities.Detector{
+		Method:     detector.Method,
 		Criteria:   slices.Clone(detector.Criteria),
-		Conditions: convert(detector.Conditions, toDetectorCondition),
-		Packages:   convert(detector.Packages, toDetectorPackageInfo),
+		Conditions: convert(detector.Conditions, cloneDetectorCondition),
+		Packages:   convert(detector.Packages, cloneDetectorPackageInfo),
 		Comment:    detector.Comment,
 	}
 }
 
-func toDetectorCondition(condition capabilities.DetectorCondition) DetectorCondition {
-	return DetectorCondition{
+func cloneDetectorCondition(condition capabilities.DetectorCondition) capabilities.DetectorCondition {
+	return capabilities.DetectorCondition{
 		When:    cloneMap(condition.When),
 		Comment: condition.Comment,
 	}
 }
 
-func toDetectorPackageInfo(packageInfo capabilities.DetectorPackageInfo) DetectorPackageInfo {
-	return DetectorPackageInfo{
+func cloneDetectorPackageInfo(packageInfo capabilities.DetectorPackageInfo) capabilities.DetectorPackageInfo {
+	return capabilities.DetectorPackageInfo{
 		Class: packageInfo.Class,
 		Name:  packageInfo.Name,
 		PURL:  packageInfo.PURL,
@@ -92,22 +88,22 @@ func toDetectorPackageInfo(packageInfo capabilities.DetectorPackageInfo) Detecto
 	}
 }
 
-func toCapabilitySet(set capabilities.CapabilitySet) CapabilitySet {
-	return CapabilitySet(convert(set, toCapabilityField))
+func cloneCapabilitySet(set capabilities.CapabilitySet) capabilities.CapabilitySet {
+	return capabilities.CapabilitySet(convert(set, cloneCapabilityField))
 }
 
-func toCapabilityField(field capabilities.CapabilityField) CapabilityField {
-	return CapabilityField{
+func cloneCapabilityField(field capabilities.CapabilityField) capabilities.CapabilityField {
+	return capabilities.CapabilityField{
 		Name:       field.Name,
 		Default:    cloneValue(field.Default),
-		Conditions: convert(field.Conditions, toCapabilityCondition),
+		Conditions: convert(field.Conditions, cloneCapabilityCondition),
 		Evidence:   slices.Clone(field.Evidence),
 		Comment:    field.Comment,
 	}
 }
 
-func toCapabilityCondition(condition capabilities.CapabilityCondition) CapabilityCondition {
-	return CapabilityCondition{
+func cloneCapabilityCondition(condition capabilities.CapabilityCondition) capabilities.CapabilityCondition {
+	return capabilities.CapabilityCondition{
 		When:    cloneMap(condition.When),
 		Value:   cloneValue(condition.Value),
 		Comment: condition.Comment,

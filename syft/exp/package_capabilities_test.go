@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 func TestPackageCatalogerCapabilities(t *testing.T) {
@@ -42,7 +42,7 @@ func TestPackageCatalogerCapabilities(t *testing.T) {
 	assert.Equal(t, wantSelector, second[pythonIndex].Selectors[0])
 }
 
-func TestToCapabilitiesCopiesAllFields(t *testing.T) {
+func TestCloneCatalogerEntryCopiesAllFields(t *testing.T) {
 	entry := capabilities.CatalogerEntry{
 		Ecosystem: "test-ecosystem",
 		Name:      "test-cataloger",
@@ -55,7 +55,7 @@ func TestToCapabilitiesCopiesAllFields(t *testing.T) {
 		Selectors: []string{"test", "package"},
 		Parsers: []capabilities.Parser{
 			{
-				ParserFunction: "parseThing",
+				Function: "parseThing",
 				Detector: capabilities.Detector{
 					Method:   capabilities.GlobDetection,
 					Criteria: []string{"**/thing.lock"},
@@ -90,12 +90,12 @@ func TestToCapabilitiesCopiesAllFields(t *testing.T) {
 		Capabilities:    capabilities.CapabilitySet{{Name: "dependency.depth", Default: []any{"direct"}}},
 	}
 
-	got := toCapabilities(entry)
+	got := cloneCatalogerEntry(entry)
 
 	assert.Equal(t, "test-ecosystem", got.Ecosystem)
 	assert.Equal(t, "test-cataloger", got.Name)
 	assert.Equal(t, "generic", got.Type)
-	assert.Equal(t, Source{File: "some/file.go", Function: "NewCataloger"}, got.Source)
+	assert.Equal(t, capabilities.Source{File: "some/file.go", Function: "NewCataloger"}, got.Source)
 	assert.Equal(t, "test.Config", got.Config)
 	assert.Equal(t, []string{"test", "package"}, got.Selectors)
 	assert.Equal(t, []string{"TopMetadata"}, got.MetadataTypes)
@@ -104,13 +104,13 @@ func TestToCapabilitiesCopiesAllFields(t *testing.T) {
 	assert.Equal(t, []string{"TopMetadata"}, got.JSONSchemaTypes)
 
 	require.Len(t, got.Detectors, 1)
-	assert.Equal(t, MIMETypeDetection, got.Detectors[0].Method)
+	assert.Equal(t, capabilities.MIMETypeDetection, got.Detectors[0].Method)
 	assert.Equal(t, []string{"application/x-test"}, got.Detectors[0].Criteria)
 
 	require.Len(t, got.Parsers, 1)
 	parser := got.Parsers[0]
-	assert.Equal(t, "parseThing", parser.ParserFunction)
-	assert.Equal(t, GlobDetection, parser.Detector.Method)
+	assert.Equal(t, "parseThing", parser.Function)
+	assert.Equal(t, capabilities.GlobDetection, parser.Detector.Method)
 	assert.Equal(t, []string{"**/thing.lock"}, parser.Detector.Criteria)
 	assert.Equal(t, "detector comment", parser.Detector.Comment)
 	assert.Equal(t, []string{"ThingMetadata"}, parser.MetadataTypes)
@@ -123,7 +123,7 @@ func TestToCapabilitiesCopiesAllFields(t *testing.T) {
 	assert.Equal(t, "condition comment", parser.Detector.Conditions[0].Comment)
 
 	require.Len(t, parser.Detector.Packages, 1)
-	assert.Equal(t, DetectorPackageInfo{
+	assert.Equal(t, capabilities.DetectorPackageInfo{
 		Class: "class",
 		Name:  "name",
 		PURL:  "pkg:generic/name",
@@ -145,7 +145,7 @@ func TestToCapabilitiesCopiesAllFields(t *testing.T) {
 	assert.Equal(t, []any{"direct"}, got.Capabilities[0].Default)
 }
 
-func TestToCapabilitiesDoesNotShareMutableData(t *testing.T) {
+func TestCloneCatalogerEntryDoesNotShareMutableData(t *testing.T) {
 	entry := capabilities.CatalogerEntry{
 		Selectors: []string{"selector"},
 		Detectors: []capabilities.Detector{
@@ -169,7 +169,7 @@ func TestToCapabilitiesDoesNotShareMutableData(t *testing.T) {
 		},
 	}
 
-	got := toCapabilities(entry)
+	got := cloneCatalogerEntry(entry)
 	got.Selectors[0] = "changed"
 	got.Detectors[0].Criteria[0] = "changed"
 	got.Detectors[0].Conditions[0].When["nested"].([]any)[0].(map[string]any)["key"] = "changed"

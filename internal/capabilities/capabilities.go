@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/anchore/syft/internal/task"
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 //go:generate go run ./generate
@@ -30,7 +31,7 @@ func RegisterCatalogerFiles(f embed.FS) {
 
 // LoadDocument loads and returns the complete document including configs and app-configs.
 // The returned document is shared and must not be modified.
-func LoadDocument() (*Document, error) {
+func LoadDocument() (*capabilities.Document, error) {
 	if catalogerFiles == nil {
 		return nil, fmt.Errorf("cataloger files not registered")
 	}
@@ -38,19 +39,19 @@ func LoadDocument() (*Document, error) {
 	return loadDocumentOnce()
 }
 
-func loadDocument() (*Document, error) {
+func loadDocument() (*capabilities.Document, error) {
 	// parse application config
 	var appDoc struct {
-		Application []ApplicationConfigField `yaml:"application"`
+		Application []capabilities.ApplicationConfigField `yaml:"application"`
 	}
 	if err := yaml.Unmarshal(appconfigYAML, &appDoc); err != nil {
 		return nil, fmt.Errorf("failed to parse appconfig.yaml: %w", err)
 	}
 
 	// walk the embedded filesystem to find all cataloger capabilities.yaml files
-	var catalogersDoc Document
+	var catalogersDoc capabilities.Document
 	catalogersDoc.ApplicationConfig = appDoc.Application
-	catalogersDoc.Configs = make(map[string]CatalogerConfigEntry)
+	catalogersDoc.Configs = make(map[string]capabilities.CatalogerConfigEntry)
 
 	err := fs.WalkDir(catalogerFiles, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -70,8 +71,8 @@ func loadDocument() (*Document, error) {
 
 		// parse the file
 		var capDoc struct {
-			Configs    map[string]CatalogerConfigEntry `yaml:"configs"`
-			Catalogers []CatalogerEntry                `yaml:"catalogers"`
+			Configs    map[string]capabilities.CatalogerConfigEntry `yaml:"configs"`
+			Catalogers []capabilities.CatalogerEntry                `yaml:"catalogers"`
 		}
 		if err := yaml.Unmarshal(data, &capDoc); err != nil {
 			return fmt.Errorf("failed to parse %s: %w", path, err)
@@ -101,7 +102,7 @@ func loadDocument() (*Document, error) {
 }
 
 // Packages loads and returns all cataloger capabilities from the embedded YAML file
-func Packages() ([]CatalogerEntry, error) {
+func Packages() ([]capabilities.CatalogerEntry, error) {
 	doc, err := LoadDocument()
 	if err != nil {
 		return nil, err

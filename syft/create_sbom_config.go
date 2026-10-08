@@ -12,6 +12,7 @@ import (
 	"github.com/anchore/syft/syft/cataloging/filecataloging"
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
 	"github.com/anchore/syft/syft/file"
+	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/sbom"
 	"github.com/anchore/syft/syft/source"
 )
@@ -293,12 +294,15 @@ func (c *CreateSBOMConfig) fileTasks(cfg task.CatalogingFactoryConfig) ([]task.T
 func (c *CreateSBOMConfig) selectTasks(src source.Description) ([]task.Task, []task.Task, *task.Selection, error) {
 	cfg := c.catalogingFactoryConfig()
 
-	pkgCatalogerTasks, finalFileTasks, selection, err := c.selectCatalogerTasks(cfg, src)
+	pkgCatalogers, finalFileTasks, selection, err := c.selectCatalogers(cfg, src)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
-	finalPkgTasks := packageTasks(pkgCatalogerTasks, cfg)
+	finalPkgTasks := make([]task.Task, 0, len(pkgCatalogers))
+	for _, cataloger := range pkgCatalogers {
+		finalPkgTasks = append(finalPkgTasks, task.NewPackageTask(cfg, cataloger))
+	}
 
 	if deprecatedNames := deprecatedTasks([][]task.Task{finalPkgTasks, finalFileTasks}); len(deprecatedNames) > 0 {
 		log.WithFields("catalogers", strings.Join(deprecatedNames, ", ")).Warn("deprecated catalogers are being used (please remove them from your configuration)")
@@ -373,35 +377,23 @@ func finalTaskSelectionRequest(req cataloging.SelectionRequest, src source.Descr
 
 func init() {
 	// let syft/exp share the selection path used by CreateSBOM without exporting more of CreateSBOMConfig
-	task.SelectConfigCatalogerTasks = func(config any, src source.Description) (task.CatalogerTasks, error) {
+	task.SelectConfigPackageCatalogers = func(config any, src source.Description) ([]pkg.Cataloger, error) {
 		c, ok := config.(*CreateSBOMConfig)
 		if !ok || c == nil {
 			return nil, fmt.Errorf("expected a non-nil *syft.CreateSBOMConfig, got %T", config)
 		}
-		pkgTasks, _, _, err := c.selectCatalogerTasks(c.catalogingFactoryConfig(), src)
-		return pkgTasks, err
+		catalogers, _, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
+		return catalogers, err
 	}
 }
 
-// selectCatalogerTasks is the single place package and file cataloger selection happens. CreateSBOM and syft/exp
-// both go through it, so listing catalogers for a config and source always agrees with what a scan would run. The
-// returned package tasks include always-enabled user catalogers and none of them have been constructed yet.
-func (c *CreateSBOMConfig) selectCatalogerTasks(cfg task.CatalogingFactoryConfig, src source.Description) (task.CatalogerTasks, []task.Task, *task.Selection, error) {
-	catalogerTasks, err := c.catalogerTasks(cfg)
+// selectCatalogers returns the package catalogers (not yet constructed) and file tasks a scan of the given source
+// would run. CreateSBOM and syft/exp both go through it, so listing catalogers for a config and source always agrees
+// with what a scan would run.
+func (c *CreateSBOMConfig) selectCatalogers(cfg task.CatalogingFactoryConfig, src source.Description) ([]pkg.Cataloger, []task.Task, *task.Selection, error) {
+	catalogers, err := c.packageCatalogers(cfg)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("unable to create package cataloger tasks: %w", err)
-	}
-
-	var persistentPackageTasks task.CatalogerTasks
-	var selectablePackageTasks task.CatalogerTasks
-	catalogerTasksByName := make(map[string]task.CatalogerTask, len(catalogerTasks))
-	for _, catalogerTask := range catalogerTasks {
-		catalogerTasksByName[catalogerTask.Name()] = catalogerTask
-		if catalogerTask.AlwaysEnabled() {
-			persistentPackageTasks = append(persistentPackageTasks, catalogerTask)
-			continue
-		}
-		selectablePackageTasks = append(selectablePackageTasks, catalogerTask)
+		return nil, nil, nil, fmt.Errorf("unable to create package catalogers: %w", err)
 	}
 
 	req, err := finalTaskSelectionRequest(c.CatalogerSelection, src)
@@ -409,28 +401,12 @@ func (c *CreateSBOMConfig) selectCatalogerTasks(cfg task.CatalogingFactoryConfig
 		return nil, nil, nil, err
 	}
 
-	selectableFileTasks, err := c.fileTasks(cfg)
+	fileTasks, err := c.fileTasks(cfg)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
-	taskGroups := [][]task.Task{
-		packageTasks(selectablePackageTasks, cfg),
-		selectableFileTasks,
-	}
-
-	finalTaskGroups, selection, err := task.SelectInGroups(taskGroups, *req)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
-	// map back to cataloger tasks in selection order (names are unique, see CatalogerTasks.Validate)
-	selected := make(task.CatalogerTasks, 0, len(finalTaskGroups[0])+len(persistentPackageTasks))
-	for _, selectedTask := range finalTaskGroups[0] {
-		selected = append(selected, catalogerTasksByName[selectedTask.Name()])
-	}
-
-	return append(selected, persistentPackageTasks...), finalTaskGroups[1], &selection, nil
+	return task.SelectPackageCatalogers(catalogers, fileTasks, *req)
 }
 
 func (c *CreateSBOMConfig) catalogingFactoryConfig() task.CatalogingFactoryConfig {
@@ -445,44 +421,33 @@ func (c *CreateSBOMConfig) catalogingFactoryConfig() task.CatalogingFactoryConfi
 	}
 }
 
-func (c *CreateSBOMConfig) catalogerTasks(cfg task.CatalogingFactoryConfig) (task.CatalogerTasks, error) {
-	var catalogerTasks task.CatalogerTasks
+func (c *CreateSBOMConfig) packageCatalogers(cfg task.CatalogingFactoryConfig) ([]pkg.Cataloger, error) {
+	var catalogers []pkg.Cataloger
 	for _, factory := range c.packageTaskFactories {
 		packageFactory, ok := factory.(task.PackageFactory)
 		if !ok {
 			continue
 		}
 
-		catalogerTasks = append(catalogerTasks, packageFactory.CatalogerTask(cfg))
+		catalogers = append(catalogers, packageFactory.PackageCataloger(cfg))
 	}
 
 	for _, catalogerRef := range c.packageCatalogerReferences {
 		if catalogerRef.Cataloger == nil {
 			return nil, fmt.Errorf("provided cataloger reference without a cataloger")
 		}
-
-		catalogerTask := task.NewCatalogerTask(catalogerRef.Cataloger, catalogerRef.Tags...)
-		if catalogerRef.AlwaysEnabled {
-			catalogerTask = catalogerTask.WithAlwaysEnabled()
-		}
 		if !catalogerRef.AlwaysEnabled && len(catalogerRef.Tags) == 0 {
 			return nil, fmt.Errorf("provided cataloger reference without tags")
 		}
-		catalogerTasks = append(catalogerTasks, catalogerTask)
+
+		cataloger := task.SelectablePackageCataloger(catalogerRef.Cataloger, catalogerRef.Tags...)
+		if catalogerRef.AlwaysEnabled {
+			cataloger = task.AlwaysEnabled(cataloger)
+		}
+		catalogers = append(catalogers, cataloger)
 	}
 
-	if err := catalogerTasks.Validate(); err != nil {
-		return nil, err
-	}
-	return catalogerTasks, nil
-}
-
-func packageTasks(catalogerTasks task.CatalogerTasks, cfg task.CatalogingFactoryConfig) []task.Task {
-	result := make([]task.Task, 0, len(catalogerTasks))
-	for _, catalogerTask := range catalogerTasks {
-		result = append(result, task.NewPackageTask(cfg, catalogerTask))
-	}
-	return result
+	return catalogers, nil
 }
 
 // scopeTasks returns the set of tasks that should be run to generate additional scope information

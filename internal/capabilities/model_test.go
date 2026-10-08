@@ -1,6 +1,7 @@
 package capabilities
 
 import (
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -10,10 +11,10 @@ import (
 
 func TestConfigSchemaExtensions(t *testing.T) {
 	// create a document with configs and app-configs
-	doc := Document{
-		Configs: map[string]CatalogerConfigEntry{
+	doc := capabilities.Document{
+		Configs: map[string]capabilities.CatalogerConfigEntry{
 			"golang.CatalogerConfig": {
-				Fields: []CatalogerConfigFieldEntry{
+				Fields: []capabilities.CatalogerConfigFieldEntry{
 					{
 						Key:         "SearchLocalModCacheLicenses",
 						Description: "searchLocalModCacheLicenses enables searching for go package licenses in the local GOPATH mod cache.",
@@ -27,7 +28,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 				},
 			},
 			"python.CatalogerConfig": {
-				Fields: []CatalogerConfigFieldEntry{
+				Fields: []capabilities.CatalogerConfigFieldEntry{
 					{
 						Key:         "GuessUnpinnedRequirements",
 						Description: "guessUnpinnedRequirements attempts to infer package versions from version constraints...",
@@ -36,7 +37,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 				},
 			},
 		},
-		ApplicationConfig: []ApplicationConfigField{
+		ApplicationConfig: []capabilities.ApplicationConfigField{
 			{
 				Key:          "golang.search-local-mod-cache-licenses",
 				Description:  "search for go package licences in the GOPATH of the system running Syft",
@@ -48,7 +49,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 				DefaultValue: false,
 			},
 		},
-		Catalogers: []CatalogerEntry{
+		Catalogers: []capabilities.CatalogerEntry{
 			{
 				Name:   "go-module-binary-cataloger",
 				Type:   "generic",
@@ -75,7 +76,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 	require.Contains(t, yamlStr, "golang.search-local-mod-cache-licenses")
 
 	// unmarshal back
-	var unmarshaled Document
+	var unmarshaled capabilities.Document
 	err = yaml.Unmarshal(yamlData, &unmarshaled)
 	require.NoError(t, err)
 
@@ -87,8 +88,8 @@ func TestConfigSchemaExtensions(t *testing.T) {
 
 func TestConfigSchemaOmitEmpty(t *testing.T) {
 	// create a document with no configs or app-configs
-	doc := Document{
-		Catalogers: []CatalogerEntry{
+	doc := capabilities.Document{
+		Catalogers: []capabilities.CatalogerEntry{
 			{
 				Name: "test-cataloger",
 				Type: "generic",
@@ -108,7 +109,7 @@ func TestConfigSchemaOmitEmpty(t *testing.T) {
 
 func TestCatalogerConfigField(t *testing.T) {
 	// create a cataloger with config field
-	entry := CatalogerEntry{
+	entry := capabilities.CatalogerEntry{
 		Name:   "test-cataloger",
 		Type:   "generic",
 		Config: "test.CatalogerConfig",
@@ -123,7 +124,7 @@ func TestCatalogerConfigField(t *testing.T) {
 	require.Contains(t, yamlStr, "config: test.CatalogerConfig")
 
 	// unmarshal back
-	var unmarshaled CatalogerEntry
+	var unmarshaled capabilities.CatalogerEntry
 	err = yaml.Unmarshal(yamlData, &unmarshaled)
 	require.NoError(t, err)
 
@@ -133,7 +134,7 @@ func TestCatalogerConfigField(t *testing.T) {
 
 func TestCatalogerConfigFieldOmitEmpty(t *testing.T) {
 	// create a cataloger without config field
-	entry := CatalogerEntry{
+	entry := capabilities.CatalogerEntry{
 		Name: "test-cataloger",
 		Type: "generic",
 	}

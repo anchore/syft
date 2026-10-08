@@ -12,8 +12,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/capabilities/internal"
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 var (
