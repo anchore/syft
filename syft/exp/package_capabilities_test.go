@@ -10,12 +10,12 @@ import (
 	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
-func TestPackageCatalogerCapabilities(t *testing.T) {
-	first, err := PackageCatalogerCapabilities()
+func TestAllPackageCatalogerCapabilities(t *testing.T) {
+	first, err := AllPackageCatalogerCapabilities()
 	require.NoError(t, err)
 	require.Greater(t, len(first), 10)
 
-	second, err := PackageCatalogerCapabilities()
+	second, err := AllPackageCatalogerCapabilities()
 	require.NoError(t, err)
 	require.Equal(t, len(first), len(second))
 

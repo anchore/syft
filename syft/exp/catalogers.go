@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/scylladb/go-set/strset"
-
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/task"
 	"github.com/anchore/syft/syft"
 	"github.com/anchore/syft/syft/artifact"
@@ -88,26 +87,29 @@ func ListCatalogers(config *syft.CreateSBOMConfig, src source.Description) ([]st
 	return names, nil
 }
 
-// CatalogerInfo returns the capabilities.yaml entries for the package catalogers a scan of the given source would run
-// with this configuration. Catalogers without an entry (e.g. custom catalogers) are omitted; ListCatalogers includes
-// them. See SelectedPackageCatalogers for what the source needs to contain.
+// CatalogerInfo returns the capabilities of the package catalogers a scan of the given source would run with this
+// configuration, sorted by name (see PackageCatalogerCapabilities). Catalogers that can't be described (e.g. custom
+// catalogers that don't implement capabilities.Provider) are omitted; ListCatalogers includes them. See
+// SelectedPackageCatalogers for what the source needs to contain.
 func CatalogerInfo(config *syft.CreateSBOMConfig, src source.Description) ([]capabilities.CatalogerEntry, error) {
-	names, err := ListCatalogers(config, src)
+	selected, err := SelectedPackageCatalogers(config, src)
 	if err != nil {
 		return nil, err
 	}
 
-	entries, err := PackageCatalogerCapabilities()
-	if err != nil {
-		return nil, err
+	// surface a broken capabilities.yaml as an error rather than an empty result
+	if _, err := internalcaps.Packages(); err != nil {
+		return nil, fmt.Errorf("unable to load package cataloger capabilities: %w", err)
 	}
 
-	selected := strset.New(names...)
 	var result []capabilities.CatalogerEntry
-	for _, entry := range entries {
-		if selected.Has(entry.Name) {
+	for _, c := range selected {
+		if entry, ok := PackageCatalogerCapabilities(c); ok {
 			result = append(result, entry)
 		}
 	}
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].Name < result[j].Name
+	})
 	return result, nil
 }

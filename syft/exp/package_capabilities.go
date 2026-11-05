@@ -6,14 +6,22 @@ import (
 	"sort"
 
 	internalcaps "github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/internal/log"
+	"github.com/anchore/syft/internal/task"
 	"github.com/anchore/syft/syft/exp/capabilities"
+	"github.com/anchore/syft/syft/pkg"
 	// registers the embedded capabilities.yaml files with internal/capabilities via init()
 	_ "github.com/anchore/syft/syft/pkg/cataloger"
 )
 
-// PackageCatalogerCapabilities returns the capabilities.yaml entries for all package catalogers, sorted by name. Every
-// call returns a fresh copy, so callers may modify the result.
-func PackageCatalogerCapabilities() ([]capabilities.CatalogerEntry, error) {
+func init() {
+	// lets the selectable package cataloger decorator answer capabilities.Provider for built-in catalogers
+	task.PackageCatalogerCapabilitiesByName = capabilitiesByName
+}
+
+// AllPackageCatalogerCapabilities returns the capabilities.yaml entries for all package catalogers, sorted by name.
+// Every call returns a fresh copy, so callers may modify the result.
+func AllPackageCatalogerCapabilities() ([]capabilities.CatalogerEntry, error) {
 	entries, err := internalcaps.Packages()
 	if err != nil {
 		return nil, fmt.Errorf("unable to load package cataloger capabilities: %w", err)
@@ -29,6 +37,38 @@ func PackageCatalogerCapabilities() ([]capabilities.CatalogerEntry, error) {
 	})
 
 	return result, nil
+}
+
+// PackageCatalogerCapabilities describes the given package cataloger without constructing it: the cataloger's own
+// description if it implements capabilities.Provider (every cataloger returned by this package does), otherwise its
+// capabilities.yaml entry by name. Catalogers with neither, e.g. custom catalogers that don't implement
+// capabilities.Provider, return false. The entry is always reported under the cataloger's name.
+func PackageCatalogerCapabilities(c pkg.Cataloger) (capabilities.CatalogerEntry, bool) {
+	if c == nil {
+		return capabilities.CatalogerEntry{}, false
+	}
+	if p, ok := c.(capabilities.Provider); ok {
+		entry, ok := p.Capabilities()
+		if ok {
+			entry.Name = c.Name()
+		}
+		return entry, ok
+	}
+	return capabilitiesByName(c.Name())
+}
+
+func capabilitiesByName(name string) (capabilities.CatalogerEntry, bool) {
+	entries, err := internalcaps.Packages()
+	if err != nil {
+		log.WithFields("error", err).Warn("unable to load package cataloger capabilities")
+		return capabilities.CatalogerEntry{}, false
+	}
+	for _, entry := range entries {
+		if entry.Name == name {
+			return cloneCatalogerEntry(entry), true
+		}
+	}
+	return capabilities.CatalogerEntry{}, false
 }
 
 func cloneCatalogerEntry(entry capabilities.CatalogerEntry) capabilities.CatalogerEntry {

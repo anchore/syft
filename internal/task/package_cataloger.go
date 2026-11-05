@@ -14,17 +14,19 @@ import (
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 )
 
 var (
-	_ pkg.Cataloger = (*selectablePackageCataloger)(nil)
-	_ pkg.Cataloger = (*lazyPackageCataloger)(nil)
+	_ pkg.Cataloger         = (*selectablePackageCataloger)(nil)
+	_ capabilities.Provider = (*selectablePackageCataloger)(nil)
+	_ pkg.Cataloger         = (*lazyPackageCataloger)(nil)
 )
 
 // selectablePackageCataloger decorates a package cataloger with the selection tags and always-enabled flag that
-// SelectPackageCatalogers reads.
+// SelectPackageCatalogers reads, and describes the cataloger's capabilities without constructing it.
 type selectablePackageCataloger struct {
 	cataloger     pkg.Cataloger
 	tags          []string
@@ -73,6 +75,22 @@ func (s *selectablePackageCataloger) Name() string {
 		return ""
 	}
 	return s.cataloger.Name()
+}
+
+// Capabilities returns the inner cataloger's own description if it implements capabilities.Provider, otherwise the
+// capabilities.yaml entry for this cataloger's name. The entry is always reported under this cataloger's name.
+func (s *selectablePackageCataloger) Capabilities() (capabilities.CatalogerEntry, bool) {
+	if p, ok := s.cataloger.(capabilities.Provider); ok {
+		entry, ok := p.Capabilities()
+		if ok {
+			entry.Name = s.Name()
+		}
+		return entry, ok
+	}
+	if PackageCatalogerCapabilitiesByName == nil {
+		return capabilities.CatalogerEntry{}, false
+	}
+	return PackageCatalogerCapabilitiesByName(s.Name())
 }
 
 func (s *selectablePackageCataloger) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {

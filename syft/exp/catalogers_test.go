@@ -12,6 +12,7 @@ import (
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/source"
@@ -200,4 +201,92 @@ func TestCatalogPackagesUsesConfig(t *testing.T) {
 func TestCatalogPackagesRequiresConfig(t *testing.T) {
 	_, _, err := CatalogPackages(context.Background(), nil, nil, taskTestCataloger{name: "custom-cataloger"})
 	require.ErrorContains(t, err, "config is nil")
+}
+
+type describedTestCataloger struct {
+	taskTestCataloger
+}
+
+func (describedTestCataloger) Capabilities() (capabilities.CatalogerEntry, bool) {
+	return capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme"}, true
+}
+
+func TestCatalogerInfoIncludesSelfDescribedCatalogers(t *testing.T) {
+	config := syft.DefaultCreateSBOMConfig().
+		WithoutCatalogers().
+		WithCatalogers(pkgcataloging.NewCatalogerReference(
+			describedTestCataloger{taskTestCataloger{name: "custom-cataloger"}},
+			[]string{"custom"},
+		)).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("custom"))
+
+	info, err := CatalogerInfo(config, directorySource)
+	require.NoError(t, err)
+	require.Len(t, info, 1)
+	// the cataloger name wins over whatever name the description carries
+	assert.Equal(t, "custom-cataloger", info[0].Name)
+	assert.Equal(t, "acme", info[0].Ecosystem)
+}
+
+func TestPackageCatalogerCapabilities(t *testing.T) {
+	constructed := 0
+	lazy := SelectablePackageCataloger(LazyPackageCataloger("python-package-cataloger", func() pkg.Cataloger {
+		constructed++
+		return taskTestCataloger{name: "python-package-cataloger"}
+	}))
+
+	tests := []struct {
+		name          string
+		cataloger     pkg.Cataloger
+		wantEcosystem string
+		wantOK        bool
+	}{
+		{
+			name:          "built-in from capabilities.yaml",
+			cataloger:     lazy,
+			wantEcosystem: "python",
+			wantOK:        true,
+		},
+		{
+			name:          "built-in name on an undecorated cataloger",
+			cataloger:     taskTestCataloger{name: "python-package-cataloger"},
+			wantEcosystem: "python",
+			wantOK:        true,
+		},
+		{
+			name:          "self-described custom cataloger",
+			cataloger:     describedTestCataloger{taskTestCataloger{name: "custom-cataloger"}},
+			wantEcosystem: "acme",
+			wantOK:        true,
+		},
+		{
+			name:          "self-described custom cataloger behind the decorator",
+			cataloger:     SelectablePackageCataloger(describedTestCataloger{taskTestCataloger{name: "custom-cataloger"}}),
+			wantEcosystem: "acme",
+			wantOK:        true,
+		},
+		{
+			name:      "undescribed custom cataloger",
+			cataloger: SelectablePackageCataloger(taskTestCataloger{name: "custom-cataloger"}),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry, ok := PackageCatalogerCapabilities(tt.cataloger)
+			require.Equal(t, tt.wantOK, ok)
+			if ok {
+				assert.Equal(t, tt.cataloger.Name(), entry.Name)
+				assert.Equal(t, tt.wantEcosystem, entry.Ecosystem)
+			}
+		})
+	}
+
+	// values handed out by this package answer the type assertion too
+	provider, ok := lazy.(capabilities.Provider)
+	require.True(t, ok)
+	_, ok = provider.Capabilities()
+	assert.True(t, ok)
+
+	assert.Zero(t, constructed)
 }
