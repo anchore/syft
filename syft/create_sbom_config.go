@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/anchore/syft/internal/log"
@@ -360,6 +361,12 @@ func logTaskNames(tasks []task.Task, kind string) {
 }
 
 func finalTaskSelectionRequest(req cataloging.SelectionRequest, src source.Description) (*cataloging.SelectionRequest, error) {
+	// req is a copy, but its slices still share the caller's backing arrays (the config's CatalogerSelection), and
+	// selection runs more than once per config (listing via syft/exp, then the scan), so never write through them
+	req.DefaultNamesOrTags = slices.Clone(req.DefaultNamesOrTags)
+	req.SubSelectTags = slices.Clone(req.SubSelectTags)
+	req.RemoveNamesOrTags = slices.Clone(req.RemoveNamesOrTags)
+
 	if len(req.DefaultNamesOrTags) == 0 {
 		defaultTags, err := findDefaultTags(src)
 		if err != nil {
@@ -378,28 +385,13 @@ func finalTaskSelectionRequest(req cataloging.SelectionRequest, src source.Descr
 func init() {
 	// let syft/exp share the selection path used by CreateSBOM without exporting more of CreateSBOMConfig
 	task.SelectConfigPackageCatalogers = func(config any, src source.Description) ([]pkg.Cataloger, error) {
-		c, err := asCreateSBOMConfig(config)
-		if err != nil {
-			return nil, err
+		c, ok := config.(*CreateSBOMConfig)
+		if !ok || c == nil {
+			return nil, fmt.Errorf("expected a non-nil *syft.CreateSBOMConfig, got %T", config)
 		}
 		catalogers, _, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
 		return catalogers, err
 	}
-	task.ConfigCatalogingFactoryConfig = func(config any) (task.CatalogingFactoryConfig, error) {
-		c, err := asCreateSBOMConfig(config)
-		if err != nil {
-			return task.CatalogingFactoryConfig{}, err
-		}
-		return c.catalogingFactoryConfig(), nil
-	}
-}
-
-func asCreateSBOMConfig(config any) (*CreateSBOMConfig, error) {
-	c, ok := config.(*CreateSBOMConfig)
-	if !ok || c == nil {
-		return nil, fmt.Errorf("expected a non-nil *syft.CreateSBOMConfig, got %T", config)
-	}
-	return c, nil
 }
 
 // selectCatalogers returns the package catalogers (not yet constructed) and file tasks a scan of the given source

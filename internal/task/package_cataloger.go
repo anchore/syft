@@ -9,6 +9,7 @@ import (
 
 	"github.com/scylladb/go-set/strset"
 
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/artifact"
@@ -17,6 +18,8 @@ import (
 	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
+	// registers the embedded capabilities.yaml files with internal/capabilities, which built-in catalogers are described from
+	_ "github.com/anchore/syft/syft/pkg/cataloger"
 )
 
 var (
@@ -31,6 +34,10 @@ type selectablePackageCataloger struct {
 	cataloger     pkg.Cataloger
 	tags          []string
 	alwaysEnabled bool
+	// builtin is set only for syft's own catalogers (from the default factories), which are described by their
+	// capabilities.yaml entry. Anything else has to describe itself, so a custom cataloger that reuses a built-in name
+	// never inherits the built-in's capabilities.
+	builtin bool
 }
 
 // SelectablePackageCataloger is a decorator that returns the given package cataloger with additional selection tags
@@ -39,6 +46,13 @@ type selectablePackageCataloger struct {
 func SelectablePackageCataloger(c pkg.Cataloger, tags ...string) pkg.Cataloger {
 	s := asSelectable(c)
 	s.tags = cleanSelectionTags(s.Name(), append(s.tags, tags...))
+	return s
+}
+
+// builtinPackageCataloger is SelectablePackageCataloger for syft's own catalogers.
+func builtinPackageCataloger(c pkg.Cataloger, tags ...string) pkg.Cataloger {
+	s := asSelectable(SelectablePackageCataloger(c, tags...))
+	s.builtin = true
 	return s
 }
 
@@ -63,7 +77,9 @@ func isAlwaysEnabled(c pkg.Cataloger) bool {
 func asSelectable(c pkg.Cataloger) *selectablePackageCataloger {
 	if s, ok := c.(*selectablePackageCataloger); ok {
 		// copy so that decorating never mutates a cataloger someone else holds
-		return &selectablePackageCataloger{cataloger: s.cataloger, tags: slices.Clone(s.tags), alwaysEnabled: s.alwaysEnabled}
+		cp := *s
+		cp.tags = slices.Clone(s.tags)
+		return &cp
 	}
 	s := &selectablePackageCataloger{cataloger: c}
 	s.tags = cleanSelectionTags(s.Name(), []string{pkgcataloging.PackageTag})
@@ -78,19 +94,27 @@ func (s *selectablePackageCataloger) Name() string {
 }
 
 // Capabilities returns the inner cataloger's own description if it implements capabilities.Provider, otherwise the
-// capabilities.yaml entry for this cataloger's name. The entry is always reported under this cataloger's name.
+// capabilities.yaml entry for built-in catalogers. The entry is always reported under this cataloger's name and
+// selection tags, since those are what selection actually uses.
 func (s *selectablePackageCataloger) Capabilities() (capabilities.CatalogerEntry, bool) {
-	if p, ok := s.cataloger.(capabilities.Provider); ok {
-		entry, ok := p.Capabilities()
-		if ok {
-			entry.Name = s.Name()
+	var entry capabilities.CatalogerEntry
+	var ok bool
+	if p, isProvider := s.cataloger.(capabilities.Provider); isProvider {
+		entry, ok = p.Capabilities()
+	} else if s.builtin {
+		var err error
+		entry, ok, err = internalcaps.PackageByName(s.Name())
+		if err != nil {
+			log.WithFields("error", err).Warn("unable to load package cataloger capabilities")
 		}
-		return entry, ok
 	}
-	if PackageCatalogerCapabilitiesByName == nil {
+	if !ok {
 		return capabilities.CatalogerEntry{}, false
 	}
-	return PackageCatalogerCapabilitiesByName(s.Name())
+
+	entry.Name = s.Name()
+	entry.Selectors = slices.Clone(s.tags)
+	return entry, true
 }
 
 func (s *selectablePackageCataloger) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {

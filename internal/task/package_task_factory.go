@@ -59,7 +59,7 @@ func (f packageFactory) Selectors() []string {
 
 // PackageCataloger returns the selectable (but not yet constructed) package cataloger for the given config.
 func (f packageFactory) PackageCataloger(cfg CatalogingFactoryConfig) pkg.Cataloger {
-	return SelectablePackageCataloger(LazyPackageCataloger(f.name, func() pkg.Cataloger {
+	return builtinPackageCataloger(LazyPackageCataloger(f.name, func() pkg.Cataloger {
 		return f.catalogerFactory(cfg)
 	}), f.tags...)
 }
@@ -68,7 +68,7 @@ func (f packageFactory) Task(cfg CatalogingFactoryConfig) Task {
 	return NewPackageTask(cfg, f.PackageCataloger(cfg))
 }
 
-// NewPackageTask creates the scan Task for a package cataloger: progress reporting plus CatalogPackages, with results
+// NewPackageTask creates the scan Task for a package cataloger: progress reporting plus catalogPackages, with results
 // added to the SBOM. The cataloger is not constructed until the task runs.
 func NewPackageTask(cfg CatalogingFactoryConfig, cataloger pkg.Cataloger) Task {
 	name := cataloger.Name()
@@ -88,7 +88,7 @@ func NewPackageTask(cfg CatalogingFactoryConfig, cataloger pkg.Cataloger) Task {
 
 		t := bus.StartCatalogerTask(ctx, info, -1, "")
 
-		pkgs, relationships, err := CatalogPackages(ctx, cfg, resolver, cataloger)
+		pkgs, relationships, err := catalogPackages(ctx, cfg, resolver, cataloger)
 
 		sbom.AddPackages(pkgs...)
 		sbom.AddRelationships(relationships...)
@@ -103,9 +103,9 @@ func NewPackageTask(cfg CatalogingFactoryConfig, cataloger pkg.Cataloger) Task {
 	return NewTask(name, fn, packageCatalogerTags(cataloger)...)
 }
 
-// CatalogPackages runs the package cataloger, then applies the post-processing every package cataloger gets during a
+// catalogPackages runs the package cataloger, then applies the post-processing every package cataloger gets during a
 // scan (FoundBy, CPE generation, license content rules, file ownership, compliance, etc).
-func CatalogPackages(ctx context.Context, cfg CatalogingFactoryConfig, resolver file.Resolver, c pkg.Cataloger) ([]pkg.Package, []artifact.Relationship, error) {
+func catalogPackages(ctx context.Context, cfg CatalogingFactoryConfig, resolver file.Resolver, c pkg.Cataloger) ([]pkg.Package, []artifact.Relationship, error) {
 	catalogerName := c.Name()
 	pkgs, relationships, err := c.Catalog(ctx, resolver)
 

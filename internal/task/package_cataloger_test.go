@@ -47,7 +47,7 @@ func TestSelectPackageCatalogersDoesNotConstructCatalogers(t *testing.T) {
 	require.Len(t, selected, 1)
 	assert.Zero(t, constructed)
 
-	_, _, err = CatalogPackages(context.Background(), DefaultCatalogingFactoryConfig(), nil, selected[0])
+	_, _, err = catalogPackages(context.Background(), DefaultCatalogingFactoryConfig(), nil, selected[0])
 	require.NoError(t, err)
 	assert.Equal(t, 1, constructed)
 }

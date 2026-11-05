@@ -37,22 +37,31 @@ func (c taskTestCataloger) Catalog(context.Context, file.Resolver) ([]pkg.Packag
 	return slices.Clone(c.pkgs), nil, nil
 }
 
-func TestSelectPackageCatalogersDoesNotConstructCatalogers(t *testing.T) {
+func TestSelectedPackageCatalogersDoesNotConstructCatalogers(t *testing.T) {
 	constructed := 0
-	cataloger := SelectablePackageCataloger(LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger {
+	lazy := LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger {
 		constructed++
 		return taskTestCataloger{name: "custom-cataloger"}
-	}), "custom")
+	})
+	config := syft.DefaultCreateSBOMConfig().
+		WithCatalogers(pkgcataloging.NewCatalogerReference(lazy, []string{"custom"})).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("directory", "custom"))
 
-	selected, err := SelectPackageCatalogers(
-		[]pkg.Cataloger{cataloger},
-		cataloging.NewSelectionRequest().WithDefaults("custom"),
-	)
+	selected, err := SelectedPackageCatalogers(config, directorySource)
 	require.NoError(t, err)
-	require.Len(t, selected, 1)
+	require.Greater(t, len(selected), 1)
+
+	names, err := ListPackageCatalogers(config, directorySource)
+	require.NoError(t, err)
+	assert.Contains(t, names, "custom-cataloger")
+
+	_, err = SelectedPackageCatalogerCapabilities(config, directorySource)
+	require.NoError(t, err)
 	assert.Zero(t, constructed)
 
-	_, _, err = selected[0].Catalog(context.Background(), nil)
+	idx := slices.IndexFunc(selected, func(c pkg.Cataloger) bool { return c.Name() == "custom-cataloger" })
+	require.NotEqual(t, -1, idx)
+	_, _, err = selected[idx].Catalog(context.Background(), file.NewMockResolverForPaths())
 	require.NoError(t, err)
 	assert.Equal(t, 1, constructed)
 }
@@ -64,13 +73,13 @@ func TestCatalogerConfigAPIsApplySelection(t *testing.T) {
 			WithSubSelections("python"),
 	)
 
-	names, err := ListCatalogers(config, directorySource)
+	names, err := ListPackageCatalogers(config, directorySource)
 	require.NoError(t, err)
 	assert.Contains(t, names, "python-package-cataloger")
 	assert.Contains(t, names, "python-installed-package-cataloger")
 	assert.NotContains(t, names, "ruby-gemfile-cataloger")
 
-	info, err := CatalogerInfo(config, directorySource)
+	info, err := SelectedPackageCatalogerCapabilities(config, directorySource)
 	require.NoError(t, err)
 	require.NotEmpty(t, info)
 	for _, catalogerInfo := range info {
@@ -83,7 +92,7 @@ func TestCatalogerConfigAPIsApplySelection(t *testing.T) {
 	t.Fatal("python-package-cataloger capability information not found")
 }
 
-func TestCatalogerInfoOmitsCatalogersWithoutCapabilities(t *testing.T) {
+func TestSelectedPackageCatalogerCapabilitiesOmitsUndescribed(t *testing.T) {
 	config := syft.DefaultCreateSBOMConfig().
 		WithoutCatalogers().
 		WithCatalogers(pkgcataloging.NewCatalogerReference(
@@ -92,30 +101,48 @@ func TestCatalogerInfoOmitsCatalogersWithoutCapabilities(t *testing.T) {
 		)).
 		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("custom"))
 
-	names, err := ListCatalogers(config, directorySource)
+	names, err := ListPackageCatalogers(config, directorySource)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"custom-cataloger"}, names)
 
-	info, err := CatalogerInfo(config, directorySource)
+	info, err := SelectedPackageCatalogerCapabilities(config, directorySource)
 	require.NoError(t, err)
 	assert.Empty(t, info)
 }
 
-func TestSelectPackageCatalogersIncludesAlwaysEnabled(t *testing.T) {
-	persistent := AlwaysEnabled(taskTestCataloger{name: "persistent-cataloger"})
-	selectable := SelectablePackageCataloger(taskTestCataloger{name: "selected-cataloger"}, "selected")
+func TestSelectedPackageCatalogersIncludesAlwaysEnabled(t *testing.T) {
+	config := syft.DefaultCreateSBOMConfig().
+		WithoutCatalogers().
+		WithCatalogers(
+			pkgcataloging.NewAlwaysEnabledCatalogerReference(taskTestCataloger{name: "persistent-cataloger"}),
+			pkgcataloging.NewCatalogerReference(taskTestCataloger{name: "selected-cataloger"}, []string{"selected"}),
+			pkgcataloging.NewCatalogerReference(taskTestCataloger{name: "unselected-cataloger"}, []string{"other"}),
+		).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("selected"))
 
-	selected, err := SelectPackageCatalogers(
-		[]pkg.Cataloger{persistent, selectable},
-		cataloging.NewSelectionRequest().WithDefaults("selected"),
-	)
+	selected, err := SelectedPackageCatalogers(config, directorySource)
 	require.NoError(t, err)
 	require.Len(t, selected, 2)
 	assert.Equal(t, "selected-cataloger", selected[0].Name())
 	assert.Equal(t, "persistent-cataloger", selected[1].Name())
 }
 
-func TestListCatalogersUsesSourceDefaults(t *testing.T) {
+func TestListingDoesNotModifyConfigSelection(t *testing.T) {
+	config := syft.DefaultCreateSBOMConfig().WithCatalogerSelection(
+		cataloging.NewSelectionRequest().WithExpression("-default", "-java", "-python"),
+	)
+	want := config.CatalogerSelection
+	want.RemoveNamesOrTags = slices.Clone(want.RemoveNamesOrTags)
+
+	_, err := ListPackageCatalogers(config, imageSource)
+	require.NoError(t, err)
+	_, err = ListPackageCatalogers(config, directorySource)
+	require.NoError(t, err)
+
+	assert.Equal(t, want, config.CatalogerSelection)
+}
+
+func TestListPackageCatalogersUsesSourceDefaults(t *testing.T) {
 	tests := []struct {
 		name        string
 		selection   cataloging.SelectionRequest
@@ -153,7 +180,7 @@ func TestListCatalogersUsesSourceDefaults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			config := syft.DefaultCreateSBOMConfig().WithCatalogerSelection(tt.selection)
 
-			names, err := ListCatalogers(config, tt.src)
+			names, err := ListPackageCatalogers(config, tt.src)
 			require.NoError(t, err)
 			for _, name := range tt.contains {
 				assert.Contains(t, names, name)
@@ -165,53 +192,15 @@ func TestListCatalogersUsesSourceDefaults(t *testing.T) {
 	}
 }
 
-func TestCatalogPackagesUsesConfig(t *testing.T) {
-	cataloger := taskTestCataloger{
-		name: "custom-cataloger",
-		pkgs: []pkg.Package{{Name: "a", Version: "1.0", Type: pkg.NpmPkg}},
-	}
-
-	tests := []struct {
-		name     string
-		config   *syft.CreateSBOMConfig
-		wantCPEs bool
-	}{
-		{
-			name:     "defaults generate CPEs",
-			config:   syft.DefaultCreateSBOMConfig(),
-			wantCPEs: true,
-		},
-		{
-			name:   "config disables CPE generation",
-			config: syft.DefaultCreateSBOMConfig().WithDataGenerationConfig(cataloging.DataGenerationConfig{GenerateCPEs: false}),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pkgs, _, err := CatalogPackages(context.Background(), tt.config, file.NewMockResolverForPaths(), cataloger)
-			require.NoError(t, err)
-			require.Len(t, pkgs, 1)
-			assert.Equal(t, "custom-cataloger", pkgs[0].FoundBy)
-			assert.Equal(t, tt.wantCPEs, len(pkgs[0].CPEs) > 0)
-		})
-	}
-}
-
-func TestCatalogPackagesRequiresConfig(t *testing.T) {
-	_, _, err := CatalogPackages(context.Background(), nil, nil, taskTestCataloger{name: "custom-cataloger"})
-	require.ErrorContains(t, err, "config is nil")
-}
-
 type describedTestCataloger struct {
 	taskTestCataloger
 }
 
 func (describedTestCataloger) Capabilities() (capabilities.CatalogerEntry, bool) {
-	return capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme"}, true
+	return capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme", Selectors: []string{"wrong-selector"}}, true
 }
 
-func TestCatalogerInfoIncludesSelfDescribedCatalogers(t *testing.T) {
+func TestSelectedPackageCatalogerCapabilitiesIncludesSelfDescribed(t *testing.T) {
 	config := syft.DefaultCreateSBOMConfig().
 		WithoutCatalogers().
 		WithCatalogers(pkgcataloging.NewCatalogerReference(
@@ -220,20 +209,20 @@ func TestCatalogerInfoIncludesSelfDescribedCatalogers(t *testing.T) {
 		)).
 		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("custom"))
 
-	info, err := CatalogerInfo(config, directorySource)
+	info, err := SelectedPackageCatalogerCapabilities(config, directorySource)
 	require.NoError(t, err)
 	require.Len(t, info, 1)
-	// the cataloger name wins over whatever name the description carries
+	// selection decides the name and selectors, whatever the description carries
 	assert.Equal(t, "custom-cataloger", info[0].Name)
+	assert.Equal(t, []string{"custom", "package"}, info[0].Selectors)
 	assert.Equal(t, "acme", info[0].Ecosystem)
 }
 
 func TestPackageCatalogerCapabilities(t *testing.T) {
-	constructed := 0
-	lazy := SelectablePackageCataloger(LazyPackageCataloger("python-package-cataloger", func() pkg.Cataloger {
-		constructed++
-		return taskTestCataloger{name: "python-package-cataloger"}
-	}))
+	builtins, err := SelectedPackageCatalogers(syft.DefaultCreateSBOMConfig(), directorySource)
+	require.NoError(t, err)
+	idx := slices.IndexFunc(builtins, func(c pkg.Cataloger) bool { return c.Name() == "python-package-cataloger" })
+	require.NotEqual(t, -1, idx)
 
 	tests := []struct {
 		name          string
@@ -243,13 +232,7 @@ func TestPackageCatalogerCapabilities(t *testing.T) {
 	}{
 		{
 			name:          "built-in from capabilities.yaml",
-			cataloger:     lazy,
-			wantEcosystem: "python",
-			wantOK:        true,
-		},
-		{
-			name:          "built-in name on an undecorated cataloger",
-			cataloger:     taskTestCataloger{name: "python-package-cataloger"},
+			cataloger:     builtins[idx],
 			wantEcosystem: "python",
 			wantOK:        true,
 		},
@@ -260,14 +243,16 @@ func TestPackageCatalogerCapabilities(t *testing.T) {
 			wantOK:        true,
 		},
 		{
-			name:          "self-described custom cataloger behind the decorator",
-			cataloger:     SelectablePackageCataloger(describedTestCataloger{taskTestCataloger{name: "custom-cataloger"}}),
-			wantEcosystem: "acme",
-			wantOK:        true,
+			// only catalogers that came from syft's own factories are described from capabilities.yaml
+			name:      "built-in name on a cataloger that doesn't describe itself",
+			cataloger: taskTestCataloger{name: "python-package-cataloger"},
 		},
 		{
-			name:      "undescribed custom cataloger",
-			cataloger: SelectablePackageCataloger(taskTestCataloger{name: "custom-cataloger"}),
+			name:      "lazy cataloger on its own",
+			cataloger: LazyPackageCataloger("python-package-cataloger", func() pkg.Cataloger { return nil }),
+		},
+		{
+			name: "nil cataloger",
 		},
 	}
 
@@ -281,12 +266,19 @@ func TestPackageCatalogerCapabilities(t *testing.T) {
 			}
 		})
 	}
+}
 
-	// values handed out by this package answer the type assertion too
-	provider, ok := lazy.(capabilities.Provider)
-	require.True(t, ok)
-	_, ok = provider.Capabilities()
-	assert.True(t, ok)
+func TestCustomCatalogerReusingBuiltinNameIsNotDescribedAsBuiltin(t *testing.T) {
+	config := syft.DefaultCreateSBOMConfig().
+		WithoutCatalogers().
+		WithCatalogers(pkgcataloging.NewCatalogerReference(taskTestCataloger{name: "python-package-cataloger"}, []string{"custom"})).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("custom"))
 
-	assert.Zero(t, constructed)
+	names, err := ListPackageCatalogers(config, directorySource)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"python-package-cataloger"}, names)
+
+	info, err := SelectedPackageCatalogerCapabilities(config, directorySource)
+	require.NoError(t, err)
+	assert.Empty(t, info)
 }

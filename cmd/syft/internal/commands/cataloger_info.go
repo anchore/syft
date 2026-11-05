@@ -119,7 +119,7 @@ func (o *catalogerInfoOptions) catalogers() ([]capabilities.CatalogerEntry, erro
 			WithDefaults(options.FlattenAndSort(o.DefaultCatalogers)...).
 			WithExpression(options.FlattenAndSort(o.SelectCatalogers)...),
 	)
-	return exp.CatalogerInfo(cfg, catalogerInfoSource)
+	return exp.SelectedPackageCatalogerCapabilities(cfg, catalogerInfoSource)
 }
 
 func (o *catalogerInfoOptions) AddFlags(flags clio.FlagSet) {
