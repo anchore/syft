@@ -1,11 +1,12 @@
 package capabilities
 
 import (
-	"github.com/anchore/syft/syft/exp/capabilities"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
+
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 func Test_valuesEqual(t *testing.T) {

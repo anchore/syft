@@ -30,7 +30,7 @@ func RegisterCatalogerFiles(f embed.FS) {
 
 // LoadDocument loads and returns the complete document including configs and app-configs.
 // The returned document is shared and must not be modified.
-func LoadDocument() (*capabilities.Document, error) {
+func LoadDocument() (*Document, error) {
 	if catalogerFiles == nil {
 		return nil, fmt.Errorf("cataloger files not registered")
 	}
@@ -38,19 +38,19 @@ func LoadDocument() (*capabilities.Document, error) {
 	return loadDocumentOnce()
 }
 
-func loadDocument() (*capabilities.Document, error) {
+func loadDocument() (*Document, error) {
 	// parse application config
 	var appDoc struct {
-		Application []capabilities.ApplicationConfigField `yaml:"application"`
+		Application []ApplicationConfigField `yaml:"application"`
 	}
 	if err := yaml.Unmarshal(appconfigYAML, &appDoc); err != nil {
 		return nil, fmt.Errorf("failed to parse appconfig.yaml: %w", err)
 	}
 
 	// walk the embedded filesystem to find all cataloger capabilities.yaml files
-	var catalogersDoc capabilities.Document
+	var catalogersDoc Document
 	catalogersDoc.ApplicationConfig = appDoc.Application
-	catalogersDoc.Configs = make(map[string]capabilities.CatalogerConfigEntry)
+	catalogersDoc.Configs = make(map[string]CatalogerConfigEntry)
 
 	err := fs.WalkDir(catalogerFiles, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -70,8 +70,8 @@ func loadDocument() (*capabilities.Document, error) {
 
 		// parse the file
 		var capDoc struct {
-			Configs    map[string]capabilities.CatalogerConfigEntry `yaml:"configs"`
-			Catalogers []capabilities.CatalogerEntry                `yaml:"catalogers"`
+			Configs    map[string]CatalogerConfigEntry `yaml:"configs"`
+			Catalogers []capabilities.CatalogerEntry   `yaml:"catalogers"`
 		}
 		if err := yaml.Unmarshal(data, &capDoc); err != nil {
 			return fmt.Errorf("failed to parse %s: %w", path, err)

@@ -256,7 +256,7 @@ func discoverAllCatalogerData(repoRoot string, stats *Statistics) (
 }
 
 // discoverAndFilterConfigs discovers cataloger config structs, filters by whitelist, and converts to capabilities format
-func discoverAndFilterConfigs(repoRoot string) (map[string]capabilities.CatalogerConfigEntry, error) {
+func discoverAndFilterConfigs(repoRoot string) (map[string]internalcaps.CatalogerConfigEntry, error) {
 	fmt.Print("  → Discovering cataloger config structs...")
 	configInfoMap, err := DiscoverConfigs(repoRoot)
 	if err != nil {
@@ -280,17 +280,17 @@ func discoverAndFilterConfigs(repoRoot string) (map[string]capabilities.Cataloge
 	fmt.Printf(" %d allowed (filtered %d)\n", len(filteredConfigInfoMap), len(configInfoMap)-len(filteredConfigInfoMap))
 
 	// convert ConfigInfo to CatalogerConfigEntry format for ecosystem YAML files
-	discoveredConfigs := make(map[string]capabilities.CatalogerConfigEntry)
+	discoveredConfigs := make(map[string]internalcaps.CatalogerConfigEntry)
 	for key, configInfo := range filteredConfigInfoMap {
-		fields := make([]capabilities.CatalogerConfigFieldEntry, len(configInfo.Fields))
+		fields := make([]internalcaps.CatalogerConfigFieldEntry, len(configInfo.Fields))
 		for i, field := range configInfo.Fields {
-			fields[i] = capabilities.CatalogerConfigFieldEntry{
+			fields[i] = internalcaps.CatalogerConfigFieldEntry{
 				Key:         field.Name,
 				Description: field.Description,
 				AppKey:      field.AppKey,
 			}
 		}
-		discoveredConfigs[key] = capabilities.CatalogerConfigEntry{
+		discoveredConfigs[key] = internalcaps.CatalogerConfigEntry{
 			Fields: fields,
 		}
 	}
@@ -299,7 +299,7 @@ func discoverAndFilterConfigs(repoRoot string) (map[string]capabilities.Cataloge
 }
 
 // discoverAndConvertAppConfigs discovers app-level config fields and converts them to capabilities format
-func discoverAndConvertAppConfigs(repoRoot string) ([]capabilities.ApplicationConfigField, error) {
+func discoverAndConvertAppConfigs(repoRoot string) ([]internalcaps.ApplicationConfigField, error) {
 	fmt.Print("  → Discovering app-level config fields...")
 	appConfigFields, err := DiscoverAppConfigs(repoRoot)
 	if err != nil {
@@ -308,9 +308,9 @@ func discoverAndConvertAppConfigs(repoRoot string) ([]capabilities.ApplicationCo
 	fmt.Printf(" found %d\n", len(appConfigFields))
 
 	// convert to ApplicationConfigField format
-	discoveredAppConfigs := make([]capabilities.ApplicationConfigField, len(appConfigFields))
+	discoveredAppConfigs := make([]internalcaps.ApplicationConfigField, len(appConfigFields))
 	for i, field := range appConfigFields {
-		discoveredAppConfigs[i] = capabilities.ApplicationConfigField{
+		discoveredAppConfigs[i] = internalcaps.ApplicationConfigField{
 			Key:          field.Key,
 			Description:  field.Description,
 			DefaultValue: field.DefaultValue,
@@ -436,7 +436,7 @@ func (e *EnrichmentData) GetMetadataTypes(catalogerName string) ([]string, bool)
 // derivePURLTypes populates the PURLTypes field on every cataloger and parser by mapping each
 // observed package type to its canonical PURL type via pkg.Type.PackageURLType. this is a pure
 // function of the already-discovered package_types, so it needs no additional test observations.
-func derivePURLTypes(doc *capabilities.Document) {
+func derivePURLTypes(doc *internalcaps.Document) {
 	for i := range doc.Catalogers {
 		cat := &doc.Catalogers[i]
 		cat.PURLTypes = purlTypesFromPackageTypes(cat.PackageTypes)
@@ -569,24 +569,24 @@ func (e *EnrichmentData) EnrichWithBinaryClassifier(catalogerName string, entry 
 type CatalogerMerger struct {
 	registry                *CatalogerRegistry
 	enrichment              *EnrichmentData
-	existing                *capabilities.Document
+	existing                *internalcaps.Document
 	catalogerConfigMappings map[string]string // catalogerName -> config struct name
 
 	// internal merge state
-	updated             *capabilities.Document
+	updated             *internalcaps.Document
 	processedCatalogers map[string]bool
 	orphans             []orphanInfo
 	stats               *mergeStatistics
 }
 
 // NewCatalogerMerger creates a new merger with the given registry, enrichment data, and existing document
-func NewCatalogerMerger(registry *CatalogerRegistry, enrichment *EnrichmentData, existing *capabilities.Document, catalogerConfigMappings map[string]string) *CatalogerMerger {
+func NewCatalogerMerger(registry *CatalogerRegistry, enrichment *EnrichmentData, existing *internalcaps.Document, catalogerConfigMappings map[string]string) *CatalogerMerger {
 	return &CatalogerMerger{
 		registry:                registry,
 		enrichment:              enrichment,
 		existing:                existing,
 		catalogerConfigMappings: catalogerConfigMappings,
-		updated:                 &capabilities.Document{},
+		updated:                 &internalcaps.Document{},
 		processedCatalogers:     make(map[string]bool),
 		stats:                   &mergeStatistics{},
 	}
@@ -595,7 +595,7 @@ func NewCatalogerMerger(registry *CatalogerRegistry, enrichment *EnrichmentData,
 // Merge performs the merge operation and returns the updated document, orphans, and statistics.
 // Note: Configs and ApplicationConfig must be set on the merger's updated document before or after calling Merge.
 // They are AUTO-GENERATED sections that are completely replaced during regeneration.
-func (m *CatalogerMerger) Merge() (*capabilities.Document, []orphanInfo, *mergeStatistics) {
+func (m *CatalogerMerger) Merge() (*internalcaps.Document, []orphanInfo, *mergeStatistics) {
 	// process catalogers
 	m.processExistingCatalogers()
 	m.addNewGenericCatalogers()
@@ -762,11 +762,11 @@ func mergeDiscoveredWithExisting(
 	customPackageTypes map[string][]string,
 	binaryClassifiers []binary.Classifier, //nolint:staticcheck
 	allCatalogers []internalcaps.CatalogerInfo,
-	existing *capabilities.Document,
-	configs map[string]capabilities.CatalogerConfigEntry,
-	appConfigs []capabilities.ApplicationConfigField,
+	existing *internalcaps.Document,
+	configs map[string]internalcaps.CatalogerConfigEntry,
+	appConfigs []internalcaps.ApplicationConfigField,
 	catalogerConfigMappings map[string]string,
-) (*capabilities.Document, []orphanInfo, *mergeStatistics) {
+) (*internalcaps.Document, []orphanInfo, *mergeStatistics) {
 	registry := NewCatalogerRegistry(discovered, allCatalogers)
 	enrichment := NewEnrichmentData(customMetadata, customPackageTypes, binaryClassifiers)
 	merger := NewCatalogerMerger(registry, enrichment, existing, catalogerConfigMappings)

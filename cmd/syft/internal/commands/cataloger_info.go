@@ -191,7 +191,7 @@ func filterCatalogersByName(catalogers []capabilities.CatalogerEntry, names []st
 	return filtered
 }
 
-func catalogerInfoReport(opts *catalogerInfoOptions, doc *capabilities.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
+func catalogerInfoReport(opts *catalogerInfoOptions, doc *internalcaps.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
 	switch opts.Output {
 	case jsonFormat:
 		return renderCatalogerInfoJSON(doc, catalogers)
@@ -202,7 +202,7 @@ func catalogerInfoReport(opts *catalogerInfoOptions, doc *capabilities.Document,
 	}
 }
 
-func renderCatalogerInfoJSON(doc *capabilities.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
+func renderCatalogerInfoJSON(doc *internalcaps.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
 	type document struct {
 		Catalogers []catalogerInfo `json:"catalogers"`
 	}
@@ -302,7 +302,7 @@ func convertDetectorsToPatterns(detectors []capabilities.Detector, packageTypes,
 }
 
 // getConfigInfoFromDocument retrieves config info from the capabilities document
-func getConfigInfoFromDocument(doc *capabilities.Document, configType string) *configInfo {
+func getConfigInfoFromDocument(doc *internalcaps.Document, configType string) *configInfo {
 	if configType == "" {
 		return nil
 	}
@@ -323,7 +323,7 @@ func getConfigInfoFromDocument(doc *capabilities.Document, configType string) *c
 	return cfg
 }
 
-func renderCatalogerInfoTable(_ *capabilities.Document, catalogers []capabilities.CatalogerEntry) string {
+func renderCatalogerInfoTable(_ *internalcaps.Document, catalogers []capabilities.CatalogerEntry) string {
 	if len(catalogers) == 0 {
 		return noStyle.Render("No catalogers found")
 	}

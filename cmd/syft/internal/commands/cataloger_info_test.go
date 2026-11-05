@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/anchore/syft/cmd/syft/internal/options"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
@@ -232,11 +233,11 @@ func Test_formatCriteria(t *testing.T) {
 	}
 }
 
-func testDocument() *capabilities.Document {
-	return &capabilities.Document{
-		Configs: map[string]capabilities.CatalogerConfigEntry{
+func testDocument() *internalcaps.Document {
+	return &internalcaps.Document{
+		Configs: map[string]internalcaps.CatalogerConfigEntry{
 			"test-config": {
-				Fields: []capabilities.CatalogerConfigFieldEntry{
+				Fields: []internalcaps.CatalogerConfigFieldEntry{
 					{Key: "field1", Description: "test field"},
 				},
 			},
@@ -248,7 +249,7 @@ func Test_catalogerInfoReport(t *testing.T) {
 	tests := []struct {
 		name       string
 		opts       *catalogerInfoOptions
-		doc        *capabilities.Document
+		doc        *internalcaps.Document
 		catalogers []capabilities.CatalogerEntry
 		wantErr    require.ErrorAssertionFunc
 		assertions func(t *testing.T, got string)

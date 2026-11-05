@@ -1,20 +1,21 @@
 package capabilities
 
 import (
-	"github.com/anchore/syft/syft/exp/capabilities"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 func TestConfigSchemaExtensions(t *testing.T) {
 	// create a document with configs and app-configs
-	doc := capabilities.Document{
-		Configs: map[string]capabilities.CatalogerConfigEntry{
+	doc := Document{
+		Configs: map[string]CatalogerConfigEntry{
 			"golang.CatalogerConfig": {
-				Fields: []capabilities.CatalogerConfigFieldEntry{
+				Fields: []CatalogerConfigFieldEntry{
 					{
 						Key:         "SearchLocalModCacheLicenses",
 						Description: "searchLocalModCacheLicenses enables searching for go package licenses in the local GOPATH mod cache.",
@@ -28,7 +29,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 				},
 			},
 			"python.CatalogerConfig": {
-				Fields: []capabilities.CatalogerConfigFieldEntry{
+				Fields: []CatalogerConfigFieldEntry{
 					{
 						Key:         "GuessUnpinnedRequirements",
 						Description: "guessUnpinnedRequirements attempts to infer package versions from version constraints...",
@@ -37,7 +38,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 				},
 			},
 		},
-		ApplicationConfig: []capabilities.ApplicationConfigField{
+		ApplicationConfig: []ApplicationConfigField{
 			{
 				Key:          "golang.search-local-mod-cache-licenses",
 				Description:  "search for go package licences in the GOPATH of the system running Syft",
@@ -76,7 +77,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 	require.Contains(t, yamlStr, "golang.search-local-mod-cache-licenses")
 
 	// unmarshal back
-	var unmarshaled capabilities.Document
+	var unmarshaled Document
 	err = yaml.Unmarshal(yamlData, &unmarshaled)
 	require.NoError(t, err)
 
@@ -88,7 +89,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 
 func TestConfigSchemaOmitEmpty(t *testing.T) {
 	// create a document with no configs or app-configs
-	doc := capabilities.Document{
+	doc := Document{
 		Catalogers: []capabilities.CatalogerEntry{
 			{
 				Name: "test-cataloger",
