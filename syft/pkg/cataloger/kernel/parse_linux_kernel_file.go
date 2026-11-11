@@ -18,7 +18,7 @@ import (
 
 const linuxKernelMagicName = "Linux kernel"
 
-func parseLinuxKernelFile(_ context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
+func parseLinuxKernelFile(ctx context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
 	unionReader, err := unionreader.GetUnionReader(reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("unable to get union reader for file: %w", err)
@@ -40,7 +40,7 @@ func parseLinuxKernelFile(_ context.Context, _ file.Resolver, _ *generic.Environ
 
 	// deitch/magic only recognizes x86 kernel images; fall back to detecting
 	// arm64 images (raw, compressed, or EFI-zboot-wrapped) ourselves.
-	if metadata, ok := parseARM64LinuxKernelImage(unionReader); ok {
+	if metadata, ok := parseARM64LinuxKernelImage(ctx, unionReader); ok {
 		return []pkg.Package{
 			newLinuxKernelPackage(
 				metadata,

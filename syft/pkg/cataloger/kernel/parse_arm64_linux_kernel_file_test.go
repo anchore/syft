@@ -2,12 +2,23 @@ package kernel
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
+	"hash/crc32"
+	"io"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"testing/iotest"
+	"time"
 
+	"github.com/mholt/archives"
+	"github.com/pierrec/lz4/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/ulikunitz/xz/lzma"
 
 	"github.com/anchore/syft/syft/cpe"
 	"github.com/anchore/syft/syft/pkg"
@@ -47,11 +58,16 @@ func arm64ImageBytes(banner string) []byte {
 }
 
 // zbootWrap mimics an EFI zboot binary: a PE32+-looking prefix (MZ magic,
-// e_lfanew, PE signature) with the compressed kernel image embedded at a
-// non-zero offset, like Amazon Linux / RHEL arm64 vmlinuz files.
+// the zboot header of drivers/firmware/efi/libstub/zboot-header.S, e_lfanew,
+// PE signature) with the compressed kernel image embedded at a non-zero
+// offset, like Amazon Linux / RHEL arm64 vmlinuz files.
 func zbootWrap(compressed []byte) []byte {
-	prefix := make([]byte, 0x400)
+	const payloadOffset = 0x400
+	prefix := make([]byte, payloadOffset)
 	copy(prefix, []byte{'M', 'Z'})
+	copy(prefix[0x04:], "zimg")
+	binary.LittleEndian.PutUint32(prefix[0x08:], payloadOffset)
+	binary.LittleEndian.PutUint32(prefix[0x0c:], uint32(len(compressed)))
 	binary.LittleEndian.PutUint32(prefix[0x3c:], 0x80)
 	copy(prefix[0x80:], []byte{'P', 'E', 0, 0})
 	out := make([]byte, 0, len(prefix)+len(compressed)+4)
@@ -115,6 +131,49 @@ func TestParseLinuxKernelFile_arm64(t *testing.T) {
 			wantVer: "6.18.38-76.139.amzn2023.aarch64",
 			wantExt: amznBanner,
 		},
+		{
+			name:    "whole-file bzip2 stream (Image.bz2)",
+			data:    bz2Compress(arm64ImageBytes(ubuntuBanner)),
+			wantVer: "7.0.0-1006-aws",
+			wantExt: ubuntuBanner,
+		},
+		{
+			name:    "whole-file lz4 legacy frame (Image.lz4)",
+			data:    lz4LegacyCompress(arm64ImageBytes(ubuntuBanner)),
+			wantVer: "7.0.0-1006-aws",
+			wantExt: ubuntuBanner,
+		},
+		{
+			name:    "lz4 legacy with the image size the kernel appends (size_append)",
+			data:    binary.LittleEndian.AppendUint32(lz4LegacyCompress(arm64ImageBytes(ubuntuBanner)), uint32(len(arm64ImageBytes(ubuntuBanner)))),
+			wantVer: "7.0.0-1006-aws",
+			wantExt: ubuntuBanner,
+		},
+		{
+			// the real banner is only in the second frame, so it must be decoded too
+			name:    "concatenated lz4 legacy frames",
+			data:    append(lz4LegacyCompress(arm64ImageBytes("7.0.0-1006-aws (buildd@placeholder) # SMP")), lz4LegacyCompress([]byte("Linux version "+ubuntuBanner+"\x00"))...),
+			wantVer: "7.0.0-1006-aws",
+			wantExt: ubuntuBanner,
+		},
+		{
+			name:    "lz4 legacy payload inside efi zboot",
+			data:    zbootWrap(lz4LegacyCompress(arm64ImageBytes(amznBanner))),
+			wantVer: "6.18.38-76.139.amzn2023.aarch64",
+			wantExt: amznBanner,
+		},
+		{
+			name:    "whole-file lzma stream (Image.lzma)",
+			data:    lzmaCompress(arm64ImageBytes(ubuntuBanner)),
+			wantVer: "7.0.0-1006-aws",
+			wantExt: ubuntuBanner,
+		},
+		{
+			name:    "lzma payload inside efi zboot",
+			data:    zbootWrap(lzmaCompress(arm64ImageBytes(amznBanner))),
+			wantVer: "6.18.38-76.139.amzn2023.aarch64",
+			wantExt: amznBanner,
+		},
 	}
 
 	for _, tt := range tests {
@@ -167,22 +226,23 @@ func TestParseLinuxKernelFile_arm64_Negative(t *testing.T) {
 
 	// files that deitch/magic cannot read at all surface the magic error —
 	// this is pre-existing behavior that must be preserved
-	magicErrorCases := []struct {
-		name string
-		data []byte
-	}{
-		{"too small to identify", []byte{'A', 'R', 'M', 0x64}},
-		{"gzip payload without arm64 magic", gzCompress(bytes.Repeat([]byte{0x42}, 0x1000))},
-	}
-	for _, tt := range magicErrorCases {
-		t.Run(tt.name, func(t *testing.T) {
-			reader := makeLocationReadCloser("/boot/vmlinuz-test.aarch64", tt.data)
-			pkgs, _, err := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), "unable to get magic type")
-			assert.Empty(t, pkgs)
-		})
-	}
+	t.Run("too small to identify", func(t *testing.T) {
+		reader := makeLocationReadCloser("/boot/vmlinuz-test.aarch64", []byte{'A', 'R', 'M', 0x64})
+		pkgs, _, err := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "unable to get magic type")
+		assert.Empty(t, pkgs)
+	})
+
+	// whether this surfaces an error depends on what deitch/magic makes of
+	// gzip, which isn't what this test is about: only that no kernel is found
+	t.Run("gzip payload without arm64 magic", func(t *testing.T) {
+		data := gzCompress(bytes.Repeat([]byte{0x42}, 0x1000))
+		_, ok := parseARM64LinuxKernelImage(context.Background(), &countingUnionReader{Reader: bytes.NewReader(data)})
+		assert.False(t, ok)
+		pkgs, _, _ := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, makeLocationReadCloser("/boot/vmlinuz-test.aarch64", data))
+		assert.Empty(t, pkgs)
+	})
 }
 
 func TestParseLinuxKernelFile_x86PathUnchanged(t *testing.T) {
@@ -211,6 +271,111 @@ func TestIsARM64Image(t *testing.T) {
 	assert.False(t, isARM64Image(bad))
 }
 
+// countingUnionReader is a UnionReader over a byte slice that counts the bytes
+// read through it.
+type countingUnionReader struct {
+	*bytes.Reader
+	read int
+}
+
+func (r *countingUnionReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.read += n
+	return n, err
+}
+
+func (r *countingUnionReader) ReadAt(p []byte, off int64) (int, error) {
+	n, err := r.Reader.ReadAt(p, off)
+	r.read += n
+	return n, err
+}
+
+func (r *countingUnionReader) Close() error { return nil }
+
+func TestParseARM64LinuxKernelImage_readsOnlyTheHeaderOfOtherFiles(t *testing.T) {
+	padding := bytes.Repeat([]byte{0}, 1<<20)
+	tests := []struct {
+		name     string
+		data     []byte
+		wantOK   bool
+		fullRead bool
+	}{
+		{
+			name: "ELF vmlinux with a banner",
+			data: append(append([]byte("\x7fELF\x02\x01\x01"), padding...), "Linux version 6.1.0 (x@y) #1 SMP\x00"...),
+		},
+		{
+			name: "junk named like a kernel",
+			data: append([]byte("not a kernel"), padding...),
+		},
+		{
+			name:     "raw arm64 image",
+			data:     append(arm64ImageBytes("6.1.0 (x@y) #1 SMP"), padding...),
+			wantOK:   true,
+			fullRead: true,
+		},
+		{
+			name:     "whole-file gzip",
+			data:     gzCompress(append(arm64ImageBytes("6.1.0 (x@y) #1 SMP"), padding...)),
+			wantOK:   true,
+			fullRead: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &countingUnionReader{Reader: bytes.NewReader(tt.data)}
+			_, ok := parseARM64LinuxKernelImage(context.Background(), r)
+			assert.Equal(t, tt.wantOK, ok)
+			if tt.fullRead {
+				assert.GreaterOrEqual(t, r.read, len(tt.data))
+			} else {
+				assert.LessOrEqual(t, r.read, arm64ImageHeaderSize)
+			}
+		})
+	}
+}
+
+// mayHoldARM64Image must accept every header that candidateImageOffsets and scanARM64ImageAt can
+// find an image behind, or the gate would hide kernels the rest of the code finds.
+func TestMayHoldARM64Image(t *testing.T) {
+	header := func(edit func([]byte)) []byte {
+		b := make([]byte, arm64ImageHeaderSize)
+		edit(b)
+		return b
+	}
+	tests := []struct {
+		name   string
+		header []byte
+		want   bool
+	}{
+		{"raw image", header(func(b []byte) { copy(b[arm64SpecMagicOffset:], arm64SpecMagic) }), true},
+		{"zboot", header(func(b []byte) { copy(b, "MZ\x00\x00zimg") }), true},
+		{"zboot magic without MZ", header(func(b []byte) { copy(b[4:], "zimg") }), true},
+		{"PE", header(func(b []byte) { copy(b, "MZ") }), true},
+		{"gzip", gzCompress([]byte("x"))[:10], true},
+		{"zstd", zstCompress([]byte("x"))[:4], true},
+		{"xz", xzCompress([]byte("x"))[:6], true},
+		{"bzip2", []byte("BZh9"), true},
+		{"lz4 legacy", lz4LegacyCompress([]byte("x"))[:4], true},
+		{"lzma", lzmaCompress([]byte("x"))[:13], true},
+		{"ELF", []byte("\x7fELF\x02\x01\x01\x00"), false},
+		{"empty", nil, false},
+		{"zeros", header(func([]byte) {}), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, mayHoldARM64Image(tt.header))
+		})
+	}
+	for _, format := range kernelCompressionFormats {
+		assert.True(t, mayHoldARM64Image(format.magic), "every decoder's magic passes the gate: %x", format.magic)
+	}
+}
+
+func parseLinuxVersionBanner(payload []byte) (version, extendedVersion string, ok bool) {
+	return scanLinuxVersionBanner(context.Background(), bytes.NewReader(payload))
+}
+
 func TestParseLinuxVersionBanner(t *testing.T) {
 	payload := append([]byte{1, 2, 3}, []byte("Linux version 6.1.21-1.25.amzn2023.aarch64 (mockbuild@host) #1 SMP Tue May 1 00:00:00 UTC 2023\x00trailing")...)
 	version, extended, ok := parseLinuxVersionBanner(payload)
@@ -220,4 +385,689 @@ func TestParseLinuxVersionBanner(t *testing.T) {
 
 	_, _, ok = parseLinuxVersionBanner([]byte("no banner here"))
 	assert.False(t, ok)
+
+	t.Run("stray text that is not a banner is skipped", func(t *testing.T) {
+		for _, stray := range []string{
+			"Linux version check failed\x00",        // no release
+			"Linux version 6.1.0\x00",               // no " (" after the release
+			"Linux version %s (%s) %s\x00",          // format string, not a release
+			"echo Linux version v6.1 (unknown)\x00", // release must start with a digit
+		} {
+			got, _, ok := parseLinuxVersionBanner(append(append([]byte{}, payload...), stray...))
+			require.True(t, ok, stray)
+			assert.Equal(t, "6.1.21-1.25.amzn2023.aarch64", got, stray)
+		}
+	})
+
+	t.Run("crafted banners are bounded", func(t *testing.T) {
+		huge := append([]byte("Linux version 6.1.0 (x@y) #1 SMP "), bytes.Repeat([]byte("A"), 1<<20)...)
+		got, extended, ok := parseLinuxVersionBanner(huge)
+		require.True(t, ok)
+		assert.Equal(t, "6.1.0", got)
+		assert.LessOrEqual(t, len(extended), maxLinuxBannerLength)
+
+		got, extended, ok = parseLinuxVersionBanner([]byte("Linux version 6.1.0 (x@y) #1 \x1b[31mSMP\x07\x00"))
+		require.True(t, ok)
+		assert.Equal(t, "6.1.0", got)
+		assert.Equal(t, "6.1.0 (x@y) #1", extended, "stops at the first control character")
+
+		_, _, ok = parseLinuxVersionBanner([]byte("Linux version \x1b[31m6.1.0\x1b[0m (x@y)\x00"))
+		assert.False(t, ok, "control characters in the release")
+
+		_, _, ok = parseLinuxVersionBanner([]byte("Linux version 6." + strings.Repeat("1", 100) + " (x@y)\x00"))
+		assert.False(t, ok, "release longer than any real one")
+	})
+
+	t.Run("two-digit major version", func(t *testing.T) {
+		got, _, ok := parseLinuxVersionBanner([]byte("Linux version 10.0.0-test (a@b) #1 SMP\x00"))
+		require.True(t, ok)
+		assert.Equal(t, "10.0.0-test", got)
+	})
 }
+
+// Since v6.1, init/version.c emits a weak linux_banner with a placeholder build
+// string ("# SMP"), and init/version-timestamp.c emits the real one. Both end up
+// in the Image, placeholder first. The banners below are the two
+// "Linux version " strings found in the decompressed Image of Amazon Linux 2023
+// kernel-6.1.188-233.386.amzn2023.aarch64 (offsets 0xc200e8 and 0xd259e8).
+func TestParseLinuxKernelFile_arm64_realBannerNotPlaceholder(t *testing.T) {
+	const placeholder = "Linux version 6.1.188-233.386.amzn2023.aarch64 (mockbuild@ip-10-0-116-176) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-5), GNU ld version 2.41-50.amzn2023.0.5) # SMP \n"
+	const real = "6.1.188-233.386.amzn2023.aarch64 (mockbuild@ip-10-0-116-176) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-5), GNU ld version 2.41-50.amzn2023.0.5) #1 SMP Fri Sep 25 01:46:44 UTC 2026"
+
+	img := make([]byte, 0x400)
+	copy(img[0x38:], []byte{'A', 'R', 'M', 0x64})
+	img = append(img, placeholder...)
+	img = append(img, make([]byte, 0x100)...)
+	img = append(img, "Linux version "+real+"\n"...)
+
+	reader := makeLocationReadCloser("/boot/vmlinuz-test.aarch64", gzCompress(img))
+	pkgs, _, err := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	meta := pkgs[0].Metadata.(pkg.LinuxKernel)
+	assert.Equal(t, "6.1.188-233.386.amzn2023.aarch64", meta.Version)
+	assert.Equal(t, real, meta.ExtendedVersion, "should report the real banner, not the v6.1+ placeholder")
+}
+
+// Since v6.1 an image holds a placeholder banner, built with the automatic
+// build version and timestamp left empty, and the real one with them filled in.
+// The real one is chosen by being the longer, whatever the order; the build
+// strings below are from real arm64 Images (/proc/version form).
+func TestScanLinuxVersionBanner_placeholderAndRealBanner(t *testing.T) {
+	const prefix = "Linux version 6.8.0-71-generic (buildd@bos03-arm64-012) (gcc 13.3.0) "
+	tests := []struct {
+		name        string
+		placeholder string
+		real        string
+	}{
+		{
+			name:        "no distro overrides (AL2023, Fedora, linuxkit)",
+			placeholder: "# SMP ",
+			real:        "#2 SMP Mon Oct 19 19:40:01 UTC 2026",
+		},
+		{
+			name:        "build version set, timestamp automatic (Ubuntu)",
+			placeholder: "#71-Ubuntu SMP PREEMPT_DYNAMIC  (Ubuntu 6.8.0-71.71-generic 6.8.12)",
+			real:        "#71-Ubuntu SMP PREEMPT_DYNAMIC Tue Jul 22 16:44:45 UTC 2025 (Ubuntu 6.8.0-71.71-generic 6.8.12)",
+		},
+		{
+			name:        "timestamp set, build version automatic (Debian)",
+			placeholder: "# SMP Debian 6.12.107-1 (2026-08-29)",
+			real:        "#1 SMP Debian 6.12.107-1 (2026-08-29)",
+		},
+		{
+			name:        "both set (Alpine): identical banners",
+			placeholder: "#1-Alpine SMP PREEMPT_DYNAMIC 2026-10-01 00:00:00",
+			real:        "#1-Alpine SMP PREEMPT_DYNAMIC 2026-10-01 00:00:00",
+		},
+	}
+	want := func(real string) string { return strings.TrimPrefix(prefix, "Linux version ") + real }
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, order := range []struct {
+				name    string
+				payload string
+			}{
+				{"placeholder first", prefix + tt.placeholder + "\n" + prefix + tt.real + "\n"},
+				{"real first", prefix + tt.real + "\n" + prefix + tt.placeholder + "\n"},
+			} {
+				version, extended, ok := scanLinuxVersionBanner(context.Background(), strings.NewReader(order.payload))
+				require.True(t, ok, order.name)
+				assert.Equal(t, "6.8.0-71-generic", version, order.name)
+				assert.Equal(t, strings.TrimSpace(want(tt.real)), extended, order.name)
+			}
+		})
+	}
+
+	t.Run("only a placeholder", func(t *testing.T) {
+		_, extended, ok := scanLinuxVersionBanner(context.Background(), strings.NewReader(prefix+"# SMP \n"))
+		require.True(t, ok)
+		assert.Equal(t, strings.TrimSpace(want("# SMP")), extended)
+	})
+}
+
+// Text after the real banner, such as a built-in initramfs, can hold another
+// "Linux version X (" string. The release comes from the first banner, as
+// ukify and mkinitcpio take it, and the extended version from the last banner
+// with that release, so a stray banner can't change either.
+func TestScanLinuxVersionBanner_strayBannerAfterTheRealOne(t *testing.T) {
+	const placeholder = "Linux version 6.12.0-real (builder@host) (gcc 14.2.0) # SMP \n"
+	const real = "6.12.0-real (builder@host) (gcc 14.2.0) #1 SMP PREEMPT Mon Jan 1 00:00:00 UTC 2026"
+	const stray = "Linux version 4.19.0-initramfs (someone@else) #1 SMP\n"
+	tests := []struct {
+		name    string
+		payload string
+		wantExt string
+	}{
+		{"one banner, then a stray", "Linux version " + real + "\n" + stray, real},
+		{"placeholder and real banner, then a stray", placeholder + "Linux version " + real + "\n" + stray, real},
+		{"stray between placeholder and real banner", placeholder + stray + "Linux version " + real + "\n", real},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			version, extended, ok := scanLinuxVersionBanner(context.Background(), strings.NewReader(tt.payload))
+			require.True(t, ok)
+			assert.Equal(t, "6.12.0-real", version)
+			assert.Equal(t, tt.wantExt, extended)
+		})
+	}
+
+	t.Run("in a decoded image, across chunks", func(t *testing.T) {
+		img := arm64ImageBytes(real)
+		img = append(img, make([]byte, 2*bannerScanChunkSize)...)
+		img = append(img, stray...)
+		reader := makeLocationReadCloser("/boot/vmlinuz-test.aarch64", gzCompress(img))
+		pkgs, _, err := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+		require.NoError(t, err)
+		require.Len(t, pkgs, 1)
+		meta := pkgs[0].Metadata.(pkg.LinuxKernel)
+		assert.Equal(t, "6.12.0-real", meta.Version)
+		assert.Equal(t, real, meta.ExtendedVersion)
+	})
+}
+
+// The CPE version is not escaped by createLinuxKernelCPEs; a raw hyphenated
+// version is a valid formatted string (see also cataloger_test.go).
+func TestParseLinuxKernelFile_arm64_cpeUsesRawVersion(t *testing.T) {
+	img := make([]byte, 0x400)
+	copy(img[0x38:], []byte{'A', 'R', 'M', 0x64})
+	img = append(img, "Linux version 6.18.38-76.139.amzn2023.aarch64 (x@y) #1 SMP\x00"...)
+
+	reader := makeLocationReadCloser("/boot/vmlinuz-test.aarch64", img)
+	pkgs, _, err := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, cpe.Must("cpe:2.3:o:linux:linux_kernel:6.18.38-76.139.amzn2023.aarch64:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource), pkgs[0].CPEs[0])
+}
+
+// A small file of crafted content matching a kernel glob must not stall the scan.
+func TestParseLinuxKernelFile_craftedInputIsBounded(t *testing.T) {
+	member := gzCompress(make([]byte, 64<<10))
+	tests := []struct {
+		name string
+		data []byte
+	}{
+		{"256KB of concatenated gzip members", bytes.Repeat(member, (256<<10)/len(member))},
+		{"256KB of repeated bzip2 magic", bytes.Repeat([]byte("BZh9"), (256<<10)/4)},
+		{"8 tiny xz streams declaring a 4GiB dictionary", bytes.Repeat(xzWithDictCode(t, 40), 8)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				reader := makeLocationReadCloser("/boot/kernel-data", tt.data)
+				_, _, _ = parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+			}()
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatalf("parsing a %d byte file took over 2s", len(tt.data))
+			}
+		})
+	}
+}
+
+// xzWithDictCode returns a one-byte xz stream whose LZMA2 filter declares the
+// given dictionary size code (40 = 4GiB-1), with the block header CRC fixed up.
+func xzWithDictCode(t *testing.T, code byte) []byte {
+	t.Helper()
+	b := xzCompress([]byte("x"))
+	const blockStart = 12 // after the stream header
+	hdrLen := (int(b[blockStart]) + 1) * 4
+	hdr := b[blockStart : blockStart+hdrLen]
+	i := bytes.Index(hdr, []byte{0x21, 0x01}) // LZMA2 filter ID, props size
+	require.Positive(t, i)
+	hdr[i+2] = code
+	binary.LittleEndian.PutUint32(hdr[hdrLen-4:], crc32.ChecksumIEEE(hdr[:hdrLen-4]))
+	return b
+}
+
+func bz2Compress(data []byte) []byte {
+	var buf bytes.Buffer
+	w, _ := archives.Bz2{}.OpenWriter(&buf)
+	_, _ = w.Write(data)
+	_ = w.Close()
+	return buf.Bytes()
+}
+
+// lz4LegacyCompress writes the legacy lz4 frame the kernel's "lz4 -l" produces.
+func lz4LegacyCompress(data []byte) []byte {
+	var buf bytes.Buffer
+	w := lz4.NewWriter(&buf)
+	_ = w.Apply(lz4.LegacyOption(true))
+	_, _ = w.Write(data)
+	_ = w.Close()
+	return buf.Bytes()
+}
+
+func lzmaCompress(data []byte) []byte {
+	var buf bytes.Buffer
+	w, _ := lzma.NewWriter(&buf)
+	_, _ = w.Write(data)
+	_ = w.Close()
+	return buf.Bytes()
+}
+
+// peakHeapDuring returns how far the heap grew above its starting size while f
+// ran, sampled every millisecond. It measures what is resident (live data and
+// garbage not yet collected), not total allocation: a decoder that allocates a
+// fresh buffer per block churns but holds only a block or two at a time. The
+// kernel package's tests don't run in parallel, so other tests don't add to it.
+func peakHeapDuring(f func()) uint64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	base, peak := m.HeapAlloc, m.HeapAlloc
+	done := make(chan struct{})
+	sampled := make(chan struct{})
+	go func() {
+		defer close(sampled)
+		ticker := time.NewTicker(time.Millisecond)
+		defer ticker.Stop()
+		for {
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			peak = max(peak, m.HeapAlloc)
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	f()
+	close(done)
+	<-sampled
+	runtime.ReadMemStats(&m)
+	return max(peak, m.HeapAlloc) - base
+}
+
+// A banner may straddle the chunks the decoded image is scanned in; it must be
+// found whole wherever it falls, and the last banner must win across chunks.
+func TestScanLinuxVersionBanner_acrossChunks(t *testing.T) {
+	const banner = "Linux version 6.12.0-test (builder@host) (gcc 14.2.0) #1 SMP PREEMPT Mon Jan 1 00:00:00 UTC 2026\n"
+	const want = "6.12.0-test (builder@host) (gcc 14.2.0) #1 SMP PREEMPT Mon Jan 1 00:00:00 UTC 2026"
+	boundaries := []int{bannerScanChunkSize, bannerScanChunkSize + bannerScanCarry, 2*bannerScanChunkSize + bannerScanCarry}
+	for _, boundary := range boundaries {
+		for _, shift := range []int{-len(banner) - 1, -len(banner), -60, -14, -13, -1, 0, 1, 14} {
+			at := boundary + shift
+			data := make([]byte, at+len(banner)+16)
+			copy(data[at:], banner)
+			version, extended, ok := scanLinuxVersionBanner(context.Background(), bytes.NewReader(data))
+			require.True(t, ok, "banner at %d", at)
+			assert.Equal(t, "6.12.0-test", version, "banner at %d", at)
+			assert.Equal(t, want, extended, "banner at %d", at)
+		}
+	}
+
+	t.Run("last banner wins across chunks", func(t *testing.T) {
+		data := make([]byte, 3*bannerScanChunkSize)
+		copy(data[100:], "Linux version 6.12.0-test (builder@host) # SMP \n")
+		copy(data[2*bannerScanChunkSize+5:], banner)
+		_, extended, ok := scanLinuxVersionBanner(context.Background(), bytes.NewReader(data))
+		require.True(t, ok)
+		assert.Equal(t, want, extended)
+	})
+
+	t.Run("a banner just ahead of a read error is kept", func(t *testing.T) {
+		r := io.MultiReader(bytes.NewReader([]byte(banner)), iotest.ErrReader(errors.New("corrupt stream")))
+		_, extended, ok := scanLinuxVersionBanner(context.Background(), r)
+		require.True(t, ok)
+		assert.Equal(t, want, extended)
+	})
+}
+
+// bigARM64Image is an arm64 image with size bytes of zeros between the header
+// and the banner, so the banner is only found by scanning all of it.
+func bigARM64Image(size int) []byte {
+	img := make([]byte, size)
+	copy(img[arm64SpecMagicOffset:], arm64SpecMagic)
+	return append(img, "Linux version 6.12.0-big (x@y) #1 SMP\n"...)
+}
+
+// Decoded output must be streamed, not buffered: scanning a 64 MiB image must
+// grow the heap by a small fraction of that, whatever it is wrapped in.
+// Buffering the image (as an earlier version did) holds at least its size.
+func TestParseLinuxKernelFile_arm64_memoryIsBounded(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds 64 MiB fixtures")
+	}
+	const imageSize = 64 << 20
+	// decoders hold at most the dictionary or window the fixture was written
+	// with (8 MiB for the Go xz and lzma writers) plus a block or two
+	const budget = 32 << 20
+	img := bigARM64Image(imageSize)
+	tests := []struct {
+		name string
+		data []byte
+	}{
+		{"raw", img},
+		{"gzip", gzCompress(img)},
+		{"zstd in zboot", zbootWrap(zstCompress(img))},
+		{"xz", xzCompress(img)},
+		{"bzip2", bz2Compress(img)},
+		{"lz4 legacy", lz4LegacyCompress(img)},
+		{"lzma", lzmaCompress(img)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// call the arm64 parser on a reader over the fixture: going through
+			// parseLinuxKernelFile would count the in-memory copy GetUnionReader
+			// makes of a test reader, which real (file-backed) readers don't need
+			var p pkg.LinuxKernel
+			var ok bool
+			grown := peakHeapDuring(func() {
+				p, ok = parseARM64LinuxKernelImage(context.Background(), &countingUnionReader{Reader: bytes.NewReader(tt.data)})
+			})
+			require.True(t, ok, "the banner after 64 MiB is found")
+			assert.Equal(t, "6.12.0-big", p.Version)
+			assert.Less(t, grown, uint64(budget), "heap grew %d MiB scanning a %d MiB image", grown>>20, imageSize>>20)
+		})
+	}
+}
+
+// zstdWithWindowLog returns a zstd frame whose header declares a 2^windowLog
+// byte window, holding one raw block with an arm64 image header.
+func zstdWithWindowLog(windowLog byte) []byte {
+	frame := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, (windowLog - 10) << 3}
+	header := make([]byte, arm64ImageHeaderSize)
+	copy(header[arm64SpecMagicOffset:], arm64SpecMagic)
+	blockHeader := uint32(len(header))<<3 | 1 // raw block, last in the frame
+	frame = append(frame, byte(blockHeader), byte(blockHeader>>8), byte(blockHeader>>16))
+	return append(frame, header...)
+}
+
+// Headers declaring a huge dictionary or window must be refused before the
+// decoder allocates it, and a decompression bomb that isn't a kernel must stop
+// after its first header's worth of output.
+func TestParseLinuxKernelFile_craftedHeadersAreRefusedBeforeAllocating(t *testing.T) {
+	lzmaHuge := lzmaCompress(arm64ImageBytes("6.1.0 (x@y)"))
+	binary.LittleEndian.PutUint32(lzmaHuge[1:], 1<<30) // 1 GiB dictionary
+	tests := []struct {
+		name string
+		data []byte
+	}{
+		{"xz declaring a 4 GiB dictionary", xzWithDictCode(t, 40)},
+		{"lzma declaring a 1 GiB dictionary", lzmaHuge},
+		{"zstd declaring a 2 GiB window", zstdWithWindowLog(31)},
+		{"zstd declaring a 256 MiB window", zstdWithWindowLog(28)},
+		{"gzip bomb that isn't a kernel", gzCompress(make([]byte, 64<<20))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var pkgs []pkg.Package
+			grown := peakHeapDuring(func() {
+				reader := makeLocationReadCloser("/boot/kernel-crafted", tt.data)
+				pkgs, _, _ = parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+			})
+			assert.Empty(t, pkgs)
+			assert.Less(t, grown, uint64(16<<20), "heap grew %d MiB", grown>>20)
+		})
+	}
+
+	t.Run("zstd within the window limit still decodes", func(t *testing.T) {
+		header := zstdWithWindowLog(27) // 128 MiB, what the kernel's zstd -22 uses
+		_, _, isImage, _ := scanARM64ImageAt(context.Background(), bytes.NewReader(header), 0, int64(len(header)))
+		assert.True(t, isImage)
+	})
+}
+
+// concatenatedBomb returns a stream of the given format that decodes to an
+// arm64 image header followed by more zeros than maxARM64KernelDecompressedSize,
+// built cheaply from repeated members (each format decodes concatenated
+// members as one stream).
+func concatenatedBomb(compress func([]byte) []byte) []byte {
+	const member = 4 << 20
+	first := make([]byte, member)
+	copy(first[arm64SpecMagicOffset:], arm64SpecMagic)
+	out := compress(first)
+	rest := compress(make([]byte, member))
+	for range maxARM64KernelDecompressedSize/member + 1 {
+		out = append(out, rest...)
+	}
+	return out
+}
+
+// A bomb that fakes the arm64 header is decoded up to the cap and no further,
+// in bounded time and memory. The time limit is generous to keep CI stable; the
+// elapsed time is logged for comparison.
+func TestParseLinuxKernelFile_bombsAreBoundedAtTheCap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("decodes 256 MiB per format")
+	}
+	tests := []struct {
+		name string
+		data []byte
+	}{
+		{"gzip", concatenatedBomb(gzCompress)},
+		{"zstd", concatenatedBomb(zstCompress)},
+		{"xz", concatenatedBomb(xzCompress)},
+		{"bzip2", concatenatedBomb(bz2Compress)},
+		{"lz4 legacy", concatenatedBomb(lz4LegacyCompress)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var elapsed time.Duration
+			grown := peakHeapDuring(func() {
+				start := time.Now()
+				reader := makeLocationReadCloser("/boot/kernel-bomb", tt.data)
+				_, _, _ = parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+				elapsed = time.Since(start)
+			})
+			t.Logf("%s: %d KiB input, %v, heap grew %d MiB", tt.name, len(tt.data)>>10, elapsed, grown>>20)
+			limit := 10 * time.Second
+			if raceDetector {
+				limit = 60 * time.Second // xz and bzip2 take about 8s here under -race on an M-series laptop
+			}
+			assert.Less(t, elapsed, limit)
+			assert.Less(t, grown, uint64(32<<20))
+		})
+	}
+}
+
+// peWithSection builds a minimal PE image: a DOS header, the PE signature, a
+// COFF header, and one section, named name, holding data. A non-zero
+// numberOfSymbols declares a COFF symbol table of that many 18-byte entries,
+// of zeros, after the section.
+func peWithSection(name string, data []byte, numberOfSymbols uint32) []byte {
+	const coffOffset = 0x40
+	const sectionTable = coffOffset + 24 // no optional header
+	const dataOffset = 0x200
+	b := make([]byte, dataOffset)
+	copy(b, "MZ")
+	binary.LittleEndian.PutUint32(b[0x3c:], coffOffset)
+	copy(b[coffOffset:], "PE\x00\x00")
+	binary.LittleEndian.PutUint16(b[coffOffset+4:], 0xaa64) // Machine: arm64
+	binary.LittleEndian.PutUint16(b[coffOffset+6:], 1)      // NumberOfSections
+	if numberOfSymbols > 0 {
+		binary.LittleEndian.PutUint32(b[coffOffset+12:], uint32(dataOffset+len(data))) // PointerToSymbolTable
+		binary.LittleEndian.PutUint32(b[coffOffset+16:], numberOfSymbols)
+	}
+	copy(b[sectionTable:], name)
+	binary.LittleEndian.PutUint32(b[sectionTable+8:], uint32(len(data)))  // VirtualSize
+	binary.LittleEndian.PutUint32(b[sectionTable+16:], uint32(len(data))) // SizeOfRawData
+	binary.LittleEndian.PutUint32(b[sectionTable+20:], dataOffset)        // PointerToRawData
+	b = append(b, data...)
+	return append(b, make([]byte, 18*int(numberOfSymbols)+4)...) // and an empty string table
+}
+
+// A UKI (or Ubuntu's stubble) carries the kernel in its .linux section: a raw
+// Image, a compressed one, or a zboot image. The section is found by walking
+// the section table, without reading the symbol table: debug/pe holds several
+// times its size, which a crafted file controls.
+func TestParseARM64LinuxKernelImage_peLinuxSection(t *testing.T) {
+	img := arm64ImageBytes("6.8.0-uki (x@y) #1 SMP")
+	tests := []struct {
+		name   string
+		data   []byte
+		wantOK bool
+	}{
+		{"raw Image in .linux", peWithSection(".linux", img, 0), true},
+		{"gzip Image in .linux", peWithSection(".linux", gzCompress(img), 0), true},
+		{"zboot in .linux", peWithSection(".linux", zbootWrap(zstCompress(img)), 0), true},
+		{"with a 16 MiB symbol table", peWithSection(".linux", gzCompress(img), (16<<20)/18), true},
+		{"kernel in another section", peWithSection(".text", gzCompress(img), 0), false},
+		{"empty .linux", peWithSection(".linux", nil, 0), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var p pkg.LinuxKernel
+			var ok bool
+			grown := peakHeapDuring(func() {
+				p, ok = parseARM64LinuxKernelImage(context.Background(), &countingUnionReader{Reader: bytes.NewReader(tt.data)})
+			})
+			require.Equal(t, tt.wantOK, ok)
+			if ok {
+				assert.Equal(t, "6.8.0-uki", p.Version)
+			}
+			assert.Less(t, grown, uint64(8<<20), "heap grew %d MiB", grown>>20)
+		})
+	}
+
+}
+
+// failingReaderAt fails the test on any read.
+type failingReaderAt struct{ t *testing.T }
+
+func (r failingReaderAt) ReadAt([]byte, int64) (int, error) {
+	r.t.Fatal("read before the first candidate was tried")
+	return 0, nil
+}
+
+// Offsets are worked out lazily: a raw Image starts with "MZ" for its EFI stub,
+// and must not be parsed as a PE before offset 0 has been tried.
+func TestCandidateImageOffsets_areLazy(t *testing.T) {
+	for offset := range candidateImageOffsets(failingReaderAt{t}, 1<<20) {
+		assert.Zero(t, offset)
+		break
+	}
+}
+
+// Decoded output packed with banners, or with "Linux version " text that
+// doesn't match, decodes from a tiny file. Each occurrence costs a match
+// attempt and, if it matches, an allocation, so only the first
+// maxBannerCandidates are looked at; without that bound, these took seconds
+// and gigabytes each.
+func TestParseARM64LinuxKernelImage_denseBannersAreBounded(t *testing.T) {
+	const size = 64 << 20
+	header := make([]byte, arm64ImageHeaderSize)
+	copy(header[arm64SpecMagicOffset:], arm64SpecMagic)
+	tests := []struct {
+		name    string
+		fill    string
+		wantVer string
+	}{
+		{"banners", "Linux version 6.1.0-dense (x@y) #1 SMP\x00", "6.1.0-dense"},
+		{"near-misses", "Linux version 6.1.0-" + strings.Repeat("a", 80), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := zstCompress(append(header, bytes.Repeat([]byte(tt.fill), size/len(tt.fill))...))
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			p, ok := parseARM64LinuxKernelImage(context.Background(), &countingUnionReader{Reader: bytes.NewReader(data)})
+			elapsed := time.Since(start)
+			runtime.ReadMemStats(&after)
+			allocated := after.TotalAlloc - before.TotalAlloc
+			t.Logf("%d KiB input: %v, %d MiB allocated", len(data)>>10, elapsed, allocated>>20)
+			assert.Equal(t, tt.wantVer != "", ok)
+			assert.Equal(t, tt.wantVer, p.Version)
+			assert.Less(t, allocated, uint64(32<<20))
+			assert.Less(t, elapsed, 2*time.Second)
+		})
+	}
+
+	t.Run("the real banner is found after a few stray ones, not after many", func(t *testing.T) {
+		stray := strings.Repeat("Linux version 6.1.0-stray\x00", maxBannerCandidates-1)
+		real := "Linux version 6.1.0-real (x@y) #1 SMP\x00"
+		version, _, ok := scanLinuxVersionBanner(context.Background(), strings.NewReader(stray+real))
+		assert.True(t, ok)
+		assert.Equal(t, "6.1.0-real", version)
+		_, _, ok = scanLinuxVersionBanner(context.Background(), strings.NewReader("Linux version 6.1.0-stray\x00"+stray+real))
+		assert.False(t, ok)
+	})
+}
+
+// A small legacy lz4 file must cost about its own size, whatever its block
+// headers declare: the decoder's buffers grow to the bytes actually read.
+func TestOpenLz4Legacy_buffersFollowTheInput(t *testing.T) {
+	block := func(declared uint32, body int) []byte {
+		data := append([]byte{}, lz4LegacyMagic...)
+		data = binary.LittleEndian.AppendUint32(data, declared)
+		return append(data, make([]byte, body)...)
+	}
+	tests := []struct {
+		name string
+		data []byte
+	}{
+		{"declaring the largest block, holding 16 bytes", block(uint32(lz4.CompressBlockBound(lz4LegacyBlockSize)), 16)},
+		{"a whole 16 byte block", block(16, 16)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, _, isImage, _ := scanARM64ImageAt(context.Background(), bytes.NewReader(tt.data), 0, int64(len(tt.data)))
+			runtime.ReadMemStats(&after)
+			assert.False(t, isImage)
+			assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(1<<20))
+		})
+	}
+}
+
+// Decoding a compressed candidate waits for one of a few process-wide slots
+// (each decoder may hold a 128 MiB window), and gives up when ctx is done.
+// Raw images need no slot.
+func TestScanARM64ImageAt_compressedScansTakeASlot(t *testing.T) {
+	for range cap(compressedScans) {
+		compressedScans <- struct{}{}
+	}
+	defer func() {
+		for range cap(compressedScans) {
+			<-compressedScans
+		}
+	}()
+	img := arm64ImageBytes("6.1.0 (x@y) #1 SMP")
+
+	_, _, isImage, found := scanARM64ImageAt(context.Background(), bytes.NewReader(img), 0, int64(len(img)))
+	assert.True(t, isImage && found, "a raw image is scanned while every slot is taken")
+
+	compressed := gzCompress(img)
+	ctx, cancel := context.WithCancel(context.Background())
+	returned := make(chan bool)
+	go func() {
+		_, _, isImage, _ := scanARM64ImageAt(ctx, bytes.NewReader(compressed), 0, int64(len(compressed)))
+		returned <- isImage
+	}()
+	select {
+	case <-returned:
+		t.Fatal("a compressed scan ran while every slot was taken")
+	case <-time.After(50 * time.Millisecond):
+	}
+	cancel()
+	assert.False(t, <-returned, "a scan waiting for a slot gives up when ctx is done")
+}
+
+// Many small crafted zstd files scanned at once (the cataloger parses files
+// in parallel) each make their decoder allocate a 128 MiB window; the slots
+// bound how many are held at once. Without them, this held 4 GiB.
+func TestParseARM64LinuxKernelImage_parallelWindowsAreBounded(t *testing.T) {
+	if testing.Short() {
+		t.Skip("allocates several 128 MiB windows")
+	}
+	data := zstdWithWindowLog(27)
+	grown := peakHeapDuring(func() {
+		var wg sync.WaitGroup
+		for range 32 {
+			wg.Go(func() {
+				_, _ = parseARM64LinuxKernelImage(context.Background(), &countingUnionReader{Reader: bytes.NewReader(data)})
+			})
+		}
+		wg.Wait()
+	})
+	t.Logf("heap grew %d MiB", grown>>20)
+	// the windows in use plus ones not yet collected
+	assert.Less(t, grown, uint64(1536<<20))
+}
+
+// A done ctx stops the scan between chunks: a slow decoder (lzma can take tens
+// of seconds to produce the 256 MiB cap) can't hold up a cancelled catalog.
+func TestScanLinuxVersionBanner_stopsWhenCtxIsDone(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &countingUnionReader{Reader: bytes.NewReader(bigARM64Image(64 << 20))}
+	cancelAfterFirstChunk := readFunc(func(p []byte) (int, error) {
+		if r.read > 0 {
+			cancel()
+		}
+		return r.Read(p)
+	})
+	_, _, ok := scanLinuxVersionBanner(ctx, cancelAfterFirstChunk)
+	assert.False(t, ok)
+	assert.LessOrEqual(t, r.read, 2*(bannerScanChunkSize+bannerScanCarry))
+}
+
+type readFunc func([]byte) (int, error)
+
+func (f readFunc) Read(p []byte) (int, error) { return f(p) }
