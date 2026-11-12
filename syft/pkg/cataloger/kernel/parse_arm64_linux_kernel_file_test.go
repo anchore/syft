@@ -546,6 +546,60 @@ func TestScanLinuxVersionBanner_strayBannerAfterTheRealOne(t *testing.T) {
 	})
 }
 
+// arm64ImageWithBanners builds a synthetic arm64 image whose payload holds
+// each banner in turn, NUL-terminated like linux_banner.
+func arm64ImageWithBanners(banners ...string) []byte {
+	b := make([]byte, 0x400)
+	copy(b[arm64SpecMagicOffset:], arm64SpecMagic)
+	for _, banner := range banners {
+		b = append(b, "Linux version "+banner+"\n"...)
+		b = append(b, 0)
+	}
+	return b
+}
+
+// The extended version is the longest banner whose release matches the first
+// one. These cases pin down both sides of that rule.
+func TestParseLinuxKernelFile_arm64_longestBannerHeuristic(t *testing.T) {
+	const bannerA = "6.12.0-a (builder@host) (gcc 14.2.0) #1 SMP PREEMPT Mon Jan 1 00:00:00 UTC 2026"
+	// a well-formed banner for a different release, longer than bannerA
+	const bannerB = "6.13.0-b (someone@else.example.com) (gcc (GCC) 15.1.0, GNU ld 2.44) #1 SMP PREEMPT_DYNAMIC Tue Feb 2 00:00:00 UTC 2027"
+	require.Greater(t, len(bannerB), len(bannerA))
+
+	tests := []struct {
+		name    string
+		banners []string
+	}{
+		// with KBUILD_BUILD_VERSION and KBUILD_BUILD_TIMESTAMP both set,
+		// init/Makefile builds the weak and real UTS_VERSION the same, so
+		// the image holds two identical banners
+		{"identical banners", []string{bannerA, bannerA}},
+		// the release-equality check keeps a longer banner for another
+		// release from winning
+		{"later longer banner with a different release", []string{bannerA, bannerB}},
+	}
+	wraps := []struct {
+		name string
+		wrap func([]byte) []byte
+	}{
+		{"raw", func(b []byte) []byte { return b }},
+		{"gzip", gzCompress},
+	}
+	for _, tt := range tests {
+		for _, w := range wraps {
+			t.Run(tt.name+"/"+w.name, func(t *testing.T) {
+				reader := makeLocationReadCloser("/boot/vmlinuz-test.aarch64", w.wrap(arm64ImageWithBanners(tt.banners...)))
+				pkgs, _, err := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+				require.NoError(t, err)
+				require.Len(t, pkgs, 1)
+				meta := pkgs[0].Metadata.(pkg.LinuxKernel)
+				assert.Equal(t, "6.12.0-a", meta.Version)
+				assert.Equal(t, bannerA, meta.ExtendedVersion)
+			})
+		}
+	}
+}
+
 // The CPE version is not escaped by createLinuxKernelCPEs; a raw hyphenated
 // version is a valid formatted string (see also cataloger_test.go).
 func TestParseLinuxKernelFile_arm64_cpeUsesRawVersion(t *testing.T) {
