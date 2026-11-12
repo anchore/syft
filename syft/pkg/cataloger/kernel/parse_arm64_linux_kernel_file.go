@@ -290,6 +290,11 @@ func compressionFormatOf(header []byte) (kernelCompressionFormat, bool) {
 // isImage reports whether an arm64 image header was found there at all.
 // Compressed streams wait for one of the compressedScans slots.
 func scanARM64ImageAt(ctx context.Context, r io.ReaderAt, offset, size int64) (version, extendedVersion string, isImage, found bool) {
+	return scanARM64ImageAtWithLimits(ctx, r, offset, size, maxARM64KernelCompressedSize, maxARM64KernelDecompressedSize)
+}
+
+// scanARM64ImageAtWithLimits takes the bounds as parameters so tests can exercise them cheaply.
+func scanARM64ImageAtWithLimits(ctx context.Context, r io.ReaderAt, offset, size, maxCompressed, maxDecompressed int64) (version, extendedVersion string, isImage, found bool) {
 	src := io.NewSectionReader(r, offset, size-offset)
 	header := make([]byte, arm64ImageHeaderSize)
 	n, _ := io.ReadFull(src, header)
@@ -299,7 +304,7 @@ func scanARM64ImageAt(ctx context.Context, r io.ReaderAt, offset, size int64) (v
 	}
 
 	if isARM64Image(header) {
-		return scanARM64Image(ctx, src)
+		return scanARM64Image(ctx, src, maxDecompressed)
 	}
 	format, ok := compressionFormatOf(header)
 	if !ok {
@@ -311,21 +316,21 @@ func scanARM64ImageAt(ctx context.Context, r io.ReaderAt, offset, size int64) (v
 	case <-ctx.Done():
 		return "", "", false, false
 	}
-	rc, err := format.open(io.LimitReader(src, maxARM64KernelCompressedSize))
+	rc, err := format.open(io.LimitReader(src, maxCompressed))
 	if err != nil {
 		return "", "", false, false
 	}
 	defer rc.Close()
-	return scanARM64Image(ctx, rc)
+	return scanARM64Image(ctx, rc, maxDecompressed)
 }
 
 // scanARM64Image checks that r starts with an arm64 image header, and only
-// then scans the rest for the version banner, up to maxARM64KernelDecompressedSize.
+// then scans the rest for the version banner, up to maxDecompressed bytes.
 // Checking the header first means a decompression bomb that isn't a kernel
 // costs one header's worth of decoding time. (Its decoder may still allocate
 // a window or dictionary up front; maxConcurrentCompressedScans bounds that.)
-func scanARM64Image(ctx context.Context, r io.Reader) (version, extendedVersion string, isImage, found bool) {
-	r = io.LimitReader(r, maxARM64KernelDecompressedSize)
+func scanARM64Image(ctx context.Context, r io.Reader, maxDecompressed int64) (version, extendedVersion string, isImage, found bool) {
+	r = io.LimitReader(r, maxDecompressed)
 	header := make([]byte, arm64ImageHeaderSize)
 	if _, err := io.ReadFull(r, header); err != nil || !isARM64Image(header) {
 		return "", "", false, false

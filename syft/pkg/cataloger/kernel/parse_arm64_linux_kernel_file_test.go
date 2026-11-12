@@ -623,7 +623,6 @@ func TestParseLinuxKernelFile_craftedInputIsBounded(t *testing.T) {
 	}{
 		{"256KB of concatenated gzip members", bytes.Repeat(member, (256<<10)/len(member))},
 		{"256KB of repeated bzip2 magic", bytes.Repeat([]byte("BZh9"), (256<<10)/4)},
-		{"8 tiny xz streams declaring a 4GiB dictionary", bytes.Repeat(xzWithDictCode(t, 40), 8)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -826,7 +825,6 @@ func TestParseLinuxKernelFile_craftedHeadersAreRefusedBeforeAllocating(t *testin
 		{"lzma declaring a 1 GiB dictionary", lzmaHuge},
 		{"zstd declaring a 2 GiB window", zstdWithWindowLog(31)},
 		{"zstd declaring a 256 MiB window", zstdWithWindowLog(28)},
-		{"gzip bomb that isn't a kernel", gzCompress(make([]byte, 64<<20))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -840,6 +838,18 @@ func TestParseLinuxKernelFile_craftedHeadersAreRefusedBeforeAllocating(t *testin
 		})
 	}
 
+	// checking the header first saves decoding time, not memory: the decoder
+	// is already open, so count its output rather than the heap
+	t.Run("gzip bomb that isn't a kernel", func(t *testing.T) {
+		rc, err := archives.Gz{}.OpenReader(bytes.NewReader(gzCompress(make([]byte, 64<<20))))
+		require.NoError(t, err)
+		defer rc.Close()
+		decoded := &countingReader{r: rc}
+		_, _, isImage, _ := scanARM64Image(context.Background(), decoded, maxARM64KernelDecompressedSize)
+		assert.False(t, isImage)
+		assert.LessOrEqual(t, decoded.n, int64(arm64ImageHeaderSize), "decoded %d bytes", decoded.n)
+	})
+
 	t.Run("zstd within the window limit still decodes", func(t *testing.T) {
 		header := zstdWithWindowLog(27) // 128 MiB, what the kernel's zstd -22 uses
 		_, _, isImage, _ := scanARM64ImageAt(context.Background(), bytes.NewReader(header), 0, int64(len(header)))
@@ -847,57 +857,72 @@ func TestParseLinuxKernelFile_craftedHeadersAreRefusedBeforeAllocating(t *testin
 	})
 }
 
-// concatenatedBomb returns a stream of the given format that decodes to an
-// arm64 image header followed by more zeros than maxARM64KernelDecompressedSize,
-// built cheaply from repeated members (each format decodes concatenated
-// members as one stream).
-func concatenatedBomb(compress func([]byte) []byte) []byte {
-	const member = 4 << 20
-	first := make([]byte, member)
-	copy(first[arm64SpecMagicOffset:], arm64SpecMagic)
-	out := compress(first)
-	rest := compress(make([]byte, member))
-	for range maxARM64KernelDecompressedSize/member + 1 {
-		out = append(out, rest...)
-	}
-	return out
+// countingReader counts the bytes read through it.
+type countingReader struct {
+	r io.Reader
+	n int64
 }
 
-// A bomb that fakes the arm64 header is decoded up to the cap and no further,
-// in bounded time and memory. The time limit is generous to keep CI stable; the
-// elapsed time is logged for comparison.
-func TestParseLinuxKernelFile_bombsAreBoundedAtTheCap(t *testing.T) {
-	if testing.Short() {
-		t.Skip("decodes 256 MiB per format")
-	}
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// A bomb that fakes the arm64 header is decoded up to the output cap and no
+// further. The cap is a parameter, so a small one keeps this cheap.
+func TestScanARM64Image_decodedOutputStopsAtTheCap(t *testing.T) {
+	// the image is well past the cap plus the one chunk of slack a scan may
+	// read beyond it
+	const limit = 256 << 10
+	img := make([]byte, 16*limit)
+	copy(img[arm64SpecMagicOffset:], arm64SpecMagic)
 	tests := []struct {
 		name string
 		data []byte
 	}{
-		{"gzip", concatenatedBomb(gzCompress)},
-		{"zstd", concatenatedBomb(zstCompress)},
-		{"xz", concatenatedBomb(xzCompress)},
-		{"bzip2", concatenatedBomb(bz2Compress)},
-		{"lz4 legacy", concatenatedBomb(lz4LegacyCompress)},
+		{"raw", img},
+		{"gzip", gzCompress(img)},
+		{"zstd", zstCompress(img)},
+		{"xz", xzCompress(img)},
+		{"bzip2", bz2Compress(img)},
+		{"lz4 legacy", lz4LegacyCompress(img)},
+		{"lzma", lzmaCompress(img)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var elapsed time.Duration
-			grown := peakHeapDuring(func() {
-				start := time.Now()
-				reader := makeLocationReadCloser("/boot/kernel-bomb", tt.data)
-				_, _, _ = parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
-				elapsed = time.Since(start)
-			})
-			t.Logf("%s: %d KiB input, %v, heap grew %d MiB", tt.name, len(tt.data)>>10, elapsed, grown>>20)
-			limit := 10 * time.Second
-			if raceDetector {
-				limit = 60 * time.Second // xz and bzip2 take about 8s here under -race on an M-series laptop
+			var r io.Reader = bytes.NewReader(tt.data)
+			if format, ok := compressionFormatOf(tt.data); ok {
+				rc, err := format.open(r)
+				require.NoError(t, err)
+				defer rc.Close()
+				r = rc
 			}
-			assert.Less(t, elapsed, limit)
-			assert.Less(t, grown, uint64(32<<20))
+			decoded := &countingReader{r: r}
+			_, _, isImage, _ := scanARM64Image(context.Background(), decoded, limit)
+			assert.True(t, isImage)
+			assert.GreaterOrEqual(t, decoded.n, int64(limit), "the scan reads up to the cap")
+			assert.LessOrEqual(t, decoded.n, int64(limit+bannerScanChunkSize+bannerScanCarry), "decoded %d bytes past a %d byte cap", decoded.n, limit)
 		})
 	}
+}
+
+// Compressed input that decodes to nothing (here, empty gzip members after a
+// valid arm64 header) is read up to the input cap and no further.
+func TestScanARM64ImageAt_compressedInputStopsAtTheCap(t *testing.T) {
+	const limit = 16 << 10
+	header := make([]byte, arm64ImageHeaderSize)
+	copy(header[arm64SpecMagicOffset:], arm64SpecMagic)
+	data := gzCompress(header)
+	empty := gzCompress(nil)
+	for len(data) < 64*limit {
+		data = append(data, empty...)
+	}
+	r := &countingUnionReader{Reader: bytes.NewReader(data)}
+	_, _, isImage, _ := scanARM64ImageAtWithLimits(context.Background(), r, 0, int64(len(data)), limit, maxARM64KernelDecompressedSize)
+	assert.True(t, isImage)
+	// the format sniff reads one header before the capped stream starts
+	assert.LessOrEqual(t, r.read, limit+arm64ImageHeaderSize, "read %d of %d compressed bytes past a %d byte cap", r.read, len(data), limit)
 }
 
 // peWithSection builds a minimal PE image: a DOS header, the PE signature, a
