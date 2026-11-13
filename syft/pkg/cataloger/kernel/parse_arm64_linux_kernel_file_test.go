@@ -759,43 +759,63 @@ func bigARM64Image(size int) []byte {
 	return append(img, "Linux version 6.12.0-big (x@y) #1 SMP\n"...)
 }
 
-// Decoded output must be streamed, not buffered: scanning a 64 MiB image must
-// grow the heap by a small fraction of that, whatever it is wrapped in.
-// Buffering the image (as an earlier version did) holds at least its size.
-func TestParseLinuxKernelFile_arm64_memoryIsBounded(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds 64 MiB fixtures")
+// concatenatedARM64Image returns a compressed arm64 image of about size bytes
+// that ends with a version banner. It compresses a 1 MiB member once and
+// repeats it, which is far cheaper than compressing the whole image (each of
+// these formats decodes concatenated streams as one).
+func concatenatedARM64Image(compress func([]byte) []byte, size int) []byte {
+	const member = 1 << 20
+	first := make([]byte, member)
+	copy(first[arm64SpecMagicOffset:], arm64SpecMagic)
+	out := compress(first)
+	zeros := compress(make([]byte, member))
+	for i := member; i < size; i += member {
+		out = append(out, zeros...)
 	}
-	const imageSize = 64 << 20
-	// decoders hold at most the dictionary or window the fixture was written
-	// with (8 MiB for the Go xz and lzma writers) plus a block or two
-	const budget = 32 << 20
-	img := bigARM64Image(imageSize)
+	return append(out, compress([]byte("Linux version 6.12.0-big (x@y) #1 SMP\n"))...)
+}
+
+// Decoded output must be streamed, not buffered, whatever the image is wrapped
+// in. The test scans a small and a large image in each format and compares how
+// much the heap grew. Fixed costs, such as a decoder's window or dictionary
+// (about 9 MiB for zstd, xz and lzma), cancel out, so the difference is what
+// grows with the image: near zero when streaming, and at least the extra
+// image size when buffering.
+func TestParseLinuxKernelFile_arm64_memoryIsBounded(t *testing.T) {
+	const small, large = 1 << 20, 8 << 20
 	tests := []struct {
-		name string
-		data []byte
+		name  string
+		build func(size int) []byte
 	}{
-		{"raw", img},
-		{"gzip", gzCompress(img)},
-		{"zstd in zboot", zbootWrap(zstCompress(img))},
-		{"xz", xzCompress(img)},
-		{"bzip2", bz2Compress(img)},
-		{"lz4 legacy", lz4LegacyCompress(img)},
-		{"lzma", lzmaCompress(img)},
+		{"raw", bigARM64Image},
+		{"gzip", func(size int) []byte { return concatenatedARM64Image(gzCompress, size) }},
+		{"zstd in zboot", func(size int) []byte { return zbootWrap(zstCompress(bigARM64Image(size))) }},
+		{"xz", func(size int) []byte { return concatenatedARM64Image(xzCompress, size) }},
+		{"bzip2", func(size int) []byte { return concatenatedARM64Image(bz2Compress, size) }},
+		{"lz4 legacy", func(size int) []byte { return concatenatedARM64Image(lz4LegacyCompress, size) }},
+		// lzma can't be concatenated, so the whole image is compressed
+		{"lzma", func(size int) []byte { return lzmaCompress(bigARM64Image(size)) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// call the arm64 parser on a reader over the fixture: going through
-			// parseLinuxKernelFile would count the in-memory copy GetUnionReader
-			// makes of a test reader, which real (file-backed) readers don't need
-			var p pkg.LinuxKernel
-			var ok bool
-			grown := peakHeapDuring(func() {
-				p, ok = parseARM64LinuxKernelImage(context.Background(), &countingUnionReader{Reader: bytes.NewReader(tt.data)})
-			})
-			require.True(t, ok, "the banner after 64 MiB is found")
-			assert.Equal(t, "6.12.0-big", p.Version)
-			assert.Less(t, grown, uint64(budget), "heap grew %d MiB scanning a %d MiB image", grown>>20, imageSize>>20)
+			grown := func(size int) uint64 {
+				data := tt.build(size)
+				// call the arm64 parser on a reader over the fixture: going
+				// through parseLinuxKernelFile would count the in-memory copy
+				// GetUnionReader makes of a test reader, which real
+				// (file-backed) readers don't need
+				var p pkg.LinuxKernel
+				var ok bool
+				g := peakHeapDuring(func() {
+					p, ok = parseARM64LinuxKernelImage(context.Background(), &countingUnionReader{Reader: bytes.NewReader(data)})
+				})
+				require.True(t, ok, "the banner after %d MiB is found", size>>20)
+				require.Equal(t, "6.12.0-big", p.Version)
+				return g
+			}
+			grownSmall, grownLarge := grown(small), grown(large)
+			diff := int64(grownLarge) - int64(grownSmall)
+			assert.Less(t, diff, int64(large-small)/2, "heap grew %d KiB more for a %d MiB image than a %d MiB one", diff>>10, large>>20, small>>20)
 		})
 	}
 }
