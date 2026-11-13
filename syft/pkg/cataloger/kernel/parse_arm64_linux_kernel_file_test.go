@@ -1123,10 +1123,9 @@ func TestOpenLz4Legacy_buffersFollowTheInput(t *testing.T) {
 	}
 }
 
-// Decoding a compressed candidate waits for one of a few process-wide slots
-// (each decoder may hold a 128 MiB window), and gives up when ctx is done.
-// Raw images need no slot.
-func TestScanARM64ImageAt_compressedScansTakeASlot(t *testing.T) {
+// With every slot taken, raw images and the small-window formats are still
+// scanned, while zstd, xz and lzma wait for a slot and give up when ctx is done.
+func TestScanARM64ImageAt_largeWindowScansTakeASlot(t *testing.T) {
 	for range cap(compressedScans) {
 		compressedScans <- struct{}{}
 	}
@@ -1137,23 +1136,48 @@ func TestScanARM64ImageAt_compressedScansTakeASlot(t *testing.T) {
 	}()
 	img := arm64ImageBytes("6.1.0 (x@y) #1 SMP")
 
-	_, _, isImage, found := scanARM64ImageAt(context.Background(), bytes.NewReader(img), 0, int64(len(img)))
-	assert.True(t, isImage && found, "a raw image is scanned while every slot is taken")
-
-	compressed := gzCompress(img)
-	ctx, cancel := context.WithCancel(context.Background())
-	returned := make(chan bool)
-	go func() {
-		_, _, isImage, _ := scanARM64ImageAt(ctx, bytes.NewReader(compressed), 0, int64(len(compressed)))
-		returned <- isImage
-	}()
-	select {
-	case <-returned:
-		t.Fatal("a compressed scan ran while every slot was taken")
-	case <-time.After(50 * time.Millisecond):
+	for _, tt := range []struct {
+		name string
+		data []byte
+	}{
+		{"raw", img},
+		{"gzip", gzCompress(img)},
+		{"bzip2", bz2Compress(img)},
+		{"lz4 legacy", lz4LegacyCompress(img)},
+	} {
+		t.Run(tt.name+" is scanned", func(t *testing.T) {
+			// a scan that wrongly waits for a slot gives up at the deadline
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _, isImage, found := scanARM64ImageAt(ctx, bytes.NewReader(tt.data), 0, int64(len(tt.data)))
+			assert.True(t, isImage && found)
+		})
 	}
-	cancel()
-	assert.False(t, <-returned, "a scan waiting for a slot gives up when ctx is done")
+
+	for _, tt := range []struct {
+		name string
+		data []byte
+	}{
+		{"zstd", zstCompress(img)},
+		{"xz", xzCompress(img)},
+		{"lzma", lzmaCompress(img)},
+	} {
+		t.Run(tt.name+" waits for a slot", func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			returned := make(chan bool)
+			go func() {
+				_, _, isImage, _ := scanARM64ImageAt(ctx, bytes.NewReader(tt.data), 0, int64(len(tt.data)))
+				returned <- isImage
+			}()
+			select {
+			case <-returned:
+				t.Fatal("scanned while every slot was taken")
+			case <-time.After(50 * time.Millisecond):
+			}
+			cancel()
+			assert.False(t, <-returned, "a scan waiting for a slot gives up when ctx is done")
+		})
+	}
 }
 
 // Many small crafted zstd files scanned at once (the cataloger parses files

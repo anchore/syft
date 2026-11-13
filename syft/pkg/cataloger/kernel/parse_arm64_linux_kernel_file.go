@@ -44,9 +44,9 @@ const (
 	// near-misses would otherwise cost a regex match per occurrence
 	maxBannerCandidates = 16
 
-	// a decoder allocates its window or dictionary (up to the limits above)
-	// before its output can be checked for an arm64 header, so this bounds that
-	// memory across files scanned in parallel
+	// zstd, xz and lzma allocate a window or dictionary (up to the limits above)
+	// before their output can be checked for an arm64 header, so they share this
+	// many slots across files scanned in parallel; the other decoders need little
 	maxConcurrentCompressedScans = 2
 
 	bannerScanChunkSize = 1 << 20
@@ -97,19 +97,22 @@ var (
 // zstd. lzo needs an lzop container parser around github.com/anchore/go-lzo,
 // which decodes only raw LZO1X; BCJ needs an xz decoder that implements it.
 type kernelCompressionFormat struct {
-	magic []byte
-	open  func(io.Reader) (io.ReadCloser, error)
+	magic       []byte
+	open        func(io.Reader) (io.ReadCloser, error)
+	largeWindow bool // takes a compressedScans slot
 }
 
 var kernelCompressionFormats = []kernelCompressionFormat{
-	{[]byte{0x1f, 0x8b, 0x08}, archives.Gz{}.OpenReader},               // gzip
-	{[]byte{0x28, 0xb5, 0x2f, 0xfd}, openZstd},                         // zstd
-	{[]byte{0xfd, '7', 'z', 'X', 'Z', 0x00}, archives.Xz{}.OpenReader}, // xz: 64 MiB dictionary limit
-	{[]byte{'B', 'Z', 'h'}, archives.Bz2{}.OpenReader},                 // bzip2
-	{lz4LegacyMagic, openLz4Legacy},                                    // lz4 legacy frame ("lz4 -l")
-	{[]byte{0x5d, 0x00}, openLzma},                                     // lzma: properties byte and low dictionary byte
+	{[]byte{0x1f, 0x8b, 0x08}, archives.Gz{}.OpenReader, false},              // gzip
+	{[]byte{0x28, 0xb5, 0x2f, 0xfd}, openZstd, true},                         // zstd
+	{[]byte{0xfd, '7', 'z', 'X', 'Z', 0x00}, archives.Xz{}.OpenReader, true}, // xz: 64 MiB dictionary limit
+	{[]byte{'B', 'Z', 'h'}, archives.Bz2{}.OpenReader, false},                // bzip2
+	{lz4LegacyMagic, openLz4Legacy, false},                                   // lz4 legacy frame ("lz4 -l")
+	{[]byte{0x5d, 0x00}, openLzma, true},                                     // lzma: properties byte and low dictionary byte
 }
 
+// TODO: reuse zstd decoders across files (one per slot) so concurrent decodes
+// don't each allocate a fresh 128 MiB window.
 func openZstd(r io.Reader) (io.ReadCloser, error) {
 	return archives.Zstd{DecoderOptions: []zstd.DOption{
 		zstd.WithDecoderMaxWindow(maxARM64KernelZstdWindow),
@@ -122,7 +125,16 @@ func openLzma(r io.Reader) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return io.NopCloser(lr), nil
+	return asReadCloser(lr), nil
+}
+
+// asReadCloser returns r's own Close if it has one, so a decoder that later
+// gains resources to release still gets closed.
+func asReadCloser(r io.Reader) io.ReadCloser {
+	if rc, ok := r.(io.ReadCloser); ok {
+		return rc
+	}
+	return io.NopCloser(r)
 }
 
 // openLz4Legacy decodes the legacy lz4 frame ("lz4 -l"): the magic, then blocks
@@ -133,7 +145,7 @@ func openLz4Legacy(r io.Reader) (io.ReadCloser, error) {
 	if _, err := io.ReadFull(r, magic); err != nil || !bytes.Equal(magic, lz4LegacyMagic) {
 		return nil, errors.New("not a legacy lz4 frame")
 	}
-	return io.NopCloser(&lz4LegacyReader{r: r}), nil
+	return asReadCloser(&lz4LegacyReader{r: r}), nil
 }
 
 type lz4LegacyReader struct {
@@ -265,11 +277,13 @@ func scanARM64ImageAtWithLimits(ctx context.Context, r io.ReaderAt, offset, size
 	if !ok {
 		return "", "", false, false
 	}
-	select {
-	case compressedScans <- struct{}{}:
-		defer func() { <-compressedScans }()
-	case <-ctx.Done():
-		return "", "", false, false
+	if format.largeWindow {
+		select {
+		case compressedScans <- struct{}{}:
+			defer func() { <-compressedScans }()
+		case <-ctx.Done():
+			return "", "", false, false
+		}
 	}
 	rc, err := format.open(io.LimitReader(src, maxCompressed))
 	if err != nil {
