@@ -19,74 +19,54 @@ import (
 )
 
 const (
-	// arm64ImageMagicOffset is the offset of the arm64 Linux kernel image magic
-	// (0x644d5241, "ARM\x64") in the image header; see
-	// Documentation/arch/arm64/booting.rst in the kernel source tree.
+	// arm64 Image header; see https://github.com/torvalds/linux/blob/v6.18/Documentation/arch/arm64/booting.rst
 	arm64ImageMagicOffset = 0x38
 
-	// arm64ImageHeaderSize is the size of the arm64 Image header, and enough of
-	// any file to tell whether it can hold an image (see mayHoldARM64Image).
 	arm64ImageHeaderSize = 64
 
-	// maxARM64KernelCompressedSize bounds how much compressed input is fed to a
-	// decoder (distro vmlinuz files are far smaller). Nothing is buffered, so this
-	// bounds decode work on input that decodes to little, not memory.
+	// bounds decode work on input that decodes to little; distro vmlinuz files are far smaller
 	maxARM64KernelCompressedSize = 64 << 20
 
-	// maxARM64KernelDecompressedSize bounds how much of an image, raw or decoded,
-	// is scanned per candidate offset. Images are streamed through a fixed-size
-	// buffer, so this bounds CPU time on a decompression bomb, not memory. The
-	// largest real decompressed Image seen is about 80 MB (Fedora 45).
+	// bounds the scan of each candidate image, and so a decompression bomb's CPU
+	// time. The largest real Image seen is about 80 MB (Fedora 45).
 	maxARM64KernelDecompressedSize = 256 << 20
 
-	// maxARM64KernelZstdWindow is the largest zstd window accepted: the kernel's
-	// zboot builds use "zstd -22 --ultra", whose window is 128 MiB.
+	// zboot builds use "zstd -22 --ultra", whose window is 128 MiB
 	maxARM64KernelZstdWindow = 128 << 20
 
-	// maxARM64KernelLzmaDict is the largest .lzma dictionary accepted, checked
-	// before it is allocated. The kernel builds with "lzma -9", whose dictionary
-	// is 64 MiB. (xz dictionaries get the same limit inside mholt/archives.)
+	// the kernel builds with "lzma -9", whose dictionary is 64 MiB
 	maxARM64KernelLzmaDict = 64 << 20
 
 	// maxLinuxBannerLength bounds the reported banner; real ones are under 250 bytes.
 	maxLinuxBannerLength = 512
 
-	// maxBannerCandidates bounds how many occurrences of "Linux version " are
-	// matched against linuxBannerPattern per image. Real images have one, or
-	// two since v6.1 (see scanLinuxVersionBanner); without a bound, decoded
-	// output packed with banners or near-misses costs a match attempt (and an
-	// allocation, if it matches) per occurrence, seconds per crafted file.
+	// real images have one or two banners; output packed with banners or
+	// near-misses would otherwise cost a regex match per occurrence
 	maxBannerCandidates = 16
 
-	// maxConcurrentCompressedScans bounds how many compressed candidates are
-	// decoded at once across the process. A decoder allocates its window or
-	// dictionary (up to the max* limits above) before the decoded bytes can be
-	// checked for an arm64 image header, so without this bound a directory of
-	// small crafted files scanned in parallel costs that much memory per file.
+	// a decoder allocates its window or dictionary (up to the limits above)
+	// before its output can be checked for an arm64 header, so this bounds that
+	// memory across files scanned in parallel
 	maxConcurrentCompressedScans = 2
 
-	// bannerScanChunkSize is how much decoded output is searched at a time.
 	bannerScanChunkSize = 1 << 20
 
-	// bannerScanCarry is how many bytes at the end of each chunk are searched
-	// again with the next one: enough to hold "Linux version " plus a full
-	// banner, so a banner split across chunks is still found whole.
+	// searched again with the next chunk, so a banner split across chunks is matched whole
 	bannerScanCarry = len(linuxVersionPrefix) + maxLinuxBannerLength
 
-	// EFI zboot header fields; see drivers/firmware/efi/libstub/zboot-header.S.
+	// EFI zboot header fields; see https://github.com/torvalds/linux/blob/v6.18/drivers/firmware/efi/libstub/zboot-header.S
 	zbootMagicOffset         = 0x04
 	zbootPayloadOffsetOffset = 0x08
 
 	linuxVersionPrefix = "Linux version "
 
-	// lz4LegacyBlockSize is the most a block of the legacy lz4 frame decodes to.
+	// the most a legacy lz4 block decodes to
 	lz4LegacyBlockSize = 8 << 20
 
-	// lz4MaxExpansion bounds how many bytes an lz4 block decodes to per
-	// compressed byte: a match's length grows by at most 255 per extra byte.
+	// a match's length grows by at most 255 per extra compressed byte
 	lz4MaxExpansion = 256
 
-	// PE/COFF header layout; see the PE format specification.
+	// PE/COFF header layout
 	peHeaderOffsetOffset = 0x3c
 	coffHeaderSize       = 24 // "PE\0\0" and the COFF file header
 	peSectionHeaderSize  = 40
@@ -94,16 +74,8 @@ const (
 
 var (
 	arm64ImageMagic = []byte{'A', 'R', 'M', 0x64}
-	// linuxBannerPattern matches the "Linux version <release> (" banner. It follows
-	// systemd ukify's pattern for reading uname -r from a kernel image
-	// (src/ukify/ukify.py, Uname.TEXT_PATTERN, used by scrape_generic; see
-	// scanLinuxVersionBanner for which match is used), except
-	// that the major version may have more than one digit and the release is
-	// limited to the characters and length a kernel release uses, so crafted
-	// input can't put control characters or megabytes of text into the package
-	// version. Requiring " (" after the release skips stray "Linux version "
-	// text, e.g. in a built-in initramfs.
-	// It is anchored: scanLinuxVersionBanner finds the prefix and matches there.
+	// linuxBannerPattern is ukify's Uname.TEXT_PATTERN, with the release limited
+	// to the characters and length a kernel release uses.
 	linuxBannerPattern = regexp.MustCompile(`^` + linuxVersionPrefix + `(\d{1,3}\.[\w.+~-]{1,64}) \(`)
 	zbootMagic         = []byte("zimg")
 	lz4LegacyMagic     = []byte{0x02, 0x21, 0x4c, 0x18}
@@ -113,17 +85,17 @@ var (
 	compressedScans = make(chan struct{}, maxConcurrentCompressedScans)
 )
 
-// kernelCompressionFormat pairs a compression stream magic with a decoder, used
-// to decompress an arm64 kernel image found at one of the offsets returned by
-// candidateImageOffsets. The magics and formats are the ones the kernel's own
-// build produces (cmd_gzip, cmd_bzip2, cmd_lzma, cmd_xzkern, cmd_lz4 and
-// cmd_zstd22 in scripts/Makefile.lib), recognized the way lib/decompress.c does.
-// Not covered: lzo (no lzop container decoder in Go yet), and xz streams using
-// the ARM64 BCJ filter, which scripts/xz_wrap.sh adds from v6.12 and no Go xz
-// decoder supports.
+// kernelCompressionFormat is a format the kernel build produces, recognized by
+// magic as the kernel's own decompressor does. See
+// https://github.com/torvalds/linux/blob/v6.18/scripts/Makefile.lib and
+// https://github.com/torvalds/linux/blob/v6.18/lib/decompress.c
 //
-// Every decoder has bounded memory, set by the format or by the option given
-// here; see the max* constants.
+// TODO: lzo, and xz with the ARM64 BCJ filter (v6.12+), are not supported. No
+// arm64 kernel we have checked ships either: 27 kernels across Ubuntu, Debian,
+// RHEL clones, Fedora, Amazon Linux, SUSE, Alpine, Arch Linux ARM, NixOS,
+// Flatcar and Raspberry Pi OS are all raw, gzip, or EFI zboot with gzip or
+// zstd. lzo needs an lzop container parser around github.com/anchore/go-lzo,
+// which decodes only raw LZO1X; BCJ needs an xz decoder that implements it.
 type kernelCompressionFormat struct {
 	magic []byte
 	open  func(io.Reader) (io.ReadCloser, error)
@@ -153,14 +125,9 @@ func openLzma(r io.Reader) (io.ReadCloser, error) {
 	return io.NopCloser(lr), nil
 }
 
-// openLz4Legacy decodes the legacy lz4 frame that "lz4 -l" writes, as the
-// kernel's cmd_lz4 does: the magic, then blocks, each a little-endian u32
-// compressed size and that many bytes of a raw lz4 block decoding to at most
-// lz4LegacyBlockSize. pierrec/lz4's stream reader handles this format, but
-// allocates new block buffers as it goes (about a byte per decoded byte), so
-// this decodes block by block with pierrec/lz4 into two buffers reused
-// throughout. They grow to what the blocks read so far need, so a small file
-// costs little whatever its block headers claim.
+// openLz4Legacy decodes the legacy lz4 frame ("lz4 -l"): the magic, then blocks
+// of a little-endian u32 compressed size and a raw lz4 block. It doesn't use
+// pierrec/lz4's stream reader, which allocates new buffers per block.
 func openLz4Legacy(r io.Reader) (io.ReadCloser, error) {
 	magic := make([]byte, len(lz4LegacyMagic))
 	if _, err := io.ReadFull(r, magic); err != nil || !bytes.Equal(magic, lz4LegacyMagic) {
@@ -204,8 +171,7 @@ func (l *lz4LegacyReader) nextBlock() error {
 	if size == 0 || size > int64(lz4.CompressBlockBound(lz4LegacyBlockSize)) {
 		return io.EOF
 	}
-	// copying rather than reading into a buffer of the declared size means the
-	// buffer only grows as far as the bytes that are actually there
+	// copy rather than allocate the declared size, so src grows only with real input
 	l.src.Reset()
 	if _, err := io.CopyN(&l.src, l.r, size); err != nil {
 		return io.ErrUnexpectedEOF
@@ -221,18 +187,11 @@ func (l *lz4LegacyReader) nextBlock() error {
 	return nil
 }
 
-// parseARM64LinuxKernelImage detects arm64 kernel images, which deitch/magic
-// does not recognize (its "Linux kernel" test keys off x86-specific bytes).
-// arm64 distro kernels are shipped as a raw Image, a whole-file compressed
-// Image (e.g. Ubuntu), or an EFI zboot PE binary wrapping a compressed Image
-// (Amazon Linux, RHEL).
-//
-// The file is never read into memory: candidate offsets are read in place and
-// decoded output is scanned in fixed-size chunks.
+// parseARM64LinuxKernelImage detects a raw arm64 Image, a whole-file compressed
+// Image (Ubuntu), or an EFI zboot PE wrapping one (Amazon Linux, RHEL). It reads
+// candidate offsets in place and scans decoded output in fixed-size chunks.
 func parseARM64LinuxKernelImage(ctx context.Context, ur unionreader.UnionReader) (p pkg.LinuxKernel, ok bool) {
-	// every file matching a kernel glob that deitch/magic doesn't recognize gets
-	// here (ELF vmlinux files, other architectures, anything named kernel-*), so
-	// look at the header before doing anything else
+	// every unrecognized file matching a kernel glob gets here, so check the header first
 	header := make([]byte, arm64ImageHeaderSize)
 	n, err := ur.ReadAt(header, 0)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -264,10 +223,8 @@ func parseARM64LinuxKernelImage(ctx context.Context, ur unionreader.UnionReader)
 	return p, false
 }
 
-// mayHoldARM64Image reports whether a file starting with header could hold an
-// arm64 image at one of the offsets candidateImageOffsets returns. It applies
-// the same checks to the file's first bytes, so it rejects only files that
-// parseARM64LinuxKernelImage would also reject.
+// mayHoldARM64Image applies candidateImageOffsets' checks to a file's first
+// bytes, so it rejects only files the full parse would also reject.
 func mayHoldARM64Image(header []byte) bool {
 	if isARM64Image(header) || hasZbootMagic(header) || bytes.HasPrefix(header, peMagic) {
 		return true
@@ -285,10 +242,8 @@ func compressionFormatOf(header []byte) (kernelCompressionFormat, bool) {
 	return kernelCompressionFormat{}, false
 }
 
-// scanARM64ImageAt looks for an arm64 image starting at offset, raw or as a
-// compression stream chosen by its magic, and scans it for the version banner.
-// isImage reports whether an arm64 image header was found there at all.
-// Compressed streams wait for one of the compressedScans slots.
+// scanARM64ImageAt scans the raw or compressed arm64 image at offset for its
+// banner. isImage reports whether an arm64 image header was found there.
 func scanARM64ImageAt(ctx context.Context, r io.ReaderAt, offset, size int64) (version, extendedVersion string, isImage, found bool) {
 	return scanARM64ImageAtWithLimits(ctx, r, offset, size, maxARM64KernelCompressedSize, maxARM64KernelDecompressedSize)
 }
@@ -324,11 +279,8 @@ func scanARM64ImageAtWithLimits(ctx context.Context, r io.ReaderAt, offset, size
 	return scanARM64Image(ctx, rc, maxDecompressed)
 }
 
-// scanARM64Image checks that r starts with an arm64 image header, and only
-// then scans the rest for the version banner, up to maxDecompressed bytes.
-// Checking the header first means a decompression bomb that isn't a kernel
-// costs one header's worth of decoding time. (Its decoder may still allocate
-// a window or dictionary up front; maxConcurrentCompressedScans bounds that.)
+// scanARM64Image checks for an arm64 image header before scanning the rest, so
+// a decompression bomb that isn't a kernel costs one header's worth of decoding.
 func scanARM64Image(ctx context.Context, r io.Reader, maxDecompressed int64) (version, extendedVersion string, isImage, found bool) {
 	r = io.LimitReader(r, maxDecompressed)
 	header := make([]byte, arm64ImageHeaderSize)
@@ -339,13 +291,10 @@ func scanARM64Image(ctx context.Context, r io.Reader, maxDecompressed int64) (ve
 	return version, extendedVersion, true, found
 }
 
-// candidateImageOffsets yields the offsets where an arm64 image may start:
-// the start of the file (a raw Image, or a whole-file Image.gz as Ubuntu ships),
-// the payload of an EFI zboot image (Amazon Linux, RHEL, Fedora), and the
-// .linux section of a PE such as a UKI or Ubuntu's stubble, which may itself
-// hold a zboot image. Each is only worked out once the ones before it have
-// been tried, so a raw Image (which starts with "MZ" too, for its EFI stub)
-// isn't parsed as a PE.
+// candidateImageOffsets yields where an arm64 image may start: the file start, a
+// zboot payload, and a PE .linux section (UKI, Ubuntu's stubble), which may hold
+// a zboot image. Each is worked out only once the previous one has been tried,
+// so a raw Image (which also starts with "MZ") isn't parsed as a PE.
 func candidateImageOffsets(r io.ReaderAt, size int64) iter.Seq[int64] {
 	return func(yield func(int64) bool) {
 		if !yield(0) {
@@ -364,10 +313,9 @@ func candidateImageOffsets(r io.ReaderAt, size int64) iter.Seq[int64] {
 	}
 }
 
-// zbootPayloadOffset returns the offset, relative to base, of the compressed
-// payload of an EFI zboot image starting at base. The compression type is taken
-// from the payload's own magic rather than the header's name for it, which has
-// varied across kernel versions (e.g. "zstd22" before v6.13).
+// zbootPayloadOffset returns a zboot image's payload offset relative to base.
+// The compression is taken from the payload's magic, not the header's name for
+// it, which has changed across kernel versions.
 func zbootPayloadOffset(r io.ReaderAt, base, size int64) (int64, bool) {
 	header := make([]byte, zbootPayloadOffsetOffset+4)
 	if _, err := r.ReadAt(header, base); err != nil || !hasZbootMagic(header) {
@@ -385,11 +333,9 @@ func hasZbootMagic(data []byte) bool {
 		bytes.Equal(data[zbootMagicOffset:zbootMagicOffset+len(zbootMagic)], zbootMagic)
 }
 
-// peSectionOffset returns the file offset of the named section of a PE image.
-// It reads only the headers it needs: debug/pe also reads the COFF symbol
-// table and every section's relocations, allocating whatever sizes the
-// headers declare, which crafted input can make several times the file's size.
-// name must fit the 8-byte section header name (no long-name lookup).
+// peSectionOffset returns the file offset of a PE section whose name fits in 8
+// bytes. It doesn't use debug/pe, which allocates symbol tables and relocations
+// at whatever sizes crafted headers declare.
 func peSectionOffset(r io.ReaderAt, size int64, name string) (int64, bool) {
 	dos := make([]byte, peHeaderOffsetOffset+4)
 	if _, err := r.ReadAt(dos, 0); err != nil || !bytes.HasPrefix(dos, peMagic) {
@@ -424,34 +370,17 @@ func peSectionOffset(r io.ReaderAt, size int64, name string) (int64, bool) {
 	return 0, false
 }
 
-// isARM64Image reports whether b starts with an arm64 kernel image header.
 func isARM64Image(b []byte) bool {
 	return len(b) > arm64ImageMagicOffset+len(arm64ImageMagic) &&
 		bytes.Equal(b[arm64ImageMagicOffset:arm64ImageMagicOffset+len(arm64ImageMagic)], arm64ImageMagic)
 }
 
-// scanLinuxVersionBanner extracts the version from the "Linux version ..."
-// banner string embedded in every kernel image, reading r in fixed-size chunks.
-//
-// The release comes from the first match, as ukify (scrape_generic, re.search)
-// and mkinitcpio (kver_generic, grep -m1) take it: the banner is in .rodata,
-// ahead of anything a later match could come from, such as a built-in
-// initramfs.
-//
-// Since v6.1 an image holds two banners (kernel commit 2df8220cc511): a weak
-// linux_banner in init/version.c and the real one in init/version-timestamp.c.
-// init/Makefile builds both UTS_VERSION strings from one template, "#<build
-// version> SMP ... <build timestamp>" cut to 64 bytes, but leaves the
-// automatic build version and timestamp empty in the weak one unless
-// KBUILD_BUILD_VERSION or KBUILD_BUILD_TIMESTAMP is set. So the real banner is
-// the weak one with those fields filled in, never shorter: the extended version
-// comes from the longest banner with the first match's release, and the later
-// of equally long ones (equal when both are identical, or both cut to 64 bytes).
-//
-// Only the first maxBannerCandidates occurrences of "Linux version " are
-// looked at. Reading stops at the first error, keeping any banner found before
-// it (wrapped payloads are commonly followed by unrelated bytes), or when ctx
-// is done, keeping nothing.
+// scanLinuxVersionBanner reads the "Linux version" banner from r in chunks. The
+// release comes from the first match, as ukify and mkinitcpio do. Since v6.1 an
+// image also holds a placeholder banner with the build number and date left
+// empty (init/Makefile), so the extended version comes from the longest banner
+// with that release. A read error keeps what was found, since payloads are often
+// followed by unrelated bytes.
 func scanLinuxVersionBanner(ctx context.Context, r io.Reader) (version, extendedVersion string, ok bool) {
 	buf := make([]byte, bannerScanChunkSize+bannerScanCarry)
 	n := 0
@@ -463,8 +392,6 @@ func scanLinuxVersionBanner(ctx context.Context, r io.Reader) (version, extended
 		read, err := io.ReadFull(r, buf[n:])
 		n += read
 		done := err != nil
-		// a match starting in the last bannerScanCarry bytes may be cut off; the
-		// carry moves it to the front of the buffer to be matched whole next time
 		complete := n
 		if !done {
 			complete = n - bannerScanCarry
@@ -497,8 +424,7 @@ func scanLinuxVersionBanner(ctx context.Context, r io.Reader) (version, extended
 	}
 }
 
-// bannerAt returns the release and the full banner for a linuxBannerPattern
-// match in b, as slices of b.
+// bannerAt returns the release and full banner of a linuxBannerPattern match in b.
 func bannerAt(b []byte, loc []int) (release, banner []byte) {
 	release = b[loc[2]:loc[3]]
 	rest := b[loc[2]:min(loc[2]+maxLinuxBannerLength, len(b))]
