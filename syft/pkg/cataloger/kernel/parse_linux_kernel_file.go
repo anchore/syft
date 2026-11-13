@@ -25,21 +25,19 @@ func parseLinuxKernelFile(ctx context.Context, _ file.Resolver, _ *generic.Envir
 	}
 	magicType, err := magic.GetType(unionReader)
 	if err == nil && len(magicType) > 0 && magicType[0] == linuxKernelMagicName {
-		metadata := parseLinuxKernelMetadata(magicType)
-		if metadata.Version == "" {
-			return nil, nil, nil
+		if metadata := parseLinuxKernelMetadata(magicType); metadata.Version != "" {
+			return []pkg.Package{
+				newLinuxKernelPackage(
+					metadata,
+					reader.Location,
+				),
+			}, nil, nil
 		}
-
-		return []pkg.Package{
-			newLinuxKernelPackage(
-				metadata,
-				reader.Location,
-			),
-		}, nil, nil
 	}
 
-	// deitch/magic only recognizes x86 kernel images; fall back to detecting
-	// arm64 images (raw, compressed, or EFI-zboot-wrapped) ourselves.
+	// deitch/magic only gives versions for x86 kernel images (it may recognize
+	// an arm64 Image, but like file(1) reports no version for it); fall back to
+	// detecting arm64 images (raw, compressed, or EFI-zboot-wrapped) ourselves.
 	if metadata, ok := parseARM64LinuxKernelImage(ctx, unionReader); ok {
 		return []pkg.Package{
 			newLinuxKernelPackage(

@@ -14,6 +14,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/deitch/magic/pkg/magic"
 	"github.com/mholt/archives"
 	"github.com/pierrec/lz4/v4"
 	"github.com/stretchr/testify/assert"
@@ -243,6 +244,32 @@ func TestParseLinuxKernelFile_arm64_Negative(t *testing.T) {
 		pkgs, _, _ := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, makeLocationReadCloser("/boot/vmlinuz-test.aarch64", data))
 		assert.Empty(t, pkgs)
 	})
+}
+
+// When magic recognizes a kernel but reports no version (as file(1) does for
+// arm64 Images, and as deitch/magic may learn to), the arm64 parser still gets
+// to look. The file here is both: magic sees an x86 boot header with no
+// version string pointer, and it is also a raw arm64 Image with a banner.
+func TestParseLinuxKernelFile_magicKernelWithoutVersionFallsBackToARM64(t *testing.T) {
+	b := make([]byte, 0x400)
+	copy(b[arm64SpecMagicOffset:], arm64SpecMagic)
+	binary.LittleEndian.PutUint16(b[510:], 0xAA55) // x86 boot_flag
+	copy(b[514:], []byte("HdrS"))                  // x86 header magic; the version pointer at 526 stays 0
+	b = append(b, "Linux version 6.1.0-both (x@y) #1 SMP\x00"...)
+
+	magicType, err := magic.GetType(bytes.NewReader(b))
+	require.NoError(t, err)
+	require.NotEmpty(t, magicType)
+	require.Equal(t, linuxKernelMagicName, magicType[0], "magic types: %q", magicType)
+	require.Empty(t, parseLinuxKernelMetadata(magicType).Version, "magic types: %q", magicType)
+
+	reader := makeLocationReadCloser("/boot/vmlinuz-test", b)
+	pkgs, _, err := parseLinuxKernelFile(testContext(t), nil, &generic.Environment{}, reader)
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	meta := pkgs[0].Metadata.(pkg.LinuxKernel)
+	assert.Equal(t, "6.1.0-both", meta.Version)
+	assert.Equal(t, "arm64", meta.Architecture)
 }
 
 func TestParseLinuxKernelFile_x86PathUnchanged(t *testing.T) {
