@@ -1,0 +1,19 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "beta-1.0",
+  "documentNamespace": "https://example.com/spdx/beta-1.0",
+  "creationInfo": {"created": "2026-01-01T00:00:00Z", "creators": ["Tool: example"]},
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Package",
+      "name": "beta",
+      "versionInfo": "2.0",
+      "downloadLocation": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:pypi/beta@2.0"}]
+    }
+  ],
+  "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package"}]
+}
