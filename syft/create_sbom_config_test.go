@@ -677,7 +677,7 @@ func TestCreateSBOMConfig_sbomitTaskGroup(t *testing.T) {
 	})
 
 	t.Run("sbomit task runs after package cataloging, and before file cataloging and relationships", func(t *testing.T) {
-		groups, _, err := DefaultCreateSBOMConfig().WithSBOMit(true).makeTaskGroups(src, nil)
+		groups, _, err := DefaultCreateSBOMConfig().WithSBOMitConfig(cataloging.SBOMitConfig{Enabled: true}).makeTaskGroups(src, nil)
 		require.NoError(t, err)
 
 		sbomit := groupWith(groups, "sbomit")
@@ -686,4 +686,12 @@ func TestCreateSBOMConfig_sbomitTaskGroup(t *testing.T) {
 		assert.Greater(t, groupWith(groups, filecataloging.FileTag), sbomit, "file tasks should run after sbomit")
 		assert.Greater(t, groupWith(groups, "relationships-cataloger"), sbomit, "relationship tasks should run after sbomit")
 	})
+}
+
+func TestCreateSBOMConfig_validateSBOMit(t *testing.T) {
+	cfg := DefaultCreateSBOMConfig().WithSBOMitConfig(cataloging.SBOMitConfig{Enabled: true, Accept: map[string][]string{"*": {"path", "download"}}})
+	require.NoError(t, cfg.validate())
+
+	cfg.SBOMit.Accept["npm"] = []string{"downlaod"}
+	require.Error(t, cfg.validate())
 }

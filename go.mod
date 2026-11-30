@@ -105,7 +105,7 @@ require (
 
 require (
 	github.com/github/go-spdx/v2 v2.8.0
-	github.com/sbomit/sbomit v0.3.0
+	github.com/sbomit/sbomit v0.3.1
 )
 
 require (

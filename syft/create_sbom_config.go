@@ -31,7 +31,7 @@ type CreateSBOMConfig struct {
 	Archive            cataloging.ArchiveSearchConfig
 	Parallelism        int
 	CatalogerSelection cataloging.SelectionRequest
-	SBOMit             bool
+	SBOMit             cataloging.SBOMitConfig
 
 	// audit what tool is being used to generate the SBOM
 	ToolName          string
@@ -52,6 +52,7 @@ func DefaultCreateSBOMConfig() *CreateSBOMConfig {
 		Licenses:             cataloging.DefaultLicenseConfig(),
 		Files:                filecataloging.DefaultConfig(),
 		Archive:              cataloging.DefaultArchiveSearchConfig(),
+		SBOMit:               cataloging.DefaultSBOMitConfig(),
 		Parallelism:          0, // use default: run in parallel based on number of CPUs
 		packageTaskFactories: task.DefaultPackageTaskFactories(),
 
@@ -147,9 +148,9 @@ func (c *CreateSBOMConfig) WithFilesConfig(cfg filecataloging.Config) *CreateSBO
 	return c
 }
 
-// WithSBOMit allows for enabling enrichment of the SBOM from in-toto/witness attestations.
-func (c *CreateSBOMConfig) WithSBOMit(enabled bool) *CreateSBOMConfig {
-	c.SBOMit = enabled
+// WithSBOMitConfig configures enrichment of the SBOM from in-toto/witness attestations.
+func (c *CreateSBOMConfig) WithSBOMitConfig(cfg cataloging.SBOMitConfig) *CreateSBOMConfig {
+	c.SBOMit = cfg
 	return c
 }
 
@@ -243,12 +244,12 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []s
 
 	// SBOMit Task should run after all packages have been cataloged, and before file tasks and relationship tasks.
 	// This ensures that any files or packages added by the SBOMit task get proper package metadata and hashes.
-	if c.SBOMit {
+	if c.SBOMit.Enabled {
 		taskGroups = append(taskGroups, []task.Task{task.NewSBOMitTask(task.CatalogingFactoryConfig{
 			RelationshipsConfig:  c.Relationships,
 			DataGenerationConfig: c.DataGeneration,
 			LicenseConfig:        c.Licenses,
-		})})
+		}, c.SBOMit)})
 	}
 
 	if c.Files.Selection == file.FilesOwnedByPackageSelection {
@@ -547,6 +548,15 @@ func (c *CreateSBOMConfig) validate() error {
 	}
 	if a := c.Archive; a.MaxDepth != 0 && a.MaxMemoryBytes == 0 && a.MaxDiskBytes == 0 {
 		return fmt.Errorf("invalid configuration: nested archive cataloging is enabled but its memory and disk limits are both 0, leaving nowhere to extract archives")
+	}
+	if c.SBOMit.Enabled {
+		for pkgMgr, kinds := range c.SBOMit.Accept {
+			for _, k := range kinds {
+				if k != cataloging.SBOMitPathEvidence && k != cataloging.SBOMitDownloadEvidence {
+					return fmt.Errorf("invalid configuration: sbomit accept[%q]: unknown evidence kind %q (want %q or %q)", pkgMgr, k, cataloging.SBOMitPathEvidence, cataloging.SBOMitDownloadEvidence)
+				}
+			}
+		}
 	}
 	return nil
 }
