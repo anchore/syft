@@ -161,3 +161,11 @@ func TestSpaceDelimitedStringSlice_UnmarshalJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestSpaceDelimitedStringSliceWhitespaceAndNull(t *testing.T) {
+	var deps spaceDelimitedStringSlice
+	require.NoError(t, json.Unmarshal([]byte(`"  foo  bar\t baz  "`), &deps))
+	assert.Equal(t, []string{"foo", "bar", "baz"}, []string(deps))
+	require.NoError(t, json.Unmarshal([]byte(`null`), &deps))
+	assert.Nil(t, deps)
+}

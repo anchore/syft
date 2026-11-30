@@ -100,7 +100,7 @@ func (a *spaceDelimitedStringSlice) UnmarshalJSON(data []byte) error {
 		if obj == "" {
 			*a = nil
 		} else {
-			*a = strings.Split(obj, " ")
+			*a = strings.Fields(obj)
 		}
 		return nil
 	case []any:
@@ -115,6 +115,7 @@ func (a *spaceDelimitedStringSlice) UnmarshalJSON(data []byte) error {
 		*a = s
 		return nil
 	case nil:
+		*a = nil
 		return nil
 	default:
 		return fmt.Errorf("invalid type for string array: %T", obj)
