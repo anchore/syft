@@ -284,6 +284,39 @@ hello = foo..  `,
 	}
 }
 
+func Test_parseRockspecData_booleanAndNumberValues(t *testing.T) {
+	content := `
+deploy = {
+	wrap_bin_scripts = false,
+	enabled = true,
+	nothing = nil,
+}
+count = 10
+ratio = 0.5
+big = 1e-3
+hex = 0x1F
+label = 1 .. "x"
+after = "value"
+`
+	value, err := parseRockspecData(strings.NewReader(content))
+	require.NoError(t, err)
+
+	expected := []rockspecNode{
+		{key: "deploy", value: []rockspecNode{
+			{key: "wrap_bin_scripts", value: "false"},
+			{key: "enabled", value: "true"},
+			{key: "nothing", value: "nil"},
+		}},
+		{key: "count", value: "10"},
+		{key: "ratio", value: "0.5"},
+		{key: "big", value: "1e-3"},
+		{key: "hex", value: "0x1F"},
+		{key: "label", value: "1x"},
+		{key: "after", value: "value"},
+	}
+	assert.Equal(t, expected, value.value)
+}
+
 func TestParseRockspec_deepNesting(t *testing.T) {
 	// deep input overflowed the goroutine stack (fatal, not recoverable) before nesting was bounded, and each level
 	// used to append its own copy of the input to the error
