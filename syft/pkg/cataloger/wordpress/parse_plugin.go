@@ -26,7 +26,9 @@ var patterns = map[string]*regexp.Regexp{
 	"version": regexp.MustCompile(`(?i)version:\s*(?P<version>[\d.]+)`),
 
 	// match example:	"License: GPLv3"			--->	GPLv3
-	"license": regexp.MustCompile(`(?i)license:\s*(?P<license>\w+)`),
+	// match example:	"License: GPL-2.0-or-later"	--->	GPL-2.0-or-later
+	// match example:	"License: GPL-2.0+"			--->	GPL-2.0+
+	"license": regexp.MustCompile(`(?i)license:\s*(?P<license>[\w.+-]+)`),
 
 	// match example:	"Author: MonsterInsights"	--->	MonsterInsights
 	"author": regexp.MustCompile(`(?i)author:\s*(?P<author>.+)`),
