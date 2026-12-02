@@ -422,8 +422,11 @@ func (r *terraformLicenseResolver) downloadProviderZip(ctx context.Context, down
 	return size, nil
 }
 
+// findLicensesInFS classifies the license-named files in a provider archive. A file whose size is over
+// maxLicenseFileSize is skipped, the rest are read under that limit, and at most maxLicenseFiles are read.
 func (r *terraformLicenseResolver) findLicensesInFS(ctx context.Context, urlPrefix string, fsys fs.FS) ([]pkg.License, error) {
 	var out []pkg.License
+	var filesRead int
 	err := fs.WalkDir(fsys, ".", func(filePath string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -434,14 +437,30 @@ func (r *terraformLicenseResolver) findLicensesInFS(ctx context.Context, urlPref
 		if !licenses.IsLicenseFile(d.Name()) {
 			return nil
 		}
+		if filesRead >= r.maxLicenseFiles {
+			log.WithFields("limit", r.maxLicenseFiles).Debug("stopped reading license files in provider archive at the limit")
+			return fs.SkipAll
+		}
+		info, err := d.Info()
+		if err != nil {
+			log.WithFields("error", err, "path", filePath).Debug("unable to stat license file in provider archive")
+			return nil
+		}
+		// for a zip entry this is the declared uncompressed size; the read below is bounded too, in case it is false
+		if size := info.Size(); size < 0 || size > r.maxLicenseFileSize {
+			log.WithFields("path", filePath, "size", size, "limit", r.maxLicenseFileSize).Debug("skipping license file in provider archive over the size limit")
+			return nil
+		}
 		rdr, err := fsys.Open(filePath)
 		if err != nil {
 			log.WithFields("error", err, "path", filePath).Debug("unable to open license file in provider archive")
 			return nil
 		}
 		defer internal.CloseAndLogError(rdr, filePath)
+		filesRead++
 
-		foundLicenses := pkg.NewLicensesFromReadCloserWithContext(ctx, file.NewLocationReadCloser(file.NewLocation(filePath), rdr))
+		limited := io.NopCloser(io.LimitReader(rdr, r.maxLicenseFileSize))
+		foundLicenses := pkg.NewLicensesFromReadCloserWithContext(ctx, file.NewLocationReadCloser(file.NewLocation(filePath), limited))
 		for _, l := range foundLicenses {
 			l.URLs = []string{urlPrefix + filePath}
 			l.Locations = file.NewLocationSet()

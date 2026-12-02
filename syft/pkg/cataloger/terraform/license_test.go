@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -612,6 +614,87 @@ func TestFindLicensesInFS_SkipsOversizedLicenseFile(t *testing.T) {
 	assert.Equal(t, []string{"provider.zip#LICENSE.txt"}, licenses[0].URLs)
 	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
 }
+
+func TestFindLicensesInFS_BoundsReadWhenDeclaredSizeIsFalse(t *testing.T) {
+	license := readTestLicense(t)
+	lr := newTerraformLicenseResolver(DefaultCatalogerConfig())
+	lr.maxLicenseFileSize = int64(len(license)) + 16
+
+	padded := append(append([]byte{}, license...), bytes.Repeat([]byte("\n"), 4096)...)
+	archive := understatedSizeFS{fstest.MapFS{"LICENSE": &fstest.MapFile{Data: padded}}}
+
+	licenses, err := lr.findLicensesInFS(pkgtest.Context(t), "provider.zip#", archive)
+	require.NoError(t, err)
+	require.Len(t, licenses, 1)
+	assert.LessOrEqual(t, len(licenses[0].Contents), int(lr.maxLicenseFileSize))
+}
+
+func TestFindLicensesInFS_StopsAtFileLimit(t *testing.T) {
+	license := readTestLicense(t)
+	lr := newTerraformLicenseResolver(DefaultCatalogerConfig())
+	lr.maxLicenseFiles = 2
+
+	var entries []zipEntry
+	for _, dir := range []string{"a", "b", "c", "d", "e"} {
+		entries = append(entries, zipEntry{name: dir + "/LICENSE", content: license})
+	}
+
+	licenses, err := lr.findLicensesInFS(pkgtest.Context(t), "provider.zip#", openZip(t, createZip(t, entries...)))
+	require.NoError(t, err)
+	assert.Len(t, licenses, 2)
+}
+
+func TestFindLicensesInFS_NoLicenseFiles(t *testing.T) {
+	lr := newTerraformLicenseResolver(DefaultCatalogerConfig())
+	archive := openZip(t, createZip(t,
+		zipEntry{name: "terraform-provider-widget_v1.0.0", content: []byte("not a license")},
+		zipEntry{name: "README.md", content: []byte("# widget")},
+	))
+
+	licenses, err := lr.findLicensesInFS(pkgtest.Context(t), "provider.zip#", archive)
+	require.NoError(t, err)
+	assert.Empty(t, licenses)
+}
+
+func TestFindRemoteLicenses_ArchiveOverSizeLimit(t *testing.T) {
+	srv, _ := newTestRegistry(t)
+	lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true, RegistryBaseURL: srv.URL})
+	lr.maxProviderZipSize = 100
+
+	_, err := lr.findRemoteLicenses(pkgtest.Context(t), mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
+	require.ErrorContains(t, err, "provider zip exceeds 100 byte size limit")
+}
+
+// understatedSizeFS reports every file as one byte long, as a zip entry with a false declared size would.
+type understatedSizeFS struct {
+	fstest.MapFS
+}
+
+func (f understatedSizeFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	entries, err := f.MapFS.ReadDir(name)
+	for i, e := range entries {
+		entries[i] = understatedSizeEntry{e}
+	}
+	return entries, err
+}
+
+type understatedSizeEntry struct {
+	fs.DirEntry
+}
+
+func (e understatedSizeEntry) Info() (fs.FileInfo, error) {
+	info, err := e.DirEntry.Info()
+	if err != nil {
+		return nil, err
+	}
+	return understatedSizeInfo{info}, nil
+}
+
+type understatedSizeInfo struct {
+	fs.FileInfo
+}
+
+func (understatedSizeInfo) Size() int64 { return 1 }
 
 func TestRemoteLicenses_MalformedEntryDoesNotPoisonCache(t *testing.T) {
 	useInMemoryCache(t)
