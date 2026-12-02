@@ -3,17 +3,22 @@ package terraform
 import (
 	"archive/zip"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/anchore/syft/internal/cache"
+	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/internal/fileresolver"
+	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/pkgtest"
 )
 
@@ -309,6 +314,67 @@ func TestGetLicenses(t *testing.T) {
 			assert.Equal(t, tt.wantLocation, !got[0].Locations.Empty())
 		})
 	}
+}
+
+func TestRemoteLicenses_MalformedEntryDoesNotPoisonCache(t *testing.T) {
+	useInMemoryCache(t)
+	zipData := createTestProviderZip(t)
+
+	var registryHits int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/providers/", func(w http.ResponseWriter, _ *http.Request) {
+		registryHits++
+		fmt.Fprint(w, `{"download_url": "/provider.zip"}`)
+	})
+	mux.HandleFunc("/provider.zip", func(w http.ResponseWriter, _ *http.Request) {
+		w.Write(zipData)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	lr := newTerraformLicenseResolver(CatalogerConfig{
+		SearchRemoteLicenses: true,
+		RegistryBaseURL:      srv.URL,
+	})
+	resolver := fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", "two-providers"))
+
+	// the first entry's address and version join into the same string as the second entry's
+	pkgs := parseLockContents(t, &lr, resolver, `
+provider "registry.terraform.io/hashicorp" {
+  version = "aws/5.72.1"
+  hashes  = []
+}
+
+provider "registry.terraform.io/hashicorp/aws" {
+  version = "5.72.1"
+  hashes  = []
+}
+`)
+
+	require.Len(t, pkgs, 2)
+	assert.True(t, pkgs[0].Licenses.Empty(), "a malformed entry gets no license lookup")
+	assert.Equal(t, 1, registryHits, "the second lookup must reach the registry rather than a cached error")
+	licenses := pkgs[1].Licenses.ToSlice()
+	require.Len(t, licenses, 1)
+	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
+}
+
+// useInMemoryCache swaps the global cache manager for an in-memory one for the duration of the test. Resolvers
+// pick up the manager when they are created, so call it before building one.
+func useInMemoryCache(t *testing.T) {
+	t.Helper()
+	previous := cache.GetManager()
+	cache.SetManager(cache.NewInMemory(time.Hour))
+	t.Cleanup(func() { cache.SetManager(previous) })
+}
+
+// parseLockContents runs the lock file parser over the given contents, resolving local license files against resolver.
+func parseLockContents(t *testing.T, lr *terraformLicenseResolver, resolver file.Resolver, contents string) []pkg.Package {
+	t.Helper()
+	reader := file.NewLocationReadCloser(file.NewLocation(".terraform.lock.hcl"), io.NopCloser(strings.NewReader(contents)))
+	pkgs, _, err := lr.parseTerraformLock(pkgtest.Context(t), resolver, nil, reader)
+	require.NoError(t, err)
+	return pkgs
 }
 
 func createTestProviderZip(t *testing.T) []byte {
