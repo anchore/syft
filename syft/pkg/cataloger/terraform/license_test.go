@@ -36,13 +36,13 @@ func TestFindLocalLicenses(t *testing.T) {
 	lr := newTerraformLicenseResolver(DefaultCatalogerConfig())
 
 	t.Run("license exists", func(t *testing.T) {
-		found := lr.findLocalLicenses(ctx, resolver, "", mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
+		found := lr.findLocalLicenses(ctx, resolver, "", mustParseProviderAddress(t, "registry.terraform.io/acme/widget", "5.72.1"))
 		require.Len(t, found, 1)
 		assert.Equal(t, "MIT", found[0].SPDXExpression)
 	})
 
 	t.Run("no license", func(t *testing.T) {
-		found := lr.findLocalLicenses(ctx, resolver, "", mustParseProviderAddress(t, "registry.terraform.io/hashicorp/google", "6.8.0"))
+		found := lr.findLocalLicenses(ctx, resolver, "", mustParseProviderAddress(t, "registry.terraform.io/acme/gadget", "6.8.0"))
 		assert.Empty(t, found)
 	})
 }
@@ -553,7 +553,7 @@ func TestGetLicenses(t *testing.T) {
 		{
 			name:         "local cache wins without touching the network",
 			remote:       true,
-			provider:     "registry.terraform.io/hashicorp/aws",
+			provider:     "registry.terraform.io/acme/widget",
 			version:      "5.72.1",
 			wantLicense:  true,
 			wantLocation: true,
@@ -562,14 +562,14 @@ func TestGetLicenses(t *testing.T) {
 		{
 			name:     "remote disabled does not touch the network",
 			remote:   false,
-			provider: "registry.terraform.io/hashicorp/google",
+			provider: "registry.terraform.io/acme/gadget",
 			version:  "6.8.0",
 			wantHits: 0,
 		},
 		{
 			name:        "remote used when local cache is missing",
 			remote:      true,
-			provider:    "registry.terraform.io/hashicorp/google",
+			provider:    "registry.terraform.io/acme/gadget",
 			version:     "6.8.0",
 			wantLicense: true,
 			wantHits:    1,
@@ -919,7 +919,7 @@ func createTestProviderZip(t *testing.T) []byte {
 func readTestLicense(t *testing.T) []byte {
 	t.Helper()
 	licenseContent, err := os.ReadFile(filepath.Join("testdata", "with-licenses", ".terraform", "providers",
-		"registry.terraform.io", "hashicorp", "aws", "5.72.1", "linux_amd64", "LICENSE.txt"))
+		"registry.terraform.io", "acme", "widget", "5.72.1", "linux_amd64", "LICENSE.txt"))
 	require.NoError(t, err)
 	return licenseContent
 }

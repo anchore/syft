@@ -154,25 +154,42 @@ func TestTerraformCatalogerWithLicenses(t *testing.T) {
 		ExpectsAssertion(func(t *testing.T, pkgs []pkg.Package, relationships []artifact.Relationship) {
 			require.Len(t, pkgs, 2)
 
-			var awsPkg, gcpPkg pkg.Package
+			var widgetPkg, gadgetPkg pkg.Package
 			for _, p := range pkgs {
 				switch p.Name {
-				case "registry.terraform.io/hashicorp/aws":
-					awsPkg = p
-				case "registry.terraform.io/hashicorp/google":
-					gcpPkg = p
+				case "registry.terraform.io/acme/widget":
+					widgetPkg = p
+				case "registry.terraform.io/acme/gadget":
+					gadgetPkg = p
 				}
 			}
 
-			require.Equal(t, "5.72.1", awsPkg.Version)
-			require.Equal(t, "6.8.0", gcpPkg.Version)
+			require.Equal(t, "5.72.1", widgetPkg.Version)
+			require.Equal(t, "6.8.0", gadgetPkg.Version)
 
-			awsLicenses := awsPkg.Licenses.ToSlice()
-			require.Len(t, awsLicenses, 1, "expected AWS provider to have one license from local .terraform cache")
-			assert.Equal(t, "MIT", awsLicenses[0].SPDXExpression)
-			assert.Equal(t, "MIT", awsLicenses[0].Value)
+			widgetLicenses := widgetPkg.Licenses.ToSlice()
+			require.Len(t, widgetLicenses, 1, "expected the widget provider to have one license from local .terraform cache")
+			assert.Equal(t, "MIT", widgetLicenses[0].SPDXExpression)
+			assert.Equal(t, "MIT", widgetLicenses[0].Value)
 
-			assert.True(t, gcpPkg.Licenses.Empty(), "expected Google provider to have no licenses")
+			assert.True(t, gadgetPkg.Licenses.Empty(), "expected the gadget provider to have no licenses")
 		}).
 		TestCataloger(t, c)
+}
+
+func TestTerraformCatalogerNestedLockFile(t *testing.T) {
+	pkgtest.NewCatalogTester().
+		WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", "nested"))).
+		ExpectsAssertion(func(t *testing.T, pkgs []pkg.Package, _ []artifact.Relationship) {
+			require.Len(t, pkgs, 1)
+			assert.Equal(t, "registry.terraform.io/acme/widget", pkgs[0].Name)
+
+			licenses := pkgs[0].Licenses.ToSlice()
+			require.Len(t, licenses, 1, "expected the license from the lock file directory's .terraform cache")
+			assert.Equal(t, "MIT", licenses[0].SPDXExpression)
+			locations := licenses[0].Locations.ToSlice()
+			require.Len(t, locations, 1)
+			assert.Equal(t, "infra/.terraform/providers/registry.terraform.io/acme/widget/5.72.1/linux_amd64/LICENSE.txt", locations[0].RealPath)
+		}).
+		TestCataloger(t, NewLockCataloger())
 }
