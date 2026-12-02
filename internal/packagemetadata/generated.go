@@ -52,6 +52,7 @@ func AllTypes() []any {
 		pkg.NpmPackageLockEntry{},
 		pkg.OpamPackage{},
 		pkg.PEBinary{},
+		pkg.PkgConfigPackage{},
 		pkg.PhpComposerInstalledEntry{},
 		pkg.PhpComposerLockEntry{},
 		pkg.PhpPearEntry{},

@@ -48,6 +48,7 @@ const (
 	PythonPkg               Type = "python"
 	Rpkg                    Type = "R-package"
 	LuaRocksPkg             Type = "lua-rocks"
+	PkgConfigPkg            Type = "pkg-config"
 	RpmPkg                  Type = "rpm"
 	RustPkg                 Type = "rust-crate"
 	SwiftPkg                Type = "swift"
@@ -96,6 +97,7 @@ var AllPkgs = []Type{
 	PythonPkg,
 	Rpkg,
 	LuaRocksPkg,
+	PkgConfigPkg,
 	RpmPkg,
 	RustPkg,
 	SwiftPkg,
@@ -162,6 +164,8 @@ func (t Type) PackageURLType() string {
 		return "portage"
 	case LuaRocksPkg:
 		return packageurl.TypeLuaRocks
+	case PkgConfigPkg:
+		return "pkg-config"
 	case NixPkg:
 		return "nix"
 	case NpmPkg:
@@ -244,6 +248,8 @@ func TypeByName(name string) Type {
 		return HexPkg
 	case packageurl.TypeLuaRocks:
 		return LuaRocksPkg
+	case "pkg-config":
+		return PkgConfigPkg
 	case packageurl.TypeMaven:
 		return JavaPkg
 	case packageurl.TypeNPM:

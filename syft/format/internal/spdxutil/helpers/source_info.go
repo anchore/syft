@@ -70,6 +70,8 @@ func SourceInfo(p pkg.Package) string {
 		answer = "acquired package info from CPAN distribution metadata"
 	case pkg.LuaRocksPkg:
 		answer = "acquired package info from Rockspec package file"
+	case pkg.PkgConfigPkg:
+		answer = "acquired package info from pkg-config file"
 	case pkg.SwiftPkg:
 		answer = "acquired package info from resolved Swift package manifest"
 	case pkg.SwiplPackPkg:

@@ -1,0 +1,44 @@
+# Cataloger capabilities. See ../README.md for documentation.
+
+catalogers:
+  - ecosystem: pkg-config # MANUAL
+    name: pkg-config-cataloger # AUTO-GENERATED
+    type: generic # AUTO-GENERATED
+    source: # AUTO-GENERATED
+      file: syft/pkg/cataloger/pkgconfig/cataloger.go
+      function: NewPackageCataloger
+    selectors: # AUTO-GENERATED
+      - directory
+      - image
+      - installed
+      - package
+      - pkg-config
+    parsers: # AUTO-GENERATED structure
+      - function: parsePkgConfig
+        detector: # AUTO-GENERATED
+          method: glob # AUTO-GENERATED
+          criteria: # AUTO-GENERATED
+            - '**/*.pc'
+        metadata_types: # AUTO-GENERATED
+          - pkg.PkgConfigPackage
+        package_types: # AUTO-GENERATED
+          - pkg-config
+        purl_types: # AUTO-GENERATED
+          - pkg-config
+        json_schema_types: # AUTO-GENERATED
+          - PkgconfigPackage
+        capabilities: # MANUAL - preserved across regeneration
+          - name: license
+            default: false
+          - name: dependency.depth
+            default: []
+          - name: dependency.edges
+            default: ""
+          - name: dependency.kinds
+            default: []
+          - name: package_manager.files.listing
+            default: false
+          - name: package_manager.files.digests
+            default: false
+          - name: package_manager.package_integrity_hash
+            default: false
