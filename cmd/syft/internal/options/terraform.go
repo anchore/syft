@@ -23,5 +23,5 @@ func defaultTerraformConfig() terraformConfig {
 
 func (o *terraformConfig) DescribeFields(descriptions clio.FieldDescriptionSet) {
 	descriptions.Add(&o.SearchRemoteLicenses, `enables Syft to use the network to download provider archives and extract license information (not enabled by --enrich all, use --enrich terraform)`)
-	descriptions.Add(&o.RegistryBaseURL, `base Terraform Registry URL to use for providers sourced from registry.terraform.io (e.g. a mirror)`)
+	descriptions.Add(&o.RegistryBaseURL, `base URL of a server implementing the Terraform provider registry protocol (/v1/providers), used only for providers addressed at registry.terraform.io (download hosts and other registries are not redirected)`)
 }

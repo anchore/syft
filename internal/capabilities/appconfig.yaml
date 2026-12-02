@@ -69,6 +69,6 @@ application: # AUTO-GENERATED - application-level config keys
   - key: python.search-remote-licenses
     description: enables Syft to use the network to fill in more detailed license information
   - key: terraform.registry-base-url
-    description: base Terraform Registry URL to use for providers sourced from registry.terraform.io (e.g. a mirror)
+    description: base URL of a server implementing the Terraform provider registry protocol (/v1/providers), used only for providers addressed at registry.terraform.io (download hosts and other registries are not redirected)
   - key: terraform.search-remote-licenses
     description: enables Syft to use the network to download provider archives and extract license information (not enabled by --enrich all, use --enrich terraform)
