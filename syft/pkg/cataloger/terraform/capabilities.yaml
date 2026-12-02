@@ -59,3 +59,11 @@ catalogers:
             default: true
             evidence:
               - TerraformLockProviderEntry.Hashes
+    metadata_types: # AUTO-GENERATED
+      - pkg.TerraformLockProviderEntry
+    package_types: # AUTO-GENERATED
+      - terraform
+    purl_types: # AUTO-GENERATED
+      - terraform
+    json_schema_types: # AUTO-GENERATED
+      - TerraformLockProviderEntry

@@ -15,8 +15,6 @@ import (
 )
 
 func TestTerraformCataloger(t *testing.T) {
-	c := NewLockCataloger(DefaultCatalogerConfig())
-
 	fileLoc := file.NewLocation(".terraform.lock.hcl")
 	location := fileLoc.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)
 
@@ -96,18 +94,36 @@ func TestTerraformCataloger(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pkgtest.NewCatalogTester().
-				WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", tt.name))).
-				Expects(tt.expected, nil).
-				TestCataloger(t, c)
-		})
+	constructors := []struct {
+		name string
+		new  func() pkg.Cataloger
+	}{
+		{
+			name: "NewLockCataloger",
+			new:  NewLockCataloger,
+		},
+		{
+			name: "NewLockCatalogerWithConfig",
+			new: func() pkg.Cataloger {
+				return NewLockCatalogerWithConfig(DefaultCatalogerConfig())
+			},
+		},
+	}
+
+	for _, ctor := range constructors {
+		for _, tt := range tests {
+			t.Run(ctor.name+"/"+tt.name, func(t *testing.T) {
+				pkgtest.NewCatalogTester().
+					WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", tt.name))).
+					Expects(tt.expected, nil).
+					TestCataloger(t, ctor.new())
+			})
+		}
 	}
 }
 
 func TestTerraformCatalogerWithLicenses(t *testing.T) {
-	c := NewLockCataloger(DefaultCatalogerConfig())
+	c := NewLockCataloger()
 
 	pkgtest.NewCatalogTester().
 		WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", "with-licenses"))).
