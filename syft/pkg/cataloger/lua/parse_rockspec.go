@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/syft/artifact"
@@ -104,19 +105,21 @@ func parseRockspec(ctx context.Context, resolver file.Resolver, _ *generic.Envir
 //   - "lua >= 5.1" -> ("lua", ">= 5.1")
 //   - "lpeg" -> ("lpeg", "")
 //   - "lualogging >= 1.4.0, < 2.0.0" -> ("lualogging", ">= 1.4.0, < 2.0.0")
+//   - "lua>=5.1" -> ("lua", ">=5.1")
 func parseDependency(dep string) (name string, version string) {
 	dep = strings.TrimSpace(dep)
 	if dep == "" {
 		return "", ""
 	}
 
-	// Find the first space which separates package name from version constraint
-	parts := strings.SplitN(dep, " ", 2)
-	name = strings.TrimSpace(parts[0])
-
-	if len(parts) == 2 {
-		version = strings.TrimSpace(parts[1])
+	// LuaRocks does not require whitespace between the package name and the version constraint
+	// (e.g. "lua>=5.1"), so the name ends at the first whitespace or constraint operator character.
+	end := strings.IndexFunc(dep, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("<>=~!", r)
+	})
+	if end == -1 {
+		return dep, ""
 	}
 
-	return name, version
+	return dep[:end], strings.TrimSpace(dep[end:])
 }
