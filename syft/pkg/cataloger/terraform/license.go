@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,23 +40,28 @@ type terraformLicenseResolver struct {
 }
 
 func newTerraformLicenseResolver(cfg CatalogerConfig) terraformLicenseResolver {
+	if cfg.RegistryBaseURL == "" {
+		cfg.RegistryBaseURL = defaultRegistryBaseURL
+	}
 	return terraformLicenseResolver{
-		cfg:          cfg,
-		licenseCache: cache.GetResolverCachingErrors[[]pkg.License]("terraform", "v1"),
+		cfg: cfg,
+		// failed lookups are not cached: a transient registry failure must not blank out a provider's license
+		// for the lifetime of the cache entry (see the javascript cataloger's license resolver)
+		licenseCache: cache.GetResolver[[]pkg.License]("terraform", "v1"),
 		client:       &http.Client{},
 	}
 }
 
-func (r *terraformLicenseResolver) getLicenses(ctx context.Context, resolver file.Resolver, lockFileDir, providerURL, version string) pkg.LicenseSet {
-	found := r.findLocalLicenses(ctx, resolver, lockFileDir, providerURL, version)
+func (r *terraformLicenseResolver) getLicenses(ctx context.Context, resolver file.Resolver, lockFileDir string, provider providerAddress) pkg.LicenseSet {
+	found := r.findLocalLicenses(ctx, resolver, lockFileDir, provider)
 	if len(found) > 0 {
 		return pkg.NewLicenseSet(found...)
 	}
 
 	if r.cfg.SearchRemoteLicenses {
-		remoteLicenses, err := r.findRemoteLicenses(ctx, providerURL, version)
+		remoteLicenses, err := r.findRemoteLicenses(ctx, provider)
 		if err != nil {
-			log.WithFields("error", err, "provider", providerURL, "version", version).Debug("unable to fetch terraform provider licenses from registry")
+			log.WithFields("error", err, "provider", provider).Debug("unable to fetch terraform provider licenses from registry")
 		}
 		if len(remoteLicenses) > 0 {
 			return pkg.NewLicenseSet(remoteLicenses...)
@@ -64,31 +71,36 @@ func (r *terraformLicenseResolver) getLicenses(ctx context.Context, resolver fil
 	return pkg.NewLicenseSet()
 }
 
-func (r *terraformLicenseResolver) findLocalLicenses(ctx context.Context, resolver file.Resolver, lockFileDir, providerURL, version string) []pkg.License {
-	glob := path.Join(lockFileDir, ".terraform", "providers", providerURL, version, "*", "*")
+func (r *terraformLicenseResolver) findLocalLicenses(ctx context.Context, resolver file.Resolver, lockFileDir string, provider providerAddress) []pkg.License {
+	glob := path.Join(lockFileDir, ".terraform", "providers", provider.host, provider.namespace, provider.providerType, provider.version, "*", "*")
 	return licenses.FindByGlob(ctx, resolver, glob)
 }
 
-func (r *terraformLicenseResolver) findRemoteLicenses(ctx context.Context, providerURL, version string) ([]pkg.License, error) {
-	return r.licenseCache.Resolve(fmt.Sprintf("%s/%s", providerURL, version), func() ([]pkg.License, error) {
-		return r.downloadAndScanProvider(ctx, providerURL, version)
+func (r *terraformLicenseResolver) findRemoteLicenses(ctx context.Context, provider providerAddress) ([]pkg.License, error) {
+	key := path.Join(url.PathEscape(r.registryBaseFor(provider.host)), provider.host, provider.namespace, provider.providerType, provider.version)
+	return r.licenseCache.Resolve(key, func() ([]pkg.License, error) {
+		return r.downloadAndScanProvider(ctx, provider)
 	})
 }
 
-func (r *terraformLicenseResolver) downloadAndScanProvider(ctx context.Context, providerURL, version string) ([]pkg.License, error) {
-	host, namespace, providerType, err := parseProviderURL(providerURL)
+// registryBaseFor returns the registry that lookups for providers from the given host are sent to: the configured
+// RegistryBaseURL for the public Terraform Registry, and the host itself (via service discovery) for any other.
+func (r *terraformLicenseResolver) registryBaseFor(host string) string {
+	if host == defaultRegistryHost {
+		return r.cfg.RegistryBaseURL
+	}
+	return (&url.URL{Scheme: "https", Host: host}).String()
+}
+
+func (r *terraformLicenseResolver) downloadAndScanProvider(ctx context.Context, provider providerAddress) ([]pkg.License, error) {
+	providersAPI, err := r.providersAPIBaseURL(ctx, provider.host)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("unable to resolve providers API for registry %q: %w", provider.host, err)
 	}
 
-	providersAPI, err := r.providersAPIBaseURL(ctx, host)
+	downloadURL, err := r.getProviderDownloadURL(ctx, providersAPI, provider)
 	if err != nil {
-		return nil, fmt.Errorf("unable to resolve providers API for registry %q: %w", host, err)
-	}
-
-	downloadURL, err := r.getProviderDownloadURL(ctx, providersAPI, namespace, providerType, version)
-	if err != nil {
-		return nil, fmt.Errorf("unable to get download URL for provider %s@%s: %w", providerURL, version, err)
+		return nil, fmt.Errorf("unable to get download URL for provider %s: %w", provider, err)
 	}
 
 	td := tmpdir.FromContext(ctx)
@@ -104,7 +116,7 @@ func (r *terraformLicenseResolver) downloadAndScanProvider(ctx context.Context, 
 
 	size, err := r.downloadProviderZip(ctx, downloadURL, tmpFile)
 	if err != nil {
-		return nil, fmt.Errorf("unable to download provider archive for %s@%s: %w", providerURL, version, err)
+		return nil, fmt.Errorf("unable to download provider archive for %s: %w", provider, err)
 	}
 
 	zipReader, err := zip.NewReader(tmpFile, size)
@@ -115,14 +127,104 @@ func (r *terraformLicenseResolver) downloadAndScanProvider(ctx context.Context, 
 	return findLicensesInFS(ctx, downloadURL+"#", zipReader)
 }
 
-// parseProviderURL splits a provider source address like "registry.terraform.io/hashicorp/aws" into its
-// registry host, namespace, and type.
-func parseProviderURL(providerURL string) (host, namespace, providerType string, err error) {
-	parts := strings.Split(providerURL, "/")
-	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
-		return "", "", "", fmt.Errorf("invalid provider URL %q: expected hostname/namespace/type", providerURL)
+// providerAddress is a provider source address and version from a lock file that has passed parseProviderAddress.
+// Its fields are safe to use as path segments in a glob, a cache key or a URL.
+type providerAddress struct {
+	host         string
+	namespace    string
+	providerType string
+	version      string
+}
+
+func (a providerAddress) String() string {
+	return fmt.Sprintf("%s/%s/%s@%s", a.host, a.namespace, a.providerType, a.version)
+}
+
+// parseProviderAddress validates a provider source address like "registry.terraform.io/hashicorp/aws" and its
+// locked version. The host must be a DNS name with an optional port, not an IP address. The namespace, type and
+// version must each be a single path segment that is not "." or "..", with no glob metacharacters.
+func parseProviderAddress(source, version string) (providerAddress, error) {
+	parts := strings.Split(source, "/")
+	if len(parts) != 3 {
+		return providerAddress{}, fmt.Errorf("invalid provider address %q: expected hostname/namespace/type", source)
 	}
-	return strings.ToLower(parts[0]), parts[1], parts[2], nil
+	host := strings.ToLower(parts[0])
+	if err := validateRegistryHost(host); err != nil {
+		return providerAddress{}, fmt.Errorf("invalid provider address %q: %w", source, err)
+	}
+	for _, segment := range []struct{ name, value string }{
+		{"namespace", parts[1]},
+		{"type", parts[2]},
+		{"version", version},
+	} {
+		if err := validatePathSegment(segment.value); err != nil {
+			return providerAddress{}, fmt.Errorf("invalid provider %s %q for %q: %w", segment.name, segment.value, source, err)
+		}
+	}
+	return providerAddress{
+		host:         host,
+		namespace:    parts[1],
+		providerType: parts[2],
+		version:      version,
+	}, nil
+}
+
+// validateRegistryHost accepts a lower-case DNS name with an optional port, and rejects IP literals.
+func validateRegistryHost(host string) error {
+	if strings.HasPrefix(host, "[") {
+		return fmt.Errorf("registry host %q is an IP address", host)
+	}
+	name := host
+	if i := strings.LastIndex(host, ":"); i >= 0 {
+		name = host[:i]
+		port, err := strconv.Atoi(host[i+1:])
+		if err != nil || port < 1 || port > 65535 || strconv.Itoa(port) != host[i+1:] {
+			return fmt.Errorf("registry host %q has an invalid port", host)
+		}
+	}
+	if net.ParseIP(name) != nil {
+		return fmt.Errorf("registry host %q is an IP address", host)
+	}
+	if !isDNSName(name) {
+		return fmt.Errorf("registry host %q is not a DNS name", host)
+	}
+	return nil
+}
+
+// isDNSName reports whether name is a lower-case DNS name of letters, digits and hyphens. The last label may not be
+// all digits, which also refuses shorthand IPv4 forms such as "127.1" that net.ParseIP does not accept.
+func isDNSName(name string) bool {
+	if name == "" || len(name) > 253 {
+		return false
+	}
+	labels := strings.Split(name, ".")
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+				return false
+			}
+		}
+	}
+	last := labels[len(labels)-1]
+	return strings.Trim(last, "0123456789") != ""
+}
+
+// validatePathSegment rejects a namespace, type or version that could change the shape of a path or glob built from it.
+func validatePathSegment(segment string) error {
+	switch {
+	case segment == "":
+		return fmt.Errorf("empty")
+	case segment == "." || segment == "..":
+		return fmt.Errorf("relative path segment")
+	case strings.ContainsAny(segment, `/\`):
+		return fmt.Errorf("contains a path separator")
+	case strings.ContainsAny(segment, "*?[]{}"):
+		return fmt.Errorf("contains a glob metacharacter")
+	}
+	return nil
 }
 
 // providersAPIBaseURL returns the base URL of the providers API for the registry at the given host. Providers from
@@ -151,9 +253,9 @@ func (r *terraformLicenseResolver) providersAPIBaseURL(ctx context.Context, host
 	return base.ResolveReference(ref).String(), nil
 }
 
-func (r *terraformLicenseResolver) getProviderDownloadURL(ctx context.Context, providersAPI, namespace, providerType, version string) (string, error) {
+func (r *terraformLicenseResolver) getProviderDownloadURL(ctx context.Context, providersAPI string, provider providerAddress) (string, error) {
 	// license content is platform-independent, so any published platform will do
-	reqURL, err := url.JoinPath(providersAPI, namespace, providerType, version, "download", "linux", "amd64")
+	reqURL, err := url.JoinPath(providersAPI, provider.namespace, provider.providerType, provider.version, "download", "linux", "amd64")
 	if err != nil {
 		return "", fmt.Errorf("unable to build registry URL: %w", err)
 	}
@@ -167,7 +269,7 @@ func (r *terraformLicenseResolver) getProviderDownloadURL(ctx context.Context, p
 		return "", err
 	}
 	if dlResp.DownloadURL == "" {
-		return "", fmt.Errorf("terraform registry returned empty download URL for %s/%s@%s", namespace, providerType, version)
+		return "", fmt.Errorf("terraform registry returned empty download URL for %s", provider)
 	}
 
 	// the download URL may be relative to the registry endpoint

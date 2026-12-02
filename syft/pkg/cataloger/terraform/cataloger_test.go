@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -120,6 +121,29 @@ func TestTerraformCataloger(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestTerraformCatalogerInvalidAddressGetsNoLicense(t *testing.T) {
+	// the with-licenses tree, with a lock file whose address and version would glob every provider in it
+	dir := t.TempDir()
+	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("testdata", "with-licenses"))))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".terraform.lock.hcl"), []byte(`
+provider "registry.terraform.io/*/*" {
+  version = "*"
+  hashes  = []
+}
+`), 0o600))
+
+	pkgtest.NewCatalogTester().
+		WithResolver(fileresolver.NewFromUnindexedDirectory(dir)).
+		WithoutTestObserver().
+		ExpectsAssertion(func(t *testing.T, pkgs []pkg.Package, _ []artifact.Relationship) {
+			require.Len(t, pkgs, 1)
+			assert.Equal(t, "registry.terraform.io/*/*", pkgs[0].Name)
+			assert.Equal(t, "*", pkgs[0].Version)
+			assert.True(t, pkgs[0].Licenses.Empty(), "expected no licenses for an invalid provider address")
+		}).
+		TestCataloger(t, NewLockCataloger())
 }
 
 func TestTerraformCatalogerWithLicenses(t *testing.T) {

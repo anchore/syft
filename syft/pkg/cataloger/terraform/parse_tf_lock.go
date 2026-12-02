@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2/hclsimple"
 
+	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
@@ -35,7 +36,15 @@ func (r *terraformLicenseResolver) parseTerraformLock(ctx context.Context, resol
 	pkgs := make([]pkg.Package, 0, len(lockFile.Providers))
 
 	for _, provider := range lockFile.Providers {
-		licenseSet := r.getLicenses(ctx, resolver, lockFileDir, provider.URL, provider.Version)
+		licenseSet := pkg.NewLicenseSet()
+		// the address and version come from scanned content, so they are validated before any glob, cache key
+		// or request is built from them
+		addr, err := parseProviderAddress(provider.URL, provider.Version)
+		if err != nil {
+			log.WithFields("error", err, "path", reader.RealPath).Debug("skipping license lookup for terraform provider")
+		} else {
+			licenseSet = r.getLicenses(ctx, resolver, lockFileDir, addr)
+		}
 
 		p := pkg.Package{
 			Name:      provider.URL,

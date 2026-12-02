@@ -2,13 +2,17 @@ package terraform
 
 import (
 	"archive/zip"
+	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,70 +32,213 @@ func TestFindLocalLicenses(t *testing.T) {
 	lr := newTerraformLicenseResolver(DefaultCatalogerConfig())
 
 	t.Run("license exists", func(t *testing.T) {
-		found := lr.findLocalLicenses(ctx, resolver, "", "registry.terraform.io/hashicorp/aws", "5.72.1")
+		found := lr.findLocalLicenses(ctx, resolver, "", mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
 		require.Len(t, found, 1)
 		assert.Equal(t, "MIT", found[0].SPDXExpression)
 	})
 
 	t.Run("no license", func(t *testing.T) {
-		found := lr.findLocalLicenses(ctx, resolver, "", "registry.terraform.io/hashicorp/google", "6.8.0")
+		found := lr.findLocalLicenses(ctx, resolver, "", mustParseProviderAddress(t, "registry.terraform.io/hashicorp/google", "6.8.0"))
 		assert.Empty(t, found)
 	})
 }
 
-func TestParseProviderURL(t *testing.T) {
+func TestParseProviderAddress(t *testing.T) {
 	tests := []struct {
-		input     string
-		host      string
-		namespace string
-		provider  string
-		wantErr   bool
+		name    string
+		source  string
+		version string
+		want    providerAddress
+		wantErr string
 	}{
 		{
-			input:     "registry.terraform.io/hashicorp/aws",
-			host:      "registry.terraform.io",
-			namespace: "hashicorp",
-			provider:  "aws",
+			name:    "public registry",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: "5.72.1",
+			want:    providerAddress{host: "registry.terraform.io", namespace: "hashicorp", providerType: "aws", version: "5.72.1"},
 		},
 		{
-			input:     "registry.opentofu.org/hashicorp/google",
-			host:      "registry.opentofu.org",
-			namespace: "hashicorp",
-			provider:  "google",
+			name:    "other registry",
+			source:  "registry.opentofu.org/hashicorp/google",
+			version: "6.8.0",
+			want:    providerAddress{host: "registry.opentofu.org", namespace: "hashicorp", providerType: "google", version: "6.8.0"},
 		},
 		{
-			input:     "Registry.Terraform.IO/hashicorp/aws",
-			host:      "registry.terraform.io",
-			namespace: "hashicorp",
-			provider:  "aws",
+			name:    "registry with port",
+			source:  "registry.example.com:8443/acme/widget",
+			version: "1.0.0",
+			want:    providerAddress{host: "registry.example.com:8443", namespace: "acme", providerType: "widget", version: "1.0.0"},
 		},
 		{
-			input:   "invalid",
-			wantErr: true,
+			name:    "host is lower-cased",
+			source:  "Registry.Terraform.IO/hashicorp/aws",
+			version: "5.72.1",
+			want:    providerAddress{host: "registry.terraform.io", namespace: "hashicorp", providerType: "aws", version: "5.72.1"},
 		},
 		{
-			input:   "registry.terraform.io/hashicorp/aws/extra",
-			wantErr: true,
+			name:    "too few segments",
+			source:  "invalid",
+			version: "1.0.0",
+			wantErr: "expected hostname/namespace/type",
 		},
 		{
-			input:   "registry.terraform.io//aws",
-			wantErr: true,
+			name:    "too many segments",
+			source:  "registry.terraform.io/hashicorp/aws/extra",
+			version: "1.0.0",
+			wantErr: "expected hostname/namespace/type",
+		},
+		{
+			name:    "IPv4 host",
+			source:  "169.254.169.254/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is an IP address",
+		},
+		{
+			name:    "IPv4 host with port",
+			source:  "127.0.0.1:8500/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is an IP address",
+		},
+		{
+			name:    "bracketed IPv6 host with port",
+			source:  "[::1]:9200/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is an IP address",
+		},
+		{
+			name:    "bracketed IPv6 host",
+			source:  "[::1]/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is an IP address",
+		},
+		{
+			name:    "shorthand IPv4 host",
+			source:  "127.1/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is not a DNS name",
+		},
+		{
+			name:    "empty label in host",
+			source:  "localhost../hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is not a DNS name",
+		},
+		{
+			name:    "empty host",
+			source:  "/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is not a DNS name",
+		},
+		{
+			name:    "host with userinfo",
+			source:  "user@registry.example.com/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "is not a DNS name",
+		},
+		{
+			name:    "invalid port",
+			source:  "registry.example.com:http/hashicorp/aws",
+			version: "1.0.0",
+			wantErr: "invalid port",
+		},
+		{
+			name:    "empty namespace",
+			source:  "registry.terraform.io//aws",
+			version: "1.0.0",
+			wantErr: "namespace",
+		},
+		{
+			name:    "parent directory namespace",
+			source:  "registry.terraform.io/../aws",
+			version: "1.0.0",
+			wantErr: "namespace",
+		},
+		{
+			name:    "parent directory type",
+			source:  "registry.terraform.io/hashicorp/..",
+			version: "1.0.0",
+			wantErr: "type",
+		},
+		{
+			name:    "parent directory version",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: "..",
+			wantErr: "version",
+		},
+		{
+			name:    "current directory version",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: ".",
+			wantErr: "version",
+		},
+		{
+			name:    "version with slash",
+			source:  "registry.terraform.io/hashicorp",
+			version: "aws/5.72.1",
+			wantErr: "expected hostname/namespace/type",
+		},
+		{
+			name:    "version with slash on a full address",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: "5.72.1/../../google/6.8.0",
+			wantErr: "version",
+		},
+		{
+			name:    "version with backslash",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: `5.72.1\x`,
+			wantErr: "version",
+		},
+		{
+			name:    "namespace with star",
+			source:  "registry.terraform.io/*/aws",
+			version: "1.0.0",
+			wantErr: "namespace",
+		},
+		{
+			name:    "type with star",
+			source:  "registry.terraform.io/hashicorp/*",
+			version: "1.0.0",
+			wantErr: "type",
+		},
+		{
+			name:    "version with star",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: "*",
+			wantErr: "version",
+		},
+		{
+			name:    "version with other glob metacharacters",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: "{5,6}.?.[0-9]",
+			wantErr: "version",
+		},
+		{
+			name:    "empty version",
+			source:  "registry.terraform.io/hashicorp/aws",
+			version: "",
+			wantErr: "version",
 		},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			host, ns, prov, err := parseProviderURL(tt.input)
-			if tt.wantErr {
-				require.Error(t, err)
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseProviderAddress(tt.source, tt.version)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.host, host)
-			assert.Equal(t, tt.namespace, ns)
-			assert.Equal(t, tt.provider, prov)
+			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func mustParseProviderAddress(t *testing.T, source, version string) providerAddress {
+	t.Helper()
+	addr, err := parseProviderAddress(source, version)
+	require.NoError(t, err)
+	return addr
 }
 
 func TestFindRemoteLicenses(t *testing.T) {
@@ -117,7 +264,7 @@ func TestFindRemoteLicenses(t *testing.T) {
 	lr := newTerraformLicenseResolver(cfg)
 	ctx := pkgtest.Context(t)
 
-	licenses, err := lr.findRemoteLicenses(ctx, "registry.terraform.io/hashicorp/aws", "5.72.1")
+	licenses, err := lr.findRemoteLicenses(ctx, mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
 	require.NoError(t, err)
 	require.Len(t, licenses, 1)
 	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
@@ -153,14 +300,13 @@ func TestFindRemoteLicenses_ServiceDiscovery(t *testing.T) {
 		SearchRemoteLicenses: true,
 		RegistryBaseURL:      configuredRegistry.URL,
 	})
-	lr.client = otherRegistry.Client()
+	lr.client.Transport = routeHostTo(otherRegistry, "example.com")
 
-	host := strings.TrimPrefix(otherRegistry.URL, "https://")
-	licenses, err := lr.findRemoteLicenses(pkgtest.Context(t), host+"/opentofu/random", "3.6.0")
+	licenses, err := lr.findRemoteLicenses(pkgtest.Context(t), mustParseProviderAddress(t, "example.com/opentofu/random", "3.6.0"))
 	require.NoError(t, err)
 	require.Len(t, licenses, 1)
 	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
-	assert.Equal(t, []string{otherRegistry.URL + "/archives/random.zip#LICENSE.txt"}, licenses[0].URLs)
+	assert.Equal(t, []string{"https://example.com/archives/random.zip#LICENSE.txt"}, licenses[0].URLs)
 	assert.False(t, configuredRegistryHit, "providers from other registries must not be looked up in the configured registry")
 }
 
@@ -208,7 +354,7 @@ func TestFindRemoteLicenses_Errors(t *testing.T) {
 		},
 	}
 
-	for i, tt := range tests {
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			download := tt.download
 			if download == nil {
@@ -232,8 +378,8 @@ func TestFindRemoteLicenses_Errors(t *testing.T) {
 				RegistryBaseURL:      registryServer.URL,
 			})
 
-			// use a distinct version per case so results are never shared through the license cache
-			licenses, err := lr.findRemoteLicenses(pkgtest.Context(t), "registry.terraform.io/hashicorp/aws", fmt.Sprintf("0.0.%d", i))
+			// the test cache manager bypasses caching, so each case reaches its own servers
+			licenses, err := lr.findRemoteLicenses(pkgtest.Context(t), mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
 			require.ErrorContains(t, err, tt.wantErr)
 			assert.Empty(t, licenses)
 		})
@@ -303,7 +449,7 @@ func TestGetLicenses(t *testing.T) {
 				RegistryBaseURL:      srv.URL,
 			})
 
-			got := lr.getLicenses(pkgtest.Context(t), resolver, "", tt.provider, tt.version).ToSlice()
+			got := lr.getLicenses(pkgtest.Context(t), resolver, "", mustParseProviderAddress(t, tt.provider, tt.version)).ToSlice()
 			assert.Equal(t, tt.wantHits, registryHits)
 			if !tt.wantLicense {
 				assert.Empty(t, got)
@@ -357,6 +503,146 @@ provider "registry.terraform.io/hashicorp/aws" {
 	licenses := pkgs[1].Licenses.ToSlice()
 	require.Len(t, licenses, 1)
 	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
+}
+
+func TestParseTerraformLock_InvalidAddressMakesNoRequest(t *testing.T) {
+	transport := &recordingTransport{}
+	lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true})
+	lr.client.Transport = transport
+	resolver := fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", "with-licenses"))
+
+	pkgs := parseLockContents(t, &lr, resolver, `
+provider "registry.terraform.io/*/*" {
+  version = "*"
+  hashes  = []
+}
+
+provider "169.254.169.254/hashicorp/aws" {
+  version = "5.72.1"
+  hashes  = []
+}
+`)
+
+	require.Len(t, pkgs, 2)
+	for _, p := range pkgs {
+		assert.True(t, p.Licenses.Empty(), "expected no licenses for %s", p.Name)
+	}
+	assert.Empty(t, transport.urls())
+}
+
+func TestFindRemoteLicenses_EmptyRegistryBaseURLUsesDefault(t *testing.T) {
+	transport := &recordingTransport{}
+	lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true})
+	lr.client.Transport = transport
+
+	_, err := lr.findRemoteLicenses(pkgtest.Context(t), mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
+	require.Error(t, err)
+	assert.Equal(t, []string{"https://registry.terraform.io/v1/providers/hashicorp/aws/5.72.1/download/linux/amd64"}, transport.urls())
+}
+
+func TestFindRemoteLicenses_FailureIsNotCached(t *testing.T) {
+	useInMemoryCache(t)
+	ctx := pkgtest.Context(t)
+	provider := mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1")
+
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer failing.Close()
+	working, hits := newTestRegistry(t)
+
+	newResolver := func(base string) terraformLicenseResolver {
+		return newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true, RegistryBaseURL: base})
+	}
+	failingResolver := newResolver(failing.URL)
+	workingResolver := newResolver(working.URL)
+
+	_, err := failingResolver.findRemoteLicenses(ctx, provider)
+	require.ErrorContains(t, err, "status 503")
+
+	licenses, err := workingResolver.findRemoteLicenses(ctx, provider)
+	require.NoError(t, err)
+	require.Len(t, licenses, 1)
+	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
+	assert.Equal(t, int32(1), hits.Load())
+
+	// the working registry's answer is cached under its own base, not served for the failing one
+	_, err = failingResolver.findRemoteLicenses(ctx, provider)
+	require.ErrorContains(t, err, "status 503")
+}
+
+func TestFindRemoteLicenses_SuccessIsCached(t *testing.T) {
+	useInMemoryCache(t)
+	ctx := pkgtest.Context(t)
+	provider := mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1")
+
+	srv, hits := newTestRegistry(t)
+	lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true, RegistryBaseURL: srv.URL})
+
+	for range 2 {
+		licenses, err := lr.findRemoteLicenses(ctx, provider)
+		require.NoError(t, err)
+		require.Len(t, licenses, 1)
+		assert.Equal(t, "MIT", licenses[0].SPDXExpression)
+	}
+	assert.Equal(t, int32(1), hits.Load(), "the second lookup must be served from the cache")
+}
+
+// newTestRegistry starts a plain-http registry that answers every download lookup with a relative download_url for
+// a provider archive holding one MIT license. It returns the server and the number of download lookups it served.
+func newTestRegistry(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	zipData := createTestProviderZip(t)
+	hits := &atomic.Int32{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/providers/", func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		fmt.Fprint(w, `{"download_url": "/provider.zip"}`)
+	})
+	mux.HandleFunc("/provider.zip", func(w http.ResponseWriter, _ *http.Request) {
+		w.Write(zipData)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, hits
+}
+
+// recordingTransport records the URL of every request and answers each with a 404, without using the network.
+type recordingTransport struct {
+	mu       sync.Mutex
+	recorded []string
+}
+
+func (rt *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	rt.mu.Lock()
+	rt.recorded = append(rt.recorded, req.URL.String())
+	rt.mu.Unlock()
+	return &http.Response{
+		StatusCode: http.StatusNotFound,
+		Header:     http.Header{},
+		Body:       io.NopCloser(strings.NewReader("")),
+		Request:    req,
+	}, nil
+}
+
+func (rt *recordingTransport) urls() []string {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	return append([]string(nil), rt.recorded...)
+}
+
+// routeHostTo returns a transport that trusts srv's certificate and connects to srv for requests addressed to host,
+// so a test can use a DNS name for an httptest server. Requests to any other address are dialed as usual.
+func routeHostTo(srv *httptest.Server, host string) *http.Transport {
+	transport := srv.Client().Transport.(*http.Transport).Clone()
+	dialer := &net.Dialer{}
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if h, _, err := net.SplitHostPort(addr); err == nil && h == host {
+			addr = srv.Listener.Addr().String()
+		}
+		return dialer.DialContext(ctx, network, addr)
+	}
+	return transport
 }
 
 // useInMemoryCache swaps the global cache manager for an in-memory one for the duration of the test. Resolvers
