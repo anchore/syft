@@ -1683,6 +1683,72 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			logicalFixture: "semgrep-core/1.38.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "semgrep",
+				Version:   "1.38.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/semgrep@1.38.0",
+				Locations: locations("semgrep-core"),
+				Metadata:  metadata("semgrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "semgrep-core/1.100.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "semgrep",
+				Version:   "1.100.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/semgrep@1.100.0",
+				Locations: locations("semgrep-core"),
+				Metadata:  metadata("semgrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "semgrep-core/1.130.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "semgrep",
+				Version:   "1.130.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/semgrep@1.130.0",
+				Locations: locations("semgrep-core"),
+				Metadata:  metadata("semgrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "semgrep-core/1.187.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "semgrep",
+				Version:   "1.187.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/semgrep@1.187.0",
+				Locations: locations("semgrep-core"),
+				Metadata:  metadata("semgrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "semgrep-core/1.187.0/linux-arm64",
+			expected: pkg.Package{
+				Name:      "semgrep",
+				Version:   "1.187.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/semgrep@1.187.0",
+				Locations: locations("semgrep-core"),
+				Metadata:  metadata("semgrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "semgrep-core-proprietary/1.187.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "semgrep",
+				Version:   "1.187.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/semgrep@1.187.0",
+				Locations: locations("semgrep-core-proprietary"),
+				Metadata:  metadata("semgrep-binary"),
+			},
+		},
+		{
 			logicalFixture: "haskell-ghc/7.10.3/linux-amd64",
 			expected: pkg.Package{
 				Name:      "haskell/ghc",

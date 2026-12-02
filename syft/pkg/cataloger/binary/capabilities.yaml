@@ -445,6 +445,16 @@ catalogers:
             type: BinaryPkg
       - method: glob
         criteria:
+          - '**/semgrep-core*'
+        packages:
+          - class: semgrep-binary
+            name: semgrep
+            purl: pkg:generic/semgrep
+            cpes:
+              - cpe:2.3:a:semgrep:semgrep:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
           - '**/ghc*'
         packages:
           - class: haskell-ghc-binary

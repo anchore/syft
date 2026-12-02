@@ -656,6 +656,18 @@ func DefaultClassifiers() []binutils.Classifier {
 			CPEs:    singleCPE("cpe:2.3:a:oven-sh:bun:*:*:*:*:*:*:*:*"),
 		},
 		{
+			// OSS + pro engine; <1.38 undetectable
+			Class:    "semgrep-binary",
+			FileGlob: "**/semgrep-core*",
+			EvidenceMatcher: m.FileContentsVersionMatcher(
+				// Version.version, then Version_info failwith msg
+				`(?s)\x00(?P<version>[0-9]+\.[0-9]+\.[0-9]+)\x00.{1,400}Cannot parse the Semgrep version string`,
+			),
+			Package: "semgrep",
+			PURL:    mustPURL("pkg:generic/semgrep@version"),
+			CPEs:    singleCPE("cpe:2.3:a:semgrep:semgrep:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+		},
+		{
 			Class:    "haskell-ghc-binary",
 			FileGlob: "**/ghc*",
 			EvidenceMatcher: binutils.MatchAny(
