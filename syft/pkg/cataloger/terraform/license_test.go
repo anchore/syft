@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -244,17 +245,18 @@ func mustParseProviderAddress(t *testing.T, source, version string) providerAddr
 func TestFindRemoteLicenses(t *testing.T) {
 	zipData := createTestProviderZip(t)
 
-	downloadServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/zip")
-		w.Write(zipData)
-	}))
-	defer downloadServer.Close()
-
-	registryServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// a plain-http registry is allowed when it is the configured registry base, and so is a download URL on it
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/providers/", func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/v1/providers/hashicorp/aws/5.72.1/download/linux/amd64", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"download_url": "%s/terraform-provider-test.zip"}`, downloadServer.URL)
-	}))
+		fmt.Fprint(w, `{"download_url": "/downloads/terraform-provider-test.zip"}`)
+	})
+	mux.HandleFunc("/downloads/terraform-provider-test.zip", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		w.Write(zipData)
+	})
+	registryServer := httptest.NewServer(mux)
 	defer registryServer.Close()
 
 	cfg := CatalogerConfig{
@@ -268,7 +270,7 @@ func TestFindRemoteLicenses(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, licenses, 1)
 	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
-	assert.Equal(t, []string{downloadServer.URL + "/terraform-provider-test.zip#LICENSE.txt"}, licenses[0].URLs)
+	assert.Equal(t, []string{registryServer.URL + "/downloads/terraform-provider-test.zip#LICENSE.txt"}, licenses[0].URLs)
 	assert.Empty(t, licenses[0].Locations.ToSlice())
 }
 
@@ -339,6 +341,20 @@ func TestFindRemoteLicenses_Errors(t *testing.T) {
 			wantErr: "unable to decode",
 		},
 		{
+			name: "registry response larger than the size limit",
+			registry: func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprintf(w, `{"download_url": "/provider.zip", "padding": "%s"}`, strings.Repeat("a", maxRegistryResponseSize))
+			},
+			wantErr: "exceeds 1048576 byte size limit",
+		},
+		{
+			name: "registry response padded past the size limit after a valid document",
+			registry: func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, `{"download_url": "/provider.zip"}`+strings.Repeat(" ", maxRegistryResponseSize))
+			},
+			wantErr: "exceeds 1048576 byte size limit",
+		},
+		{
 			name: "download returns non-200",
 			download: func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusForbidden)
@@ -361,16 +377,16 @@ func TestFindRemoteLicenses_Errors(t *testing.T) {
 				zipData := createTestProviderZip(t)
 				download = func(w http.ResponseWriter, _ *http.Request) { w.Write(zipData) }
 			}
-			downloadServer := httptest.NewServer(download)
-			defer downloadServer.Close()
-
 			registry := tt.registry
 			if registry == nil {
 				registry = func(w http.ResponseWriter, _ *http.Request) {
-					fmt.Fprintf(w, `{"download_url": "%s/provider.zip"}`, downloadServer.URL)
+					fmt.Fprint(w, `{"download_url": "/provider.zip"}`)
 				}
 			}
-			registryServer := httptest.NewServer(registry)
+			mux := http.NewServeMux()
+			mux.HandleFunc("/v1/providers/", registry)
+			mux.HandleFunc("/provider.zip", download)
+			registryServer := httptest.NewServer(mux)
 			defer registryServer.Close()
 
 			lr := newTerraformLicenseResolver(CatalogerConfig{
@@ -382,6 +398,123 @@ func TestFindRemoteLicenses_Errors(t *testing.T) {
 			licenses, err := lr.findRemoteLicenses(pkgtest.Context(t), mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
 			require.ErrorContains(t, err, tt.wantErr)
 			assert.Empty(t, licenses)
+		})
+	}
+}
+
+func TestFindRemoteLicenses_RefusesPlainHTTPToOtherHosts(t *testing.T) {
+	ctx := pkgtest.Context(t)
+
+	t.Run("providers.v1 from service discovery", func(t *testing.T) {
+		elsewhere, elsewhereHits := newRequestCounter(t)
+		configured, _ := newRequestCounter(t)
+
+		mux := http.NewServeMux()
+		mux.HandleFunc("/.well-known/terraform.json", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprintf(w, `{"providers.v1": "%s/v1/providers/"}`, elsewhere.URL)
+		})
+		registry := httptest.NewTLSServer(mux)
+		defer registry.Close()
+
+		lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true, RegistryBaseURL: configured.URL})
+		lr.client.Transport = routeHostTo(registry, "example.com")
+
+		_, err := lr.findRemoteLicenses(ctx, mustParseProviderAddress(t, "example.com/acme/widget", "1.0.0"))
+		require.ErrorContains(t, err, "only https is allowed")
+		assert.Zero(t, elsewhereHits.Load(), "no request may reach the host named by providers.v1")
+	})
+
+	t.Run("download_url from the registry", func(t *testing.T) {
+		elsewhere, elsewhereHits := newRequestCounter(t)
+
+		registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprintf(w, `{"download_url": "%s/provider.zip"}`, elsewhere.URL)
+		}))
+		defer registry.Close()
+
+		lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true, RegistryBaseURL: registry.URL})
+
+		_, err := lr.findRemoteLicenses(ctx, mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
+		require.ErrorContains(t, err, "only https is allowed")
+		assert.Zero(t, elsewhereHits.Load(), "no request may reach the host named by download_url")
+	})
+
+	t.Run("redirect from an https download", func(t *testing.T) {
+		elsewhere, elsewhereHits := newRequestCounter(t)
+		configured, _ := newRequestCounter(t)
+
+		mux := http.NewServeMux()
+		mux.HandleFunc("/.well-known/terraform.json", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `{"providers.v1": "/v1/providers/"}`)
+		})
+		mux.HandleFunc("/v1/providers/", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `{"download_url": "/provider.zip"}`)
+		})
+		mux.HandleFunc("/provider.zip", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, elsewhere.URL+"/provider.zip", http.StatusFound)
+		})
+		registry := httptest.NewTLSServer(mux)
+		defer registry.Close()
+
+		lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true, RegistryBaseURL: configured.URL})
+		lr.client.Transport = routeHostTo(registry, "example.com")
+
+		_, err := lr.findRemoteLicenses(ctx, mustParseProviderAddress(t, "example.com/acme/widget", "1.0.0"))
+		require.ErrorContains(t, err, "only https is allowed")
+		assert.Zero(t, elsewhereHits.Load(), "no request may reach the host named by the redirect")
+	})
+
+	t.Run("download_url with user information on the configured registry", func(t *testing.T) {
+		var registry *httptest.Server
+		var downloads atomic.Int32
+		mux := http.NewServeMux()
+		mux.HandleFunc("/v1/providers/", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprintf(w, `{"download_url": "http://user:secret@%s/provider.zip"}`, registry.Listener.Addr())
+		})
+		mux.HandleFunc("/provider.zip", func(_ http.ResponseWriter, _ *http.Request) {
+			downloads.Add(1)
+		})
+		registry = httptest.NewServer(mux)
+		defer registry.Close()
+
+		lr := newTerraformLicenseResolver(CatalogerConfig{SearchRemoteLicenses: true, RegistryBaseURL: registry.URL})
+
+		_, err := lr.findRemoteLicenses(ctx, mustParseProviderAddress(t, "registry.terraform.io/hashicorp/aws", "5.72.1"))
+		require.ErrorContains(t, err, "user information")
+		assert.NotContains(t, err.Error(), "secret")
+		assert.Zero(t, downloads.Load())
+	})
+}
+
+func TestCheckRequestURL(t *testing.T) {
+	registryBase, err := url.Parse("http://registry.internal:8080/terraform")
+	require.NoError(t, err)
+
+	tests := []struct {
+		url     string
+		wantErr string
+	}{
+		{url: "https://releases.example.com/provider.zip"},
+		{url: "http://registry.internal:8080/v1/providers/acme/widget/1.0.0/download/linux/amd64"},
+		{url: "http://REGISTRY.internal:8080/provider.zip"},
+		{url: "http://registry.internal/provider.zip", wantErr: "only https is allowed"},
+		{url: "http://registry.internal:9090/provider.zip", wantErr: "only https is allowed"},
+		{url: "http://releases.example.com/provider.zip", wantErr: "only https is allowed"},
+		{url: "ftp://registry.internal:8080/provider.zip", wantErr: "only https is allowed"},
+		{url: "https://user:pass@releases.example.com/provider.zip", wantErr: "user information"},
+		{url: "https:///provider.zip", wantErr: "without a host"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			u, err := url.Parse(tt.url)
+			require.NoError(t, err)
+			err = checkRequestURL(registryBase, u)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
 		})
 	}
 }
@@ -603,6 +736,18 @@ func newTestRegistry(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		w.Write(zipData)
 	})
 	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, hits
+}
+
+// newRequestCounter starts a plain-http server that counts the requests it receives and answers each with a 404.
+func newRequestCounter(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	hits := &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
 	t.Cleanup(srv.Close)
 	return srv, hits
 }

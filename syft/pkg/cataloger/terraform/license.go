@@ -31,10 +31,17 @@ const (
 	providerDownloadTimeout = 5 * time.Minute
 	// maxProviderZipSize caps downloads to prevent disk exhaustion from a malicious registry.
 	maxProviderZipSize = 500 * 1024 * 1024
+	// maxRegistryResponseSize caps the JSON documents read from a registry (service discovery, download lookups),
+	// which are a few hundred bytes in practice.
+	maxRegistryResponseSize = 1024 * 1024
+	// maxRedirects is the number of redirects followed per request, the same as net/http's default.
+	maxRedirects = 10
 )
 
 type terraformLicenseResolver struct {
-	cfg          CatalogerConfig
+	cfg CatalogerConfig
+	// registryBase is cfg.RegistryBaseURL parsed, or nil when it does not parse
+	registryBase *url.URL
 	licenseCache cache.Resolver[[]pkg.License]
 	client       *http.Client
 }
@@ -43,13 +50,55 @@ func newTerraformLicenseResolver(cfg CatalogerConfig) terraformLicenseResolver {
 	if cfg.RegistryBaseURL == "" {
 		cfg.RegistryBaseURL = defaultRegistryBaseURL
 	}
+	registryBase, err := url.Parse(cfg.RegistryBaseURL)
+	if err != nil {
+		log.WithFields("error", err, "url", cfg.RegistryBaseURL).Debug("unable to parse terraform registry base URL")
+		registryBase = nil
+	}
 	return terraformLicenseResolver{
-		cfg: cfg,
+		cfg:          cfg,
+		registryBase: registryBase,
 		// failed lookups are not cached: a transient registry failure must not blank out a provider's license
 		// for the lifetime of the cache entry (see the javascript cataloger's license resolver)
 		licenseCache: cache.GetResolver[[]pkg.License]("terraform", "v1"),
-		client:       &http.Client{},
+		client: &http.Client{
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= maxRedirects {
+					return fmt.Errorf("stopped after %d redirects", maxRedirects)
+				}
+				return checkRequestURL(registryBase, req.URL)
+			},
+		},
 	}
+}
+
+// checkRequestURL decides whether a remote lookup may send a request to u. The registry response, a service
+// discovery document or a redirect can name any URL, so every request must use https, except one on the same scheme
+// and host as the configured registry base, which the person running syft chose. URLs carrying credentials are refused.
+func checkRequestURL(registryBase, u *url.URL) error {
+	switch {
+	case u.User != nil:
+		return fmt.Errorf("refusing URL with user information: %s", u.Redacted())
+	case u.Host == "":
+		return fmt.Errorf("refusing URL without a host: %s", u)
+	case u.Scheme == "https":
+		return nil
+	case registryBase != nil && u.Scheme == registryBase.Scheme && strings.EqualFold(u.Host, registryBase.Host):
+		return nil
+	}
+	return fmt.Errorf("refusing %s URL %s: only https is allowed outside the configured registry", u.Scheme, u)
+}
+
+// newRequest builds a GET request for rawURL after checking it with checkRequestURL.
+func (r *terraformLicenseResolver) newRequest(ctx context.Context, rawURL string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("unable to create request: %w", err)
+	}
+	if err := checkRequestURL(r.registryBase, req.URL); err != nil {
+		return nil, err
+	}
+	return req, nil
 }
 
 func (r *terraformLicenseResolver) getLicenses(ctx context.Context, resolver file.Resolver, lockFileDir string, provider providerAddress) pkg.LicenseSet {
@@ -228,8 +277,9 @@ func validatePathSegment(segment string) error {
 }
 
 // providersAPIBaseURL returns the base URL of the providers API for the registry at the given host. Providers from
-// the public Terraform Registry use the configured RegistryBaseURL (which may point at a mirror); providers from any
-// other registry (e.g. OpenTofu or a private registry) are resolved via the registry's service discovery document.
+// the public Terraform Registry use the configured RegistryBaseURL, which must implement the provider registry
+// protocol; providers from any other registry (e.g. OpenTofu or a private registry) are resolved via the registry's
+// service discovery document.
 func (r *terraformLicenseResolver) providersAPIBaseURL(ctx context.Context, host string) (string, error) {
 	if host == defaultRegistryHost {
 		return url.JoinPath(r.cfg.RegistryBaseURL, "v1", "providers")
@@ -254,11 +304,15 @@ func (r *terraformLicenseResolver) providersAPIBaseURL(ctx context.Context, host
 }
 
 func (r *terraformLicenseResolver) getProviderDownloadURL(ctx context.Context, providersAPI string, provider providerAddress) (string, error) {
-	// license content is platform-independent, so any published platform will do
-	reqURL, err := url.JoinPath(providersAPI, provider.namespace, provider.providerType, provider.version, "download", "linux", "amd64")
+	apiURL, err := url.Parse(providersAPI)
 	if err != nil {
 		return "", fmt.Errorf("unable to build registry URL: %w", err)
 	}
+	// license content is platform-independent, so any published platform will do
+	reqURL := apiURL.JoinPath(
+		url.PathEscape(provider.namespace), url.PathEscape(provider.providerType), url.PathEscape(provider.version),
+		"download", "linux", "amd64",
+	).String()
 
 	log.WithFields("url", reqURL).Info("querying terraform registry for provider download URL")
 
@@ -288,9 +342,9 @@ func (r *terraformLicenseResolver) getJSON(ctx context.Context, reqURL string, o
 	ctx, cancel := context.WithTimeout(ctx, registryAPITimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	req, err := r.newRequest(ctx, reqURL)
 	if err != nil {
-		return fmt.Errorf("unable to create request: %w", err)
+		return err
 	}
 
 	resp, err := r.client.Do(req)
@@ -303,7 +357,16 @@ func (r *terraformLicenseResolver) getJSON(ctx context.Context, reqURL string, o
 		return fmt.Errorf("terraform registry returned status %d for %s", resp.StatusCode, reqURL)
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+	// read one byte past the limit so a response of exactly maxRegistryResponseSize is still accepted
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxRegistryResponseSize+1))
+	if err != nil {
+		return fmt.Errorf("unable to read terraform registry response: %w", err)
+	}
+	if len(body) > maxRegistryResponseSize {
+		return fmt.Errorf("terraform registry response for %s exceeds %d byte size limit", reqURL, maxRegistryResponseSize)
+	}
+
+	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("unable to decode terraform registry response: %w", err)
 	}
 	return nil
@@ -316,9 +379,9 @@ func (r *terraformLicenseResolver) downloadProviderZip(ctx context.Context, down
 	ctx, cancel := context.WithTimeout(ctx, providerDownloadTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	req, err := r.newRequest(ctx, downloadURL)
 	if err != nil {
-		return 0, fmt.Errorf("unable to create request: %w", err)
+		return 0, err
 	}
 
 	resp, err := r.client.Do(req)
