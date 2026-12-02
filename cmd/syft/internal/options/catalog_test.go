@@ -193,3 +193,82 @@ func Test_enrichmentEnabled(t *testing.T) {
 		})
 	}
 }
+
+func TestCatalog_ToPackagesConfig_TerraformSearchRemoteLicenses(t *testing.T) {
+	tests := []struct {
+		name                 string
+		enrich               []string
+		searchRemoteLicenses *bool
+		wantTerraform        bool
+		wantPython           bool
+	}{
+		{
+			name:          "no enrichment",
+			wantTerraform: false,
+			wantPython:    false,
+		},
+		{
+			name:          "all does not include terraform",
+			enrich:        []string{"all"},
+			wantTerraform: false,
+			wantPython:    true,
+		},
+		{
+			name:          "terraform by name",
+			enrich:        []string{"terraform"},
+			wantTerraform: true,
+			wantPython:    false,
+		},
+		{
+			name:          "terraform by name with plus prefix",
+			enrich:        []string{"+terraform"},
+			wantTerraform: true,
+			wantPython:    false,
+		},
+		{
+			name:          "all and terraform",
+			enrich:        []string{"all", "terraform"},
+			wantTerraform: true,
+			wantPython:    true,
+		},
+		{
+			name:          "all with terraform disabled",
+			enrich:        []string{"all", "-terraform"},
+			wantTerraform: false,
+			wantPython:    true,
+		},
+		{
+			name:          "none and terraform",
+			enrich:        []string{"none", "terraform"},
+			wantTerraform: true,
+			wantPython:    false,
+		},
+		{
+			name:                 "all with the config key enabled",
+			enrich:               []string{"all"},
+			searchRemoteLicenses: ptr(true),
+			wantTerraform:        true,
+			wantPython:           true,
+		},
+		{
+			name:                 "terraform with the config key disabled",
+			enrich:               []string{"terraform"},
+			searchRemoteLicenses: ptr(false),
+			wantTerraform:        false,
+			wantPython:           false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := DefaultCatalog()
+			cfg.Enrich = FlattenAndSort(tt.enrich)
+			cfg.Terraform.SearchRemoteLicenses = tt.searchRemoteLicenses
+
+			got := cfg.ToPackagesConfig()
+
+			assert.Equal(t, tt.wantTerraform, got.Terraform.SearchRemoteLicenses, "terraform search-remote-licenses")
+			assert.Equal(t, tt.wantPython, got.Python.SearchRemoteLicenses, "python search-remote-licenses")
+		})
+	}
+}
