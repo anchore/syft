@@ -225,7 +225,8 @@ func (cfg Catalog) ToPackagesConfig() pkgcataloging.Config {
 			WithPypiBaseURL(cfg.Python.PypiBaseURL).
 			WithGuessUnpinnedRequirements(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Python), cfg.Python.GuessUnpinnedRequirements)),
 		Terraform: terraform.DefaultCatalogerConfig().
-			WithSearchRemoteLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Terraform), cfg.Terraform.SearchRemoteLicenses)).
+			// "all" does not enable terraform: each lookup downloads a whole provider archive
+			WithSearchRemoteLicenses(*multiLevelOption(false, explicitEnrichmentEnabled(cfg.Enrich, task.Terraform), cfg.Terraform.SearchRemoteLicenses)).
 			WithRegistryBaseURL(cfg.Terraform.RegistryBaseURL),
 		JavaArchive: java.DefaultArchiveCatalogerConfig().
 			WithUseMavenLocalRepository(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Java, task.Maven), cfg.Java.UseMavenLocalRepository)).
@@ -278,7 +279,8 @@ func (cfg *Catalog) DescribeFields(descriptions fangs.FieldDescriptionSet) {
 by default, when set to 0: this will be based on runtime.NumCPU * 4, if set to less than 0 it will be unbounded`)
 
 	descriptions.Add(&cfg.Enrich, fmt.Sprintf(`Enable data enrichment operations, which can utilize services such as Maven Central and NPM.
-By default all enrichment is disabled, use: all to enable everything.
+By default all enrichment is disabled, use: all to enable everything except terraform.
+terraform must be named to be enabled, since it downloads whole provider archives, which can be hundreds of megabytes each.
 Available options are: %s`, strings.Join(publicisedEnrichmentOptions, ", ")))
 }
 
@@ -325,7 +327,19 @@ var publicisedEnrichmentOptions = []string{
 	task.Vcpkg,
 }
 
+// enrichmentEnabled reports whether the enrich directives enable or disable the given features, either by naming
+// one of them or through "all" and "none". It returns nil when the directives say nothing about the features.
 func enrichmentEnabled(enrichDirectives []string, features ...string) *bool {
+	return enrichmentDirective(enrichDirectives, true, features...)
+}
+
+// explicitEnrichmentEnabled is enrichmentEnabled for features that "all" does not enable: they are enabled only when
+// named, and still disabled by "none".
+func explicitEnrichmentEnabled(enrichDirectives []string, features ...string) *bool {
+	return enrichmentDirective(enrichDirectives, false, features...)
+}
+
+func enrichmentDirective(enrichDirectives []string, honorAll bool, features ...string) *bool {
 	if len(enrichDirectives) == 0 {
 		return nil
 	}
@@ -353,6 +367,8 @@ func enrichmentEnabled(enrichDirectives []string, features ...string) *bool {
 			log.Warn("you have specified to both enable and disable all enrichment functionality, defaulting to disabled")
 		}
 		enableAll = ptr(false)
+	} else if !honorAll {
+		enableAll = nil
 	}
 
 	// check for explicit enable/disable of feature names
