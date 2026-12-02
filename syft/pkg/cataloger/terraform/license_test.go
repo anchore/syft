@@ -2,6 +2,7 @@ package terraform
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -595,6 +596,23 @@ func TestGetLicenses(t *testing.T) {
 	}
 }
 
+func TestFindLicensesInFS_SkipsOversizedLicenseFile(t *testing.T) {
+	license := readTestLicense(t)
+	lr := newTerraformLicenseResolver(DefaultCatalogerConfig())
+	lr.maxLicenseFileSize = int64(len(license)) + 16
+
+	archive := openZip(t, createZip(t,
+		zipEntry{name: "LICENSE", content: append(bytes.Repeat([]byte("\n"), 32), license...)},
+		zipEntry{name: "LICENSE.txt", content: license},
+	))
+
+	licenses, err := lr.findLicensesInFS(pkgtest.Context(t), "provider.zip#", archive)
+	require.NoError(t, err)
+	require.Len(t, licenses, 1, "the LICENSE entry is over the size limit and must not be read")
+	assert.Equal(t, []string{"provider.zip#LICENSE.txt"}, licenses[0].URLs)
+	assert.Equal(t, "MIT", licenses[0].SPDXExpression)
+}
+
 func TestRemoteLicenses_MalformedEntryDoesNotPoisonCache(t *testing.T) {
 	useInMemoryCache(t)
 	zipData := createTestProviderZip(t)
@@ -808,26 +826,43 @@ func parseLockContents(t *testing.T, lr *terraformLicenseResolver, resolver file
 	return pkgs
 }
 
+// createTestProviderZip returns a provider archive holding one MIT license, LICENSE.txt.
 func createTestProviderZip(t *testing.T) []byte {
 	t.Helper()
+	return createZip(t, zipEntry{name: "LICENSE.txt", content: readTestLicense(t)})
+}
 
+// readTestLicense returns the MIT license text from the with-licenses fixture.
+func readTestLicense(t *testing.T) []byte {
+	t.Helper()
 	licenseContent, err := os.ReadFile(filepath.Join("testdata", "with-licenses", ".terraform", "providers",
 		"registry.terraform.io", "hashicorp", "aws", "5.72.1", "linux_amd64", "LICENSE.txt"))
 	require.NoError(t, err)
+	return licenseContent
+}
 
-	tmpFile := filepath.Join(t.TempDir(), "test.zip")
-	f, err := os.Create(tmpFile)
-	require.NoError(t, err)
+type zipEntry struct {
+	name    string
+	content []byte
+}
 
-	w := zip.NewWriter(f)
-	entry, err := w.Create("LICENSE.txt")
-	require.NoError(t, err)
-	_, err = entry.Write(licenseContent)
-	require.NoError(t, err)
+func createZip(t *testing.T, entries ...zipEntry) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, e := range entries {
+		entry, err := w.Create(e.name)
+		require.NoError(t, err)
+		_, err = entry.Write(e.content)
+		require.NoError(t, err)
+	}
 	require.NoError(t, w.Close())
-	require.NoError(t, f.Close())
+	return buf.Bytes()
+}
 
-	data, err := os.ReadFile(tmpFile)
+func openZip(t *testing.T, data []byte) *zip.Reader {
+	t.Helper()
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	require.NoError(t, err)
-	return data
+	return r
 }

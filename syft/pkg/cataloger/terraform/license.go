@@ -36,6 +36,11 @@ const (
 	maxRegistryResponseSize = 1024 * 1024
 	// maxRedirects is the number of redirects followed per request, the same as net/http's default.
 	maxRedirects = 10
+	// maxLicenseFileSize caps each license file read from a provider archive. License files are read whole for
+	// classification, so an archive declaring a huge LICENSE entry must not drive memory use.
+	maxLicenseFileSize = 5 * 1024 * 1024
+	// maxLicenseFiles caps the number of license files read from one provider archive.
+	maxLicenseFiles = 20
 )
 
 type terraformLicenseResolver struct {
@@ -44,6 +49,11 @@ type terraformLicenseResolver struct {
 	registryBase *url.URL
 	licenseCache cache.Resolver[[]pkg.License]
 	client       *http.Client
+
+	// limits on what is read from a provider archive, set from the constants above
+	maxProviderZipSize int64
+	maxLicenseFileSize int64
+	maxLicenseFiles    int
 }
 
 func newTerraformLicenseResolver(cfg CatalogerConfig) terraformLicenseResolver {
@@ -69,6 +79,9 @@ func newTerraformLicenseResolver(cfg CatalogerConfig) terraformLicenseResolver {
 				return checkRequestURL(registryBase, req.URL)
 			},
 		},
+		maxProviderZipSize: maxProviderZipSize,
+		maxLicenseFileSize: maxLicenseFileSize,
+		maxLicenseFiles:    maxLicenseFiles,
 	}
 }
 
@@ -173,7 +186,7 @@ func (r *terraformLicenseResolver) downloadAndScanProvider(ctx context.Context, 
 		return nil, fmt.Errorf("unable to read provider zip: %w", err)
 	}
 
-	return findLicensesInFS(ctx, downloadURL+"#", zipReader)
+	return r.findLicensesInFS(ctx, downloadURL+"#", zipReader)
 }
 
 // providerAddress is a provider source address and version from a lock file that has passed parseProviderAddress.
@@ -394,13 +407,13 @@ func (r *terraformLicenseResolver) downloadProviderZip(ctx context.Context, down
 		return 0, fmt.Errorf("provider download returned status %d", resp.StatusCode)
 	}
 
-	// read one byte past the limit so an archive of exactly maxProviderZipSize is still accepted
-	size, err := io.Copy(dst, io.LimitReader(resp.Body, maxProviderZipSize+1))
+	// read one byte past the limit so an archive of exactly the limit is still accepted
+	size, err := io.Copy(dst, io.LimitReader(resp.Body, r.maxProviderZipSize+1))
 	if err != nil {
 		return 0, fmt.Errorf("unable to download provider zip: %w", err)
 	}
-	if size > maxProviderZipSize {
-		return 0, fmt.Errorf("provider zip exceeds %d byte size limit", maxProviderZipSize)
+	if size > r.maxProviderZipSize {
+		return 0, fmt.Errorf("provider zip exceeds %d byte size limit", r.maxProviderZipSize)
 	}
 
 	if _, err := dst.Seek(0, io.SeekStart); err != nil {
@@ -409,7 +422,7 @@ func (r *terraformLicenseResolver) downloadProviderZip(ctx context.Context, down
 	return size, nil
 }
 
-func findLicensesInFS(ctx context.Context, urlPrefix string, fsys fs.FS) ([]pkg.License, error) {
+func (r *terraformLicenseResolver) findLicensesInFS(ctx context.Context, urlPrefix string, fsys fs.FS) ([]pkg.License, error) {
 	var out []pkg.License
 	err := fs.WalkDir(fsys, ".", func(filePath string, d fs.DirEntry, err error) error {
 		if err != nil {
