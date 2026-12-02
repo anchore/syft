@@ -95,31 +95,13 @@ func TestTerraformCataloger(t *testing.T) {
 		},
 	}
 
-	constructors := []struct {
-		name string
-		new  func() pkg.Cataloger
-	}{
-		{
-			name: "NewLockCataloger",
-			new:  NewLockCataloger,
-		},
-		{
-			name: "NewLockCatalogerWithConfig",
-			new: func() pkg.Cataloger {
-				return NewLockCatalogerWithConfig(DefaultCatalogerConfig())
-			},
-		},
-	}
-
-	for _, ctor := range constructors {
-		for _, tt := range tests {
-			t.Run(ctor.name+"/"+tt.name, func(t *testing.T) {
-				pkgtest.NewCatalogTester().
-					WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", tt.name))).
-					Expects(tt.expected, nil).
-					TestCataloger(t, ctor.new())
-			})
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pkgtest.NewCatalogTester().
+				WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", tt.name))).
+				Expects(tt.expected, nil).
+				TestCataloger(t, NewLockCataloger(DefaultCatalogerConfig()))
+		})
 	}
 }
 
@@ -143,11 +125,11 @@ provider "registry.terraform.io/*/*" {
 			assert.Equal(t, "*", pkgs[0].Version)
 			assert.True(t, pkgs[0].Licenses.Empty(), "expected no licenses for an invalid provider address")
 		}).
-		TestCataloger(t, NewLockCataloger())
+		TestCataloger(t, NewLockCataloger(DefaultCatalogerConfig()))
 }
 
 func TestTerraformCatalogerWithLicenses(t *testing.T) {
-	c := NewLockCataloger()
+	c := NewLockCataloger(DefaultCatalogerConfig())
 
 	pkgtest.NewCatalogTester().
 		WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", "with-licenses"))).
@@ -191,5 +173,5 @@ func TestTerraformCatalogerNestedLockFile(t *testing.T) {
 			require.Len(t, locations, 1)
 			assert.Equal(t, "infra/.terraform/providers/registry.terraform.io/acme/widget/5.72.1/linux_amd64/LICENSE.txt", locations[0].RealPath)
 		}).
-		TestCataloger(t, NewLockCataloger())
+		TestCataloger(t, NewLockCataloger(DefaultCatalogerConfig()))
 }

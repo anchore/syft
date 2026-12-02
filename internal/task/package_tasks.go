@@ -196,7 +196,7 @@ func DefaultPackageTaskFactories() Factories {
 		newSimplePackageTaskFactory(wordpress.NewWordpressPluginCataloger, pkgcataloging.DirectoryTag, pkgcataloging.ImageTag, "wordpress"),
 		newPackageTaskFactory(
 			func(cfg CatalogingFactoryConfig) pkg.Cataloger {
-				return terraform.NewLockCatalogerWithConfig(cfg.PackagesConfig.Terraform)
+				return terraform.NewLockCataloger(cfg.PackagesConfig.Terraform)
 			},
 			pkgcataloging.DeclaredTag, pkgcataloging.DirectoryTag, Terraform,
 		),
