@@ -1,0 +1,13 @@
+prefix=/usr/local
+exec_prefix=${prefix}
+libdir=${exec_prefix}/lib
+
+Name: foo
+Description: an example library installed under ${prefix}
+Version: 1.0.0
+URL: https://example.com/foo
+Requires: glib-2.0 >= 2.56, \
+    gobject-2.0
+Requires.private: libpcre2-8
+Libs: -L${libdir} -lfoo
+Cflags: -I${prefix}/include

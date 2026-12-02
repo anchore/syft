@@ -126,6 +126,10 @@ func TestTypeFromPURL(t *testing.T) {
 			expected: LuaRocksPkg,
 		},
 		{
+			purl:     "pkg:pkg-config/glib-2.0@2.76.6",
+			expected: PkgConfigPkg,
+		},
+		{
 			purl:     "pkg:cpan/URI@5.35?author=OALDERS",
 			expected: CpanPkg,
 		},

@@ -53,6 +53,8 @@ func TargetSoftwareToPackageType(tsw string) pkg.Type {
 		return pkg.WordpressPluginPkg
 	case "lua", "luarocks":
 		return pkg.LuaRocksPkg
+	case "pkg_config", "pkgconfig":
+		return pkg.PkgConfigPkg
 	}
 	return ""
 }
