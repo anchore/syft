@@ -271,6 +271,37 @@ func TestSelectedPackageCatalogerCapabilitiesIncludesSelfDescribed(t *testing.T)
 	assert.Equal(t, "acme", info[0].Ecosystem)
 }
 
+func TestSelectedPackageCatalogerCapabilitiesDescribesLazyWithEntry(t *testing.T) {
+	entry := capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme", Selectors: []string{"wrong-selector"}, PackageTypes: []string{"acme-pkg"}}
+	constructed := 0
+	lazy := LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger {
+		constructed++
+		return taskTestCataloger{name: "custom-cataloger"}
+	}, entry)
+	// the cataloger keeps its own copy of the entry
+	entry.PackageTypes[0] = "changed"
+
+	config := syft.DefaultCreateSBOMConfig().
+		WithoutCatalogers().
+		WithCatalogers(pkgcataloging.NewCatalogerReference(lazy, []string{"custom"})).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("custom"))
+
+	info, err := SelectedPackageCatalogerCapabilities(config, directorySource)
+	require.NoError(t, err)
+	require.Len(t, info, 1)
+	assert.Equal(t, "custom-cataloger", info[0].Name)
+	assert.Equal(t, []string{"custom", "package"}, info[0].Selectors)
+	assert.Equal(t, "acme", info[0].Ecosystem)
+	assert.Equal(t, []string{"acme-pkg"}, info[0].PackageTypes)
+	assert.Zero(t, constructed)
+
+	// and callers get a copy each time
+	info[0].PackageTypes[0] = "changed"
+	again, ok := PackageCatalogerCapabilities(lazy)
+	require.True(t, ok)
+	assert.Equal(t, []string{"acme-pkg"}, again.PackageTypes)
+}
+
 func TestPackageCatalogerCapabilities(t *testing.T) {
 	builtins, err := SelectedPackageCatalogers(syft.DefaultCreateSBOMConfig(), directorySource)
 	require.NoError(t, err)
@@ -301,8 +332,15 @@ func TestPackageCatalogerCapabilities(t *testing.T) {
 			cataloger: taskTestCataloger{name: "python-package-cataloger"},
 		},
 		{
-			name:      "lazy cataloger on its own",
+			name:      "lazy cataloger without an entry",
 			cataloger: LazyPackageCataloger("python-package-cataloger", func() pkg.Cataloger { return nil }),
+		},
+		{
+			name: "lazy cataloger with an entry",
+			cataloger: LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger { return nil },
+				capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme"}),
+			wantEcosystem: "acme",
+			wantOK:        true,
 		},
 		{
 			name: "nil cataloger",

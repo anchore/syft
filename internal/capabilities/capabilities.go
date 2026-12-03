@@ -109,7 +109,7 @@ func Packages() ([]capabilities.CatalogerEntry, error) {
 	}
 	result := make([]capabilities.CatalogerEntry, 0, len(doc.Catalogers))
 	for _, entry := range doc.Catalogers {
-		result = append(result, cloneCatalogerEntry(entry))
+		result = append(result, CloneCatalogerEntry(entry))
 	}
 	return result, nil
 }
@@ -122,7 +122,7 @@ func PackageByName(name string) (capabilities.CatalogerEntry, bool, error) {
 	}
 	for _, entry := range doc.Catalogers {
 		if entry.Name == name {
-			return cloneCatalogerEntry(entry), true, nil
+			return CloneCatalogerEntry(entry), true, nil
 		}
 	}
 	return capabilities.CatalogerEntry{}, false, nil

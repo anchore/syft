@@ -12,12 +12,19 @@ import (
 	"github.com/anchore/syft/syft/source"
 )
 
-// LazyPackageCataloger returns a package cataloger that answers Name without constructing anything and calls the
-// factory on every Catalog call. Add it to a scan like any other cataloger, e.g. with
+// LazyPackageCataloger returns a package cataloger that answers Name without constructing anything. Add it to a scan
+// like any other cataloger, e.g. with
 // CreateSBOMConfig.WithCatalogers(pkgcataloging.NewCatalogerReference(LazyPackageCataloger(...), tags)), so that
 // listing and describing the configured catalogers never constructs it.
-func LazyPackageCataloger(name string, factory func() pkg.Cataloger) pkg.Cataloger {
-	return task.LazyPackageCataloger(name, factory)
+//
+// An optional entry describes the cataloger (it implements capabilities.Provider, reported under name); without one
+// it is listed but not described. Only the first entry is used, and it is copied.
+//
+// Within a scan the factory is called once, on first use, and that instance is reused for the scan root and every
+// nested archive, so a cataloger that keeps state must not assume a fresh instance per archive. Each scan constructs
+// its own. Calling Catalog directly, outside a scan, calls the factory every time.
+func LazyPackageCataloger(name string, factory func() pkg.Cataloger, entry ...capabilities.CatalogerEntry) pkg.Cataloger {
+	return task.LazyPackageCataloger(name, factory, entry...)
 }
 
 // SelectedPackageCatalogers returns the package catalogers (not yet constructed) a scan of the given source would run
@@ -54,8 +61,8 @@ func ListPackageCatalogers(config *syft.CreateSBOMConfig, src source.Description
 // SelectedPackageCatalogerCapabilities returns the capabilities of the package catalogers a scan of the given source
 // would run with this configuration, sorted by name. Entries are the capability definitions as written: conditions
 // (e.g. "only when network access is enabled") are not evaluated against the config. Catalogers that can't be
-// described (custom catalogers that don't implement capabilities.Provider) are omitted; ListPackageCatalogers includes
-// them. See SelectedPackageCatalogers for what the source needs to contain.
+// described (custom catalogers that don't implement capabilities.Provider, or lazy ones created without an entry) are
+// omitted; ListPackageCatalogers includes them. See SelectedPackageCatalogers for what the source needs to contain.
 func SelectedPackageCatalogerCapabilities(config *syft.CreateSBOMConfig, src source.Description) ([]capabilities.CatalogerEntry, error) {
 	selected, err := SelectedPackageCatalogers(config, src)
 	if err != nil {

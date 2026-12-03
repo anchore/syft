@@ -76,7 +76,7 @@ func TestCloneCatalogerEntryCopiesAllFields(t *testing.T) {
 	// every field must be set in the fixture, otherwise a field added to the model (and not cloned) would go unnoticed
 	assertNoZeroFields(t, reflect.ValueOf(entry), "CatalogerEntry")
 
-	assert.Equal(t, entry, cloneCatalogerEntry(entry))
+	assert.Equal(t, entry, CloneCatalogerEntry(entry))
 }
 
 func assertNoZeroFields(t *testing.T, v reflect.Value, path string) {
@@ -125,7 +125,7 @@ func TestCloneCatalogerEntryDoesNotShareMutableData(t *testing.T) {
 		},
 	}
 
-	got := cloneCatalogerEntry(entry)
+	got := CloneCatalogerEntry(entry)
 	got.Selectors[0] = "changed"
 	got.Detectors[0].Criteria[0] = "changed"
 	got.Detectors[0].Conditions[0].When["nested"].([]any)[0].(map[string]any)["key"] = "changed"

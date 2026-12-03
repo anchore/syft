@@ -27,6 +27,7 @@ var (
 	_ pkg.Cataloger         = (*selectablePackageCataloger)(nil)
 	_ capabilities.Provider = (*selectablePackageCataloger)(nil)
 	_ pkg.Cataloger         = (*lazyPackageCataloger)(nil)
+	_ capabilities.Provider = (*lazyPackageCataloger)(nil)
 )
 
 // selectablePackageCataloger decorates a package cataloger with the selection tags and always-enabled flag that
@@ -95,15 +96,16 @@ func (s *selectablePackageCataloger) Name() string {
 	return s.cataloger.Name()
 }
 
-// Capabilities returns the inner cataloger's own description if it implements capabilities.Provider, otherwise the
-// capabilities.yaml entry for built-in catalogers. The entry is always reported under this cataloger's name and
+// Capabilities returns the inner cataloger's own description if it has one, otherwise the capabilities.yaml entry for
+// built-in catalogers. The entry is always reported under this cataloger's name and
 // selection tags, since those are what selection actually uses.
 func (s *selectablePackageCataloger) Capabilities() (capabilities.CatalogerEntry, bool) {
 	var entry capabilities.CatalogerEntry
 	var ok bool
 	if p, isProvider := s.cataloger.(capabilities.Provider); isProvider {
 		entry, ok = p.Capabilities()
-	} else if s.builtin {
+	}
+	if !ok && s.builtin {
 		var err error
 		entry, ok, err = internalcaps.PackageByName(s.Name())
 		if err != nil {
@@ -130,18 +132,36 @@ func (s *selectablePackageCataloger) Catalog(ctx context.Context, resolver file.
 type lazyPackageCataloger struct {
 	name    string
 	factory func() pkg.Cataloger
+	// entry, when set, is how the cataloger describes itself without being constructed
+	entry *capabilities.CatalogerEntry
 	// once, when set, memoizes construct (see constructOnce)
 	once func() (pkg.Cataloger, error)
 }
 
-// LazyPackageCataloger is a decorator that returns a package cataloger that answers Name without constructing
-// anything and only calls the factory when Catalog is called.
-func LazyPackageCataloger(name string, factory func() pkg.Cataloger) pkg.Cataloger {
-	return &lazyPackageCataloger{name: name, factory: factory}
+// LazyPackageCataloger is a decorator that returns a package cataloger that answers Name (and Capabilities, when an
+// entry is given) without constructing anything and only calls the factory when Catalog is called. Only the first
+// entry is used.
+func LazyPackageCataloger(name string, factory func() pkg.Cataloger, entry ...capabilities.CatalogerEntry) pkg.Cataloger {
+	l := &lazyPackageCataloger{name: name, factory: factory}
+	if len(entry) > 0 {
+		e := internalcaps.CloneCatalogerEntry(entry[0])
+		l.entry = &e
+	}
+	return l
 }
 
 func (l *lazyPackageCataloger) Name() string {
 	return l.name
+}
+
+// Capabilities returns a copy of the entry the cataloger was created with, reported under its name.
+func (l *lazyPackageCataloger) Capabilities() (capabilities.CatalogerEntry, bool) {
+	if l.entry == nil {
+		return capabilities.CatalogerEntry{}, false
+	}
+	entry := internalcaps.CloneCatalogerEntry(*l.entry)
+	entry.Name = l.name
+	return entry, true
 }
 
 func (l *lazyPackageCataloger) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
@@ -184,7 +204,7 @@ func constructOnce(c pkg.Cataloger) pkg.Cataloger {
 		cp.cataloger = constructOnce(v.cataloger)
 		return cp
 	case *lazyPackageCataloger:
-		return &lazyPackageCataloger{name: v.name, factory: v.factory, once: sync.OnceValues(v.construct)}
+		return &lazyPackageCataloger{name: v.name, factory: v.factory, entry: v.entry, once: sync.OnceValues(v.construct)}
 	}
 	return c
 }

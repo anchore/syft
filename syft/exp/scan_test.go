@@ -17,6 +17,7 @@ import (
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/source/directorysource"
@@ -47,10 +48,11 @@ func TestScanConstructsLazyCatalogerOncePerScan(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.zip"), testutils.Zip(t, map[string]string{"marker.txt": "nested"}), 0o644))
 
 	var constructed atomic.Int32
+	// described through its entry, so nothing has to wrap it (a wrapper would hide it from construct-once)
 	lazy := LazyPackageCataloger("marker-cataloger", func() pkg.Cataloger {
 		constructed.Add(1)
 		return markerCataloger{}
-	})
+	}, capabilities.CatalogerEntry{Ecosystem: "marker"})
 	config := syft.DefaultCreateSBOMConfig().
 		WithCatalogers(pkgcataloging.NewCatalogerReference(lazy, []string{"marker"})).
 		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("python", "marker")).
@@ -71,6 +73,11 @@ func TestScanConstructsLazyCatalogerOncePerScan(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"marker.txt", "app.zip!/marker.txt"}, found, "the cataloger runs at the root and inside the archive")
 	assert.Equal(t, int32(1), constructed.Load())
+
+	// construction is per scan: another scan with the same config builds its own
+	_, err = syft.CreateSBOM(context.Background(), src, config)
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), constructed.Load())
 
 	t.Run("listing matches the package catalogers the scan used", func(t *testing.T) {
 		names, err := ListPackageCatalogers(config, src.Describe())

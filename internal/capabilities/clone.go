@@ -6,8 +6,8 @@ import (
 	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
-// cloneCatalogerEntry deep copies an entry so that callers can never modify the shared, cached capabilities document.
-func cloneCatalogerEntry(entry capabilities.CatalogerEntry) capabilities.CatalogerEntry {
+// CloneCatalogerEntry deep copies an entry so that callers can never modify a shared or cached entry.
+func CloneCatalogerEntry(entry capabilities.CatalogerEntry) capabilities.CatalogerEntry {
 	return capabilities.CatalogerEntry{
 		Ecosystem:       entry.Ecosystem,
 		Name:            entry.Name,
