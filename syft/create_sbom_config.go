@@ -2,6 +2,7 @@ package syft
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime/debug"
 	"slices"
@@ -309,16 +310,8 @@ func (c *CreateSBOMConfig) selectTasks(src source.Description) ([]task.Task, []t
 		log.WithFields("catalogers", strings.Join(deprecatedNames, ", ")).Warn("deprecated catalogers are being used (please remove them from your configuration)")
 	}
 
-	if len(finalPkgTasks) == 0 && len(finalFileTasks) == 0 {
-		return nil, nil, nil, fmt.Errorf("no catalogers selected")
-	}
-
 	logTaskNames(finalPkgTasks, "package cataloger")
 	logTaskNames(finalFileTasks, "file cataloger")
-
-	if len(finalPkgTasks) == 0 && len(finalFileTasks) == 0 {
-		return nil, nil, nil, fmt.Errorf("no catalogers selected")
-	}
 
 	if len(finalPkgTasks) == 0 {
 		log.Debug("no package catalogers selected")
@@ -389,27 +382,30 @@ func init() {
 		if !ok {
 			return nil, fmt.Errorf("expected a *syft.CreateSBOMConfig, got %T", config)
 		}
-		// apply the same checks CreateSBOM and selectTasks do before and around selection
-		if c == nil {
-			c = DefaultCreateSBOMConfig()
-		}
-		if err := c.validate(); err != nil {
-			return nil, fmt.Errorf("invalid configuration: %w", err)
-		}
-		catalogers, fileTasks, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
+		c, err := checkedConfig(c)
 		if err != nil {
 			return nil, err
 		}
-		if len(catalogers) == 0 && len(fileTasks) == 0 {
-			return nil, fmt.Errorf("no catalogers selected")
-		}
-		return catalogers, nil
+		catalogers, _, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
+		return catalogers, err
 	}
 }
 
+// checkedConfig returns the config a scan runs with: the defaults for a nil config, or an error for one a scan rejects.
+// CreateSBOM and syft/exp both start here.
+func checkedConfig(cfg *CreateSBOMConfig) (*CreateSBOMConfig, error) {
+	if cfg == nil {
+		cfg = DefaultCreateSBOMConfig()
+	}
+	if err := cfg.validate(); err != nil {
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return cfg, nil
+}
+
 // selectCatalogers returns the package catalogers (not yet constructed) and file tasks a scan of the given source
-// would run. CreateSBOM and syft/exp both go through it (after the same config validation), so listing catalogers for
-// a config and source always agrees with what a scan would run.
+// would run, or an error when that is nothing. CreateSBOM and syft/exp both go through it (after checkedConfig), so
+// listing catalogers for a config and source always agrees with what a scan would run.
 func (c *CreateSBOMConfig) selectCatalogers(cfg task.CatalogingFactoryConfig, src source.Description) ([]pkg.Cataloger, []task.Task, *task.Selection, error) {
 	catalogers, err := c.packageCatalogers(cfg)
 	if err != nil {
@@ -426,7 +422,14 @@ func (c *CreateSBOMConfig) selectCatalogers(cfg task.CatalogingFactoryConfig, sr
 		return nil, nil, nil, err
 	}
 
-	return task.SelectPackageCatalogers(catalogers, fileTasks, *req)
+	selected, selectedFileTasks, selection, err := task.SelectPackageCatalogers(catalogers, fileTasks, *req)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(selected) == 0 && len(selectedFileTasks) == 0 {
+		return nil, nil, nil, errors.New("no catalogers selected")
+	}
+	return selected, selectedFileTasks, selection, nil
 }
 
 func (c *CreateSBOMConfig) catalogingFactoryConfig() task.CatalogingFactoryConfig {
