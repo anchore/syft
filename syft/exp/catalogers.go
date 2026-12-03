@@ -21,7 +21,8 @@ func LazyPackageCataloger(name string, factory func() pkg.Cataloger) pkg.Catalog
 }
 
 // SelectedPackageCatalogers returns the package catalogers (not yet constructed) a scan of the given source would run
-// with this configuration, including catalogers added with CreateSBOMConfig.WithCatalogers. The source only needs
+// with this configuration, including catalogers added with CreateSBOMConfig.WithCatalogers. A nil config means the
+// defaults, as with CreateSBOM, and a config a scan would reject returns the same error. The source only needs
 // enough metadata to pick default selection tags, e.g. source.Description{Metadata: source.ImageMetadata{}} or
 // source.Description{Metadata: source.DirectoryMetadata{}}. When nested archive cataloging is enabled the scan also
 // runs an archive task that re-runs these catalogers inside each archive; that task is not listed itself.
@@ -31,9 +32,6 @@ func LazyPackageCataloger(name string, factory func() pkg.Cataloger) pkg.Catalog
 // built with the config they were selected from and are meant for listing and describing, not for adding to another
 // config.
 func SelectedPackageCatalogers(config *syft.CreateSBOMConfig, src source.Description) ([]pkg.Cataloger, error) {
-	if config == nil {
-		return nil, fmt.Errorf("create SBOM config is nil")
-	}
 	return task.SelectConfigPackageCatalogers(config, src)
 }
 

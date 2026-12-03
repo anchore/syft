@@ -154,10 +154,36 @@ func TestCatalogerReferenceDecidesAlwaysEnabled(t *testing.T) {
 	assert.Equal(t, []string{"selected-cataloger"}, names)
 }
 
+func TestSelectedPackageCatalogersAppliesScanChecks(t *testing.T) {
+	t.Run("nil config lists the defaults", func(t *testing.T) {
+		got, err := ListPackageCatalogers(nil, directorySource)
+		require.NoError(t, err)
+		want, err := ListPackageCatalogers(syft.DefaultCreateSBOMConfig(), directorySource)
+		require.NoError(t, err)
+		assert.NotEmpty(t, got)
+		assert.Equal(t, want, got)
+	})
+
+	t.Run("invalid config", func(t *testing.T) {
+		config := syft.DefaultCreateSBOMConfig().
+			WithArchiveConfig(cataloging.DefaultArchiveSearchConfig().WithMaxDepth(3).WithMaxMemoryBytes(0).WithMaxDiskBytes(0))
+		_, err := ListPackageCatalogers(config, directorySource)
+		require.ErrorContains(t, err, "invalid configuration")
+	})
+
+	t.Run("nothing selected", func(t *testing.T) {
+		config := syft.DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithRemovals("package", "file"))
+		_, err := ListPackageCatalogers(config, directorySource)
+		require.ErrorContains(t, err, "no catalogers selected")
+	})
+}
+
 func TestListingDoesNotModifyConfigSelection(t *testing.T) {
-	config := syft.DefaultCreateSBOMConfig().WithCatalogerSelection(
-		cataloging.NewSelectionRequest().WithExpression("-default", "-java", "-python"),
-	)
+	// the always-enabled cataloger keeps the selection from being empty once "-default" is applied
+	config := syft.DefaultCreateSBOMConfig().
+		WithCatalogers(pkgcataloging.NewAlwaysEnabledCatalogerReference(taskTestCataloger{name: "persistent-cataloger"})).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithExpression("-default", "-java", "-python"))
 	want := config.CatalogerSelection
 	want.RemoveNamesOrTags = slices.Clone(want.RemoveNamesOrTags)
 

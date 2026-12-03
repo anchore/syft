@@ -386,17 +386,30 @@ func init() {
 	// let syft/exp share the selection path used by CreateSBOM without exporting more of CreateSBOMConfig
 	task.SelectConfigPackageCatalogers = func(config any, src source.Description) ([]pkg.Cataloger, error) {
 		c, ok := config.(*CreateSBOMConfig)
-		if !ok || c == nil {
-			return nil, fmt.Errorf("expected a non-nil *syft.CreateSBOMConfig, got %T", config)
+		if !ok {
+			return nil, fmt.Errorf("expected a *syft.CreateSBOMConfig, got %T", config)
 		}
-		catalogers, _, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
-		return catalogers, err
+		// apply the same checks CreateSBOM and selectTasks do before and around selection
+		if c == nil {
+			c = DefaultCreateSBOMConfig()
+		}
+		if err := c.validate(); err != nil {
+			return nil, fmt.Errorf("invalid configuration: %w", err)
+		}
+		catalogers, fileTasks, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
+		if err != nil {
+			return nil, err
+		}
+		if len(catalogers) == 0 && len(fileTasks) == 0 {
+			return nil, fmt.Errorf("no catalogers selected")
+		}
+		return catalogers, nil
 	}
 }
 
 // selectCatalogers returns the package catalogers (not yet constructed) and file tasks a scan of the given source
-// would run. CreateSBOM and syft/exp both go through it, so listing catalogers for a config and source always agrees
-// with what a scan would run.
+// would run. CreateSBOM and syft/exp both go through it (after the same config validation), so listing catalogers for
+// a config and source always agrees with what a scan would run.
 func (c *CreateSBOMConfig) selectCatalogers(cfg task.CatalogingFactoryConfig, src source.Description) ([]pkg.Cataloger, []task.Task, *task.Selection, error) {
 	catalogers, err := c.packageCatalogers(cfg)
 	if err != nil {
