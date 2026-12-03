@@ -12,7 +12,6 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/blakesmith/ar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -213,24 +212,11 @@ func buildDeb(t *testing.T, controlTar, dataTar []byte) []byte {
 		return out.Bytes()
 	}
 
-	var buf bytes.Buffer
-	aw := ar.NewWriter(&buf)
-	require.NoError(t, aw.WriteGlobalHeader())
-
-	for _, m := range []struct {
-		name string
-		body []byte
-	}{
+	return buildDebWithMembers(t, []arMember{
 		{"debian-binary", []byte("2.0\n")},
 		{"control.tar.gz", gzipped(controlTar)},
 		{"data.tar.gz", gzipped(dataTar)},
-	} {
-		require.NoError(t, aw.WriteHeader(&ar.Header{Name: m.name, Size: int64(len(m.body))}))
-		_, err := aw.Write(m.body)
-		require.NoError(t, err)
-	}
-
-	return buf.Bytes()
+	})
 }
 
 func Test_parseDebArchive_surfacesPartialParseAsUnknown(t *testing.T) {
@@ -310,13 +296,10 @@ func buildDebWithMembers(t *testing.T, members []arMember) []byte {
 	t.Helper()
 
 	var buf bytes.Buffer
-	aw := ar.NewWriter(&buf)
-	require.NoError(t, aw.WriteGlobalHeader())
+	buf.WriteString(arGlobalHeader)
 
 	for _, m := range members {
-		require.NoError(t, aw.WriteHeader(&ar.Header{Name: m.name, Size: int64(len(m.body))}))
-		_, err := aw.Write(m.body)
-		require.NoError(t, err)
+		writeArMember(t, &buf, m.name, m.body)
 	}
 
 	return buf.Bytes()

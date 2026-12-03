@@ -2,7 +2,6 @@ package debian
 
 import (
 	"archive/tar"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,7 +11,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/blakesmith/ar"
 	"github.com/mholt/archives"
 
 	"github.com/anchore/syft/internal"
@@ -35,12 +33,10 @@ import (
 // Only ar-framed .ipk files are supported; the older gzipped-tar framing (e.g. OpenWrt's ipkg-build) is
 // rejected as an invalid archive.
 func parseDebArchive(ctx context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
-	validatedReader, err := newValidatedArReader(reader)
+	arReader, err := newArReader(reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid ar archive: %w", err)
 	}
-
-	arReader := ar.NewReader(validatedReader)
 
 	var metadata *pkg.DpkgArchiveEntry
 	var licenses []string
@@ -48,6 +44,10 @@ func parseDebArchive(ctx context.Context, _ file.Resolver, _ *generic.Environmen
 	var unknownErr error
 	var sawControl, sawData bool
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+
 		header, err := arReader.Next()
 		if err == io.EOF {
 			break
@@ -212,21 +212,6 @@ func processControlTar(dcReader io.ReadCloser) (*pkg.DpkgArchiveEntry, []string,
 	// a clipped or unreadable file listing leaves the package usable, so hand both back and let the
 	// caller decide
 	return metadata, licenses, listingErr
-}
-
-// newValidatedArReader checks for the ar global header before handing the stream to the ar reader, which
-// otherwise skips those bytes unchecked and reads garbage headers from non-ar input.
-func newValidatedArReader(reader io.ReadCloser) (io.ReadCloser, error) {
-	prefix := make([]byte, len(ar.GLOBAL_HEADER))
-	if _, err := io.ReadFull(reader, prefix); err != nil {
-		return nil, fmt.Errorf("failed to read ar header: %w", err)
-	}
-
-	if !bytes.Equal(prefix, []byte(ar.GLOBAL_HEADER)) {
-		return nil, fmt.Errorf("expected ar header %q, got %q", string(ar.GLOBAL_HEADER), string(prefix))
-	}
-
-	return io.NopCloser(io.MultiReader(bytes.NewReader(prefix), reader)), nil
 }
 
 // a .deb's member sizes are bounded by the archive, but what they decompress to is not: xz and zstd
