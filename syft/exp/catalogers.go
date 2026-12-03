@@ -23,7 +23,8 @@ func LazyPackageCataloger(name string, factory func() pkg.Cataloger) pkg.Catalog
 // SelectedPackageCatalogers returns the package catalogers (not yet constructed) a scan of the given source would run
 // with this configuration, including catalogers added with CreateSBOMConfig.WithCatalogers. The source only needs
 // enough metadata to pick default selection tags, e.g. source.Description{Metadata: source.ImageMetadata{}} or
-// source.Description{Metadata: source.DirectoryMetadata{}}.
+// source.Description{Metadata: source.DirectoryMetadata{}}. When nested archive cataloging is enabled the scan also
+// runs an archive task that re-runs these catalogers inside each archive; that task is not listed itself.
 //
 // Every returned cataloger implements capabilities.Provider (see PackageCatalogerCapabilities). Calling Catalog on one
 // returns raw results, as it does for every syft cataloger; use CreateSBOM for scan results.
@@ -35,7 +36,7 @@ func SelectedPackageCatalogers(config *syft.CreateSBOMConfig, src source.Descrip
 }
 
 // ListPackageCatalogers returns the sorted package cataloger names a scan of the given source would run with this
-// configuration. See SelectedPackageCatalogers for what the source needs to contain.
+// configuration. See SelectedPackageCatalogers for what the source needs to contain and how archives are handled.
 func ListPackageCatalogers(config *syft.CreateSBOMConfig, src source.Description) ([]string, error) {
 	selected, err := SelectedPackageCatalogers(config, src)
 	if err != nil {
