@@ -447,11 +447,9 @@ func (c *CreateSBOMConfig) packageCatalogers(cfg task.CatalogingFactoryConfig) (
 			return nil, fmt.Errorf("provided cataloger reference without tags")
 		}
 
+		// the reference decides always-enabled, even for a cataloger that was already marked
 		cataloger := task.SelectablePackageCataloger(catalogerRef.Cataloger, catalogerRef.Tags...)
-		if catalogerRef.AlwaysEnabled {
-			cataloger = task.AlwaysEnabled(cataloger)
-		}
-		catalogers = append(catalogers, cataloger)
+		catalogers = append(catalogers, task.AlwaysEnabled(cataloger, catalogerRef.AlwaysEnabled))
 	}
 
 	return catalogers, nil

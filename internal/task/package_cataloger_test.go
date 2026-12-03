@@ -53,7 +53,7 @@ func TestSelectPackageCatalogersDoesNotConstructCatalogers(t *testing.T) {
 }
 
 func TestSelectPackageCatalogersIncludesAlwaysEnabled(t *testing.T) {
-	persistent := AlwaysEnabled(lazyTestCataloger("persistent-cataloger"))
+	persistent := AlwaysEnabled(lazyTestCataloger("persistent-cataloger"), true)
 	selectable := lazyTestCataloger("selected-cataloger", "selected")
 
 	selected, _, _, err := SelectPackageCatalogers(
@@ -70,7 +70,7 @@ func TestSelectPackageCatalogersIncludesAlwaysEnabled(t *testing.T) {
 func TestSelectablePackageCatalogerMergesInsteadOfNesting(t *testing.T) {
 	base := catalogerTaskTestCataloger{name: "c"}
 	first := SelectablePackageCataloger(base, "a")
-	second := AlwaysEnabled(SelectablePackageCataloger(first, "b"))
+	second := AlwaysEnabled(SelectablePackageCataloger(first, "b"), true)
 
 	assert.Equal(t, []string{"a", "package"}, packageCatalogerTags(first))
 	assert.Equal(t, []string{"a", "b", "package"}, packageCatalogerTags(second))

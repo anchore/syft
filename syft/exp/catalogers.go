@@ -27,7 +27,9 @@ func LazyPackageCataloger(name string, factory func() pkg.Cataloger) pkg.Catalog
 // runs an archive task that re-runs these catalogers inside each archive; that task is not listed itself.
 //
 // Every returned cataloger implements capabilities.Provider (see PackageCatalogerCapabilities). Calling Catalog on one
-// returns raw results, as it does for every syft cataloger; use CreateSBOM for scan results.
+// returns raw results, as it does for every syft cataloger; use CreateSBOM for scan results. Returned catalogers are
+// built with the config they were selected from and are meant for listing and describing, not for adding to another
+// config.
 func SelectedPackageCatalogers(config *syft.CreateSBOMConfig, src source.Description) ([]pkg.Cataloger, error) {
 	if config == nil {
 		return nil, fmt.Errorf("create SBOM config is nil")

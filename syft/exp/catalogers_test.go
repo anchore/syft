@@ -127,6 +127,33 @@ func TestSelectedPackageCatalogersIncludesAlwaysEnabled(t *testing.T) {
 	assert.Equal(t, "persistent-cataloger", selected[1].Name())
 }
 
+func TestCatalogerReferenceDecidesAlwaysEnabled(t *testing.T) {
+	persistentConfig := syft.DefaultCreateSBOMConfig().
+		WithoutCatalogers().
+		WithCatalogers(
+			pkgcataloging.NewAlwaysEnabledCatalogerReference(taskTestCataloger{name: "persistent-cataloger"}),
+			pkgcataloging.NewCatalogerReference(taskTestCataloger{name: "selected-cataloger"}, []string{"selected"}),
+		).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("selected"))
+	selected, err := SelectedPackageCatalogers(persistentConfig, directorySource)
+	require.NoError(t, err)
+	require.Len(t, selected, 2)
+	require.Equal(t, "persistent-cataloger", selected[1].Name())
+
+	// re-added with a plain reference, the cataloger is selectable again
+	config := syft.DefaultCreateSBOMConfig().
+		WithoutCatalogers().
+		WithCatalogers(
+			pkgcataloging.NewCatalogerReference(selected[1], []string{"other"}),
+			pkgcataloging.NewCatalogerReference(taskTestCataloger{name: "selected-cataloger"}, []string{"selected"}),
+		).
+		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("selected"))
+
+	names, err := ListPackageCatalogers(config, directorySource)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"selected-cataloger"}, names)
+}
+
 func TestListingDoesNotModifyConfigSelection(t *testing.T) {
 	config := syft.DefaultCreateSBOMConfig().WithCatalogerSelection(
 		cataloging.NewSelectionRequest().WithExpression("-default", "-java", "-python"),

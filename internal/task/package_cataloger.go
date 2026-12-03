@@ -57,10 +57,11 @@ func builtinPackageCataloger(c pkg.Cataloger, tags ...string) pkg.Cataloger {
 	return s
 }
 
-// AlwaysEnabled is a decorator that returns the given package cataloger marked so that selection can never remove it.
-func AlwaysEnabled(c pkg.Cataloger) pkg.Cataloger {
+// AlwaysEnabled is a decorator that returns the given package cataloger with its always-enabled mark set as given.
+// Selection can never remove an always-enabled cataloger.
+func AlwaysEnabled(c pkg.Cataloger, enabled bool) pkg.Cataloger {
 	s := asSelectable(c)
-	s.alwaysEnabled = true
+	s.alwaysEnabled = enabled
 	return s
 }
 
