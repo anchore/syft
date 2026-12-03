@@ -158,18 +158,18 @@ func (l *lazyPackageCataloger) Catalog(ctx context.Context, resolver file.Resolv
 
 func (l *lazyPackageCataloger) construct() (pkg.Cataloger, error) {
 	if l.factory == nil {
-		return nil, fmt.Errorf("cataloger task %q has no cataloger factory", l.name)
+		return nil, fmt.Errorf("package cataloger %q has no factory", l.name)
 	}
 
 	c := l.factory()
 	if c == nil {
-		return nil, fmt.Errorf("cataloger task %q constructed a nil cataloger", l.name)
+		return nil, fmt.Errorf("package cataloger %q factory returned a nil cataloger", l.name)
 	}
 
 	if c.Name() != l.name {
 		// the lazy name drives selection, FoundBy, and the cataloger manifest while the constructed name is what the
 		// cataloger itself reports, so a mismatch means the SBOM disagrees with itself about which cataloger found what
-		log.WithFields("task", l.name, "cataloger", c.Name()).Warn("cataloger name does not match its task name")
+		log.WithFields("cataloger", l.name, "constructed", c.Name()).Warn("constructed package cataloger name does not match its configured name")
 	}
 
 	return c, nil

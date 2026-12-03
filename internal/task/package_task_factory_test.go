@@ -68,7 +68,7 @@ func TestPackageTaskErrorsOnNilCataloger(t *testing.T) {
 	err := RunTask(context.Background(), factory.Task(DefaultCatalogingFactoryConfig()), nil, sbomsync.NewBuilder(&sbom.SBOM{}), &monitor.TaskProgress{
 		Manual: progress.NewManual(-1),
 	})
-	require.ErrorContains(t, err, `cataloger task "nil-cataloger" constructed a nil cataloger`)
+	require.ErrorContains(t, err, `package cataloger "nil-cataloger" factory returned a nil cataloger`)
 }
 
 func Test_hasAuthoritativeCPE(t *testing.T) {
