@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/scylladb/go-set/strset"
 
@@ -128,6 +129,8 @@ func (s *selectablePackageCataloger) Catalog(ctx context.Context, resolver file.
 type lazyPackageCataloger struct {
 	name    string
 	factory func() pkg.Cataloger
+	// once, when set, memoizes construct (see constructOnce)
+	once func() (pkg.Cataloger, error)
 }
 
 // LazyPackageCataloger is a decorator that returns a package cataloger that answers Name without constructing
@@ -141,7 +144,11 @@ func (l *lazyPackageCataloger) Name() string {
 }
 
 func (l *lazyPackageCataloger) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
-	c, err := l.construct()
+	construct := l.construct
+	if l.once != nil {
+		construct = l.once
+	}
+	c, err := construct()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -165,6 +172,20 @@ func (l *lazyPackageCataloger) construct() (pkg.Cataloger, error) {
 	}
 
 	return c, nil
+}
+
+// constructOnce returns the cataloger with any lazy construction memoized: the factory is called on the first Catalog
+// call and later calls reuse that instance (or construction error, or panic). Other catalogers are returned as-is.
+func constructOnce(c pkg.Cataloger) pkg.Cataloger {
+	switch v := c.(type) {
+	case *selectablePackageCataloger:
+		cp := asSelectable(v)
+		cp.cataloger = constructOnce(v.cataloger)
+		return cp
+	case *lazyPackageCataloger:
+		return &lazyPackageCataloger{name: v.name, factory: v.factory, once: sync.OnceValues(v.construct)}
+	}
+	return c
 }
 
 // SelectPackageCatalogers is the single place package (and file) cataloger selection happens. Package catalogers are

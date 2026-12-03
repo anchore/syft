@@ -69,9 +69,11 @@ func (f packageFactory) Task(cfg CatalogingFactoryConfig) Task {
 }
 
 // NewPackageTask creates the scan Task for a package cataloger: progress reporting plus catalogPackages, with results
-// added to the SBOM. The cataloger is not constructed until the task runs.
+// added to the SBOM. The cataloger is not constructed until the task first runs, and is reused when the task runs
+// again (e.g. once per nested archive).
 func NewPackageTask(cfg CatalogingFactoryConfig, cataloger pkg.Cataloger) Task {
 	name := cataloger.Name()
+	cataloger = constructOnce(cataloger)
 
 	fn := func(ctx context.Context, resolver file.Resolver, sbom sbomsync.Builder) error {
 		log.WithFields("name", name).Trace("starting package cataloger")
