@@ -65,7 +65,7 @@ func SelectedPackageCatalogerCapabilities(config *syft.CreateSBOMConfig, src sou
 	}
 
 	// surface a broken capabilities.yaml as an error rather than an empty result
-	if _, err := internalcaps.Packages(); err != nil {
+	if _, err := internalcaps.LoadDocument(); err != nil {
 		return nil, fmt.Errorf("unable to load package cataloger capabilities: %w", err)
 	}
 
