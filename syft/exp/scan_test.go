@@ -48,11 +48,11 @@ func TestScanConstructsLazyCatalogerOncePerScan(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.zip"), testutils.Zip(t, map[string]string{"marker.txt": "nested"}), 0o644))
 
 	var constructed atomic.Int32
-	// described through its entry, so nothing has to wrap it (a wrapper would hide it from construct-once)
+	// described through its config, so nothing has to wrap it (a wrapper would hide it from construct-once)
 	lazy := LazyPackageCataloger("marker-cataloger", func() pkg.Cataloger {
 		constructed.Add(1)
 		return markerCataloger{}
-	}, capabilities.CatalogerEntry{Ecosystem: "marker"})
+	}, DefaultLazyPackageCatalogerConfig().WithCapabilities(capabilities.CatalogerEntry{Ecosystem: "marker"}))
 	config := syft.DefaultCreateSBOMConfig().
 		WithCatalogers(pkgcataloging.NewCatalogerReference(lazy, []string{"marker"})).
 		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("python", "marker")).

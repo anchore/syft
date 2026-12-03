@@ -138,16 +138,16 @@ type lazyPackageCataloger struct {
 	once func() (pkg.Cataloger, error)
 }
 
-// LazyPackageCataloger is a decorator that returns a package cataloger that answers Name (and Capabilities, when an
-// entry is given) without constructing anything and only calls the factory when Catalog is called. Only the first
-// entry is used.
-func LazyPackageCataloger(name string, factory func() pkg.Cataloger, entry ...capabilities.CatalogerEntry) pkg.Cataloger {
-	l := &lazyPackageCataloger{name: name, factory: factory}
-	if len(entry) > 0 {
-		e := internalcaps.CloneCatalogerEntry(entry[0])
-		l.entry = &e
-	}
-	return l
+// LazyPackageCataloger is a decorator that returns a package cataloger that answers Name without constructing anything
+// and only calls the factory when Catalog is called.
+func LazyPackageCataloger(name string, factory func() pkg.Cataloger) pkg.Cataloger {
+	return &lazyPackageCataloger{name: name, factory: factory}
+}
+
+// DescribedLazyPackageCataloger is LazyPackageCataloger that also answers Capabilities, from a copy of the given entry.
+func DescribedLazyPackageCataloger(name string, entry capabilities.CatalogerEntry, factory func() pkg.Cataloger) pkg.Cataloger {
+	e := internalcaps.CloneCatalogerEntry(entry)
+	return &lazyPackageCataloger{name: name, factory: factory, entry: &e}
 }
 
 func (l *lazyPackageCataloger) Name() string {

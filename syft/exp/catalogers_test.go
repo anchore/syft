@@ -42,7 +42,7 @@ func TestSelectedPackageCatalogersDoesNotConstructCatalogers(t *testing.T) {
 	lazy := LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger {
 		constructed++
 		return taskTestCataloger{name: "custom-cataloger"}
-	})
+	}, nil)
 	config := syft.DefaultCreateSBOMConfig().
 		WithCatalogers(pkgcataloging.NewCatalogerReference(lazy, []string{"custom"})).
 		WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("directory", "custom"))
@@ -274,12 +274,14 @@ func TestSelectedPackageCatalogerCapabilitiesIncludesSelfDescribed(t *testing.T)
 func TestSelectedPackageCatalogerCapabilitiesDescribesLazyWithEntry(t *testing.T) {
 	entry := capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme", Selectors: []string{"wrong-selector"}, PackageTypes: []string{"acme-pkg"}}
 	constructed := 0
+	cfg := DefaultLazyPackageCatalogerConfig().WithCapabilities(entry)
 	lazy := LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger {
 		constructed++
 		return taskTestCataloger{name: "custom-cataloger"}
-	}, entry)
-	// the cataloger keeps its own copy of the entry
+	}, cfg)
+	// neither the entry nor the config is shared with the cataloger
 	entry.PackageTypes[0] = "changed"
+	cfg.WithCapabilities(capabilities.CatalogerEntry{Ecosystem: "changed"})
 
 	config := syft.DefaultCreateSBOMConfig().
 		WithoutCatalogers().
@@ -332,13 +334,13 @@ func TestPackageCatalogerCapabilities(t *testing.T) {
 			cataloger: taskTestCataloger{name: "python-package-cataloger"},
 		},
 		{
-			name:      "lazy cataloger without an entry",
-			cataloger: LazyPackageCataloger("python-package-cataloger", func() pkg.Cataloger { return nil }),
+			name:      "lazy cataloger without capabilities",
+			cataloger: LazyPackageCataloger("python-package-cataloger", func() pkg.Cataloger { return nil }, nil),
 		},
 		{
-			name: "lazy cataloger with an entry",
+			name: "lazy cataloger with capabilities",
 			cataloger: LazyPackageCataloger("custom-cataloger", func() pkg.Cataloger { return nil },
-				capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme"}),
+				DefaultLazyPackageCatalogerConfig().WithCapabilities(capabilities.CatalogerEntry{Name: "wrong-name", Ecosystem: "acme"})),
 			wantEcosystem: "acme",
 			wantOK:        true,
 		},

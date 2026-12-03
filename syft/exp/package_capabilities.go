@@ -21,7 +21,7 @@ func AllPackageCatalogerCapabilities() ([]capabilities.CatalogerEntry, error) {
 // PackageCatalogerCapabilities describes the given package cataloger without constructing it, if it implements
 // capabilities.Provider. Every cataloger returned by SelectedPackageCatalogers does: syft's own catalogers answer from
 // their capabilities.yaml entry, and catalogers added with CreateSBOMConfig.WithCatalogers answer only if they
-// implement capabilities.Provider themselves (as a LazyPackageCataloger created with an entry does). Anything else returns false. The entry is always reported under the
+// implement capabilities.Provider themselves (as a LazyPackageCataloger configured WithCapabilities does). Anything else returns false. The entry is always reported under the
 // cataloger's name.
 func PackageCatalogerCapabilities(c pkg.Cataloger) (capabilities.CatalogerEntry, bool) {
 	p, ok := c.(capabilities.Provider)

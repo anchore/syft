@@ -12,19 +12,42 @@ import (
 	"github.com/anchore/syft/syft/source"
 )
 
+// LazyPackageCatalogerConfig holds the optional settings for LazyPackageCataloger. Build it with
+// DefaultLazyPackageCatalogerConfig and its With methods; the fields are unexported so that only the builders, which
+// keep the config valid, can set them.
+type LazyPackageCatalogerConfig struct {
+	capabilities *capabilities.CatalogerEntry
+}
+
+// DefaultLazyPackageCatalogerConfig returns a config with nothing set, the same as passing nil to LazyPackageCataloger.
+func DefaultLazyPackageCatalogerConfig() *LazyPackageCatalogerConfig {
+	return &LazyPackageCatalogerConfig{}
+}
+
+// WithCapabilities describes the cataloger with a copy of the given entry, so it implements capabilities.Provider
+// (reported under the cataloger's name) without being constructed.
+func (c *LazyPackageCatalogerConfig) WithCapabilities(entry capabilities.CatalogerEntry) *LazyPackageCatalogerConfig {
+	e := internalcaps.CloneCatalogerEntry(entry)
+	c.capabilities = &e
+	return c
+}
+
 // LazyPackageCataloger returns a package cataloger that answers Name without constructing anything. Add it to a scan
 // like any other cataloger, e.g. with
 // CreateSBOMConfig.WithCatalogers(pkgcataloging.NewCatalogerReference(LazyPackageCataloger(...), tags)), so that
 // listing and describing the configured catalogers never constructs it.
 //
-// An optional entry describes the cataloger (it implements capabilities.Provider, reported under name); without one
-// it is listed but not described. Only the first entry is used, and it is copied.
+// The config is optional (nil means nothing set) and is read once here, so changing it afterwards does not affect the
+// returned cataloger. Without capabilities in the config the cataloger is listed but not described.
 //
 // Within a scan the factory is called once, on first use, and that instance is reused for the scan root and every
 // nested archive, so a cataloger that keeps state must not assume a fresh instance per archive. Each scan constructs
 // its own. Calling Catalog directly, outside a scan, calls the factory every time.
-func LazyPackageCataloger(name string, factory func() pkg.Cataloger, entry ...capabilities.CatalogerEntry) pkg.Cataloger {
-	return task.LazyPackageCataloger(name, factory, entry...)
+func LazyPackageCataloger(name string, factory func() pkg.Cataloger, cfg *LazyPackageCatalogerConfig) pkg.Cataloger {
+	if cfg != nil && cfg.capabilities != nil {
+		return task.DescribedLazyPackageCataloger(name, *cfg.capabilities, factory)
+	}
+	return task.LazyPackageCataloger(name, factory)
 }
 
 // SelectedPackageCatalogers returns the package catalogers (not yet constructed) a scan of the given source would run
@@ -61,7 +84,7 @@ func ListPackageCatalogers(config *syft.CreateSBOMConfig, src source.Description
 // SelectedPackageCatalogerCapabilities returns the capabilities of the package catalogers a scan of the given source
 // would run with this configuration, sorted by name. Entries are the capability definitions as written: conditions
 // (e.g. "only when network access is enabled") are not evaluated against the config. Catalogers that can't be
-// described (custom catalogers that don't implement capabilities.Provider, or lazy ones created without an entry) are
+// described (custom catalogers that don't implement capabilities.Provider, or lazy ones without capabilities in their config) are
 // omitted; ListPackageCatalogers includes them. See SelectedPackageCatalogers for what the source needs to contain.
 func SelectedPackageCatalogerCapabilities(config *syft.CreateSBOMConfig, src source.Description) ([]capabilities.CatalogerEntry, error) {
 	selected, err := SelectedPackageCatalogers(config, src)
