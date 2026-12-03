@@ -7,15 +7,69 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wagoodman/go-progress"
 
 	"github.com/anchore/syft/internal/archive"
+	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/internal/testutils"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/cpe"
+	"github.com/anchore/syft/syft/event/monitor"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
+	"github.com/anchore/syft/syft/sbom"
 )
+
+func TestDefaultPackageTaskFactoriesDescribeConstructedTasks(t *testing.T) {
+	cfg := DefaultCatalogingFactoryConfig()
+
+	for _, factory := range DefaultPackageTaskFactories() {
+		t.Run(factory.Name(), func(t *testing.T) {
+			packageFactory, ok := factory.(PackageFactory)
+			require.True(t, ok)
+
+			lazy, ok := packageFactory.PackageCataloger(cfg).(*selectablePackageCataloger).cataloger.(*lazyPackageCataloger)
+			require.True(t, ok)
+			cataloger, err := lazy.construct()
+			require.NoError(t, err)
+			assert.Equal(t, factory.Name(), cataloger.Name())
+
+			tsk := factory.Task(cfg)
+			require.NotNil(t, tsk)
+			assert.Equal(t, factory.Name(), tsk.Name())
+
+			selector, ok := tsk.(Selector)
+			require.True(t, ok)
+			assert.ElementsMatch(t, factory.Selectors(), selector.Selectors())
+		})
+	}
+}
+
+func TestPackageFactoryTaskDoesNotConstructCataloger(t *testing.T) {
+	constructed := 0
+	factory := newPackageTaskFactory("test-cataloger", func(CatalogingFactoryConfig) pkg.Cataloger {
+		constructed++
+		return nil
+	})
+
+	tsk := factory.Task(DefaultCatalogingFactoryConfig())
+
+	require.NotNil(t, tsk)
+	assert.Equal(t, "test-cataloger", tsk.Name())
+	assert.Zero(t, constructed)
+}
+
+func TestPackageTaskErrorsOnNilCataloger(t *testing.T) {
+	factory := newPackageTaskFactory("nil-cataloger", func(CatalogingFactoryConfig) pkg.Cataloger {
+		return nil
+	})
+
+	err := RunTask(context.Background(), factory.Task(DefaultCatalogingFactoryConfig()), nil, sbomsync.NewBuilder(&sbom.SBOM{}), &monitor.TaskProgress{
+		Manual: progress.NewManual(-1),
+	})
+	require.ErrorContains(t, err, `package cataloger "nil-cataloger" factory returned a nil cataloger`)
+}
 
 func Test_hasAuthoritativeCPE(t *testing.T) {
 	tests := []struct {
