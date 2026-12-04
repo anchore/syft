@@ -123,6 +123,68 @@ func TestParseStackLock(t *testing.T) {
 				SnapshotURL: url,
 			},
 		},
+		{
+			Name:      "kore",
+			Version:   "0.60.0.0",
+			PURL:      "pkg:hackage/kore@0.60.0.0",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlLockEntry{
+				PkgHash:     "30a502eda589be5af735b1b59760ce3e0235c0cae8961978a46b3564dd8db32b",
+				SnapshotURL: url,
+			},
+		},
+	}
+
+	// TODO: relationships are not under test yet
+	var expectedRelationships []artifact.Relationship
+
+	pkgtest.TestFileParser(t, fixture, parseStackLock, expectedPkgs, expectedRelationships)
+}
+
+func TestParseStackLockGitDeps(t *testing.T) {
+	url := "https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/lts/19/14.yaml"
+	fixture := "testdata/stack-github.yaml.lock"
+	locationSet := file.NewLocationSet(file.NewLocation(fixture))
+
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "text-builder",
+			Version:   "0.6.7",
+			PURL:      "pkg:hackage/text-builder@0.6.7",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlLockEntry{
+				PkgHash:     "efbb3e06107e9c8d1cfe85c963938ca9f375a74379af03da3173be4ef5c37bcf",
+				SnapshotURL: url,
+			},
+		},
+		{
+			Name:      "postgresql-libpq",
+			Version:   "0.9.4.3",
+			PURL:      "pkg:hackage/postgresql-libpq@0.9.4.3",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlLockEntry{
+				PkgHash:     "0df271e48af32eb8292a45301af45e114110d54099ee73dbc609d39770e8175e",
+				SnapshotURL: url,
+			},
+		},
+		{
+			Name:      "some-package",
+			Version:   "1.2.3",
+			PURL:      "pkg:hackage/some-package@1.2.3",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlLockEntry{
+				PkgHash:     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				SnapshotURL: url,
+			},
+		},
 	}
 
 	// TODO: relationships are not under test yet
