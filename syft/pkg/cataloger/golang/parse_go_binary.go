@@ -185,7 +185,7 @@ func (c *goBinaryCataloger) buildGoPkgInfo(ctx context.Context, resolver file.Re
 	}
 
 	if missingMainModule(mod) {
-		mod.Main = createMainModuleFromPath(mod)
+		mod.Main = c.createMainModuleFromPath(mod)
 	}
 
 	symbolsByModule, stdlibSymbols := moduleSymbols(mod.symbols, &mod.Main, mod.Deps)
@@ -354,13 +354,22 @@ func extractVersionFromContents(reader io.Reader) string {
 	return ""
 }
 
-func extractVersionFromLDFlags(ldflags string, maimModule string) (majorVersion string, fullVersion string) {
+func compileLDFlagsVersionPattern(mainModule string, pattern *regexp.Regexp) *regexp.Regexp {
+	modulePrefix := `[^\s"'=]*/[^\s"'=]*`
+	if mainModule != "" {
+		modulePrefix = fmt.Sprintf(`%s(?:/[^\s"'=]*)?`, regexp.QuoteMeta(mainModule))
+	}
+
+	return regexp.MustCompile(fmt.Sprintf(`(?:^|[\s"'=])(?P<pkg>main|%s)%s`, modulePrefix, pattern.String()))
+}
+
+func extractVersionFromLDFlags(ldflags string, mainModule string) (majorVersion string, fullVersion string) {
 	if ldflags == "" {
 		return "", ""
 	}
 
 	for _, pattern := range knownBuildFlagPatterns {
-		newPattern := regexp.MustCompile(fmt.Sprintf(`(main|%s\/[^\s]*)%s`, strings.ReplaceAll(maimModule, "/", "\\/"), pattern.String()))
+		newPattern := compileLDFlagsVersionPattern(mainModule, pattern)
 		groups := internal.MatchNamedCaptureGroups(newPattern, ldflags)
 		v, ok := groups["version"]
 
@@ -386,8 +395,12 @@ func extractVersionFromLDFlags(ldflags string, maimModule string) (majorVersion 
 }
 
 func getGOARCH(settings []debug.BuildSetting) string {
+	return getBuildSetting(settings, goArch)
+}
+
+func getBuildSetting(settings []debug.BuildSetting, key string) string {
 	for _, s := range settings {
-		if s.Key == goArch {
+		if s.Key == key {
 			return s.Value
 		}
 	}
@@ -468,7 +481,7 @@ func getExperimentsFromVersion(version string) (string, []string) {
 	return version, experiments
 }
 
-func createMainModuleFromPath(existing *extendedBuildInfo) debug.Module {
+func (c *goBinaryCataloger) createMainModuleFromPath(existing *extendedBuildInfo) debug.Module {
 	// search for a main module candidate within the dependencies
 	var mainModuleCandidates []debug.Module
 	var usedIndex int
@@ -488,11 +501,223 @@ func createMainModuleFromPath(existing *extendedBuildInfo) debug.Module {
 		return mainModuleCandidates[0]
 	}
 
+	// When buildinfo only records the main package path (for example GOPATH / GO111MODULE=off
+	// builds where Main is empty), a version injected via -ldflags often targets a sibling
+	// package under the module root (e.g. main package "github.com/docker/cli/cmd/docker" with
+	// "-X github.com/docker/cli/cli/version.Version=29.9.3"). Infer the enclosing module root
+	// when -ldflags parsing is enabled and confirms it.
+	mainPath := existing.Path
+	if c.mainModuleVersion.FromLDFlags {
+		mainPath = inferMainModulePathFromLDFlags(existing.Path, existing.Settings, existing.Deps)
+	}
+
 	// otherwise craft a main module from the path (a bit of a cop out, but allows us to have a main module)
 	return debug.Module{
-		Path:    existing.Path,
+		Path:    mainPath,
 		Version: devel,
 	}
+}
+
+func inferMainModulePathFromLDFlags(pkgPath string, settings []debug.BuildSetting, deps []*debug.Module) string {
+	ldflags := getBuildSetting(settings, "-ldflags")
+	if pkgPath == "" || ldflags == "" {
+		return pkgPath
+	}
+
+	parts := strings.Split(pkgPath, "/")
+	minSegments := minModuleRootSegments(parts)
+	if minSegments == 0 {
+		return pkgPath
+	}
+
+	// Do not walk out of a vendored dependency into the enclosing repository or a bare host/org.
+	if vendorIdx := lastIndexFrom(parts, "vendor", minSegments); vendorIdx >= 0 {
+		vendoredMin := minModuleRootSegments(parts[vendorIdx+1:])
+		if vendoredMin == 0 {
+			return pkgPath
+		}
+		minSegments = vendorIdx + 1 + vendoredMin
+	}
+	if len(parts) <= minSegments {
+		return pkgPath
+	}
+
+	// Scan ldflags once against the widest allowed module root rather than per ancestor segment.
+	matchedPkgs := matchedVersionPackagesInLDFlags(ldflags, strings.Join(parts[:minSegments], "/"))
+	if len(matchedPkgs) == 0 || matchesPackageOrMain(matchedPkgs, pkgPath) {
+		return pkgPath
+	}
+
+	// Ignore version flags targeting packages owned by existing dependencies.
+	matchedPkgs = excludeDepOwnedPackages(matchedPkgs, deps)
+	if len(matchedPkgs) == 0 {
+		return pkgPath
+	}
+
+	for i := len(parts) - 1; i >= minSegments; i-- {
+		candidate := strings.Join(parts[:i], "/")
+		if hasDepWithPath(deps, candidate) {
+			return pkgPath
+		}
+		if isSkippedModulePrefix(parts, minSegments, i) || !matchesPackagePath(matchedPkgs, candidate) {
+			continue
+		}
+		return candidate
+	}
+
+	return pkgPath
+}
+
+func matchedVersionPackagesInLDFlags(ldflags, minRoot string) []string {
+	var pkgs []string
+	for _, pattern := range knownBuildFlagPatterns {
+		re := compileLDFlagsVersionPattern(minRoot, pattern)
+		pkgIdx := re.SubexpIndex("pkg")
+		verIdx := re.SubexpIndex("version")
+		for _, match := range re.FindAllStringSubmatch(ldflags, -1) {
+			if match[verIdx] != "" {
+				pkgs = append(pkgs, match[pkgIdx])
+			}
+		}
+	}
+
+	return pkgs
+}
+
+func matchesPackageOrMain(matchedPkgs []string, pkgPath string) bool {
+	if slices.Contains(matchedPkgs, mainPackage) {
+		return true
+	}
+
+	return matchesPackagePath(matchedPkgs, pkgPath)
+}
+
+func matchesPackagePath(matchedPkgs []string, candidate string) bool {
+	for _, p := range matchedPkgs {
+		if isPathWithinModule(p, candidate) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func excludeDepOwnedPackages(pkgs []string, deps []*debug.Module) []string {
+	if len(deps) == 0 {
+		return pkgs
+	}
+	var filtered []string
+	for _, p := range pkgs {
+		if !isOwnedByDep(p, deps) {
+			filtered = append(filtered, p)
+		}
+	}
+
+	return filtered
+}
+
+func isOwnedByDep(pkgPath string, deps []*debug.Module) bool {
+	for _, dep := range deps {
+		if dep == nil {
+			continue
+		}
+		if isPathWithinModule(pkgPath, dep.Path) {
+			return true
+		}
+		if dep.Replace != nil && !strings.HasPrefix(dep.Replace.Path, ".") && !strings.HasPrefix(dep.Replace.Path, "/") && isPathWithinModule(pkgPath, dep.Replace.Path) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func isPathWithinModule(pkgPath, modPath string) bool {
+	return modPath != "" && (pkgPath == modPath || strings.HasPrefix(pkgPath, modPath+"/"))
+}
+
+// minModuleRootSegments returns the minimum number of slash-separated path segments required for a
+// valid Go module root under the path's host, or 0 when the path is not a valid domain-qualified path.
+func minModuleRootSegments(parts []string) int {
+	if !isValidDomainModulePath(parts) {
+		return 0
+	}
+
+	switch strings.ToLower(parts[0]) {
+	case "github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "gitea.com", "git.sr.ht", "sr.ht":
+		return 3
+	case "dev.azure.com":
+		if len(parts) >= 4 && parts[3] == "_git" {
+			return 5
+		}
+		return 4
+	case "golang.org":
+		if parts[1] == "x" {
+			return 3
+		}
+		return 2
+	case "gopkg.in":
+		// gopkg.in/pkg.vN has 2 segments; gopkg.in/user/pkg.vN has 3 segments
+		if strings.Contains(parts[1], ".") {
+			return 2
+		}
+		return 3
+	default:
+		return 2
+	}
+}
+
+func isValidDomainModulePath(parts []string) bool {
+	if len(parts) < 2 {
+		return false
+	}
+	host := parts[0]
+	if !strings.Contains(host, ".") || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.Contains(host, "..") {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || p == "." || p == ".." || strings.ContainsAny(p, " \t\n\r\"'=") {
+			return false
+		}
+	}
+
+	return true
+}
+
+func isSkippedModulePrefix(parts []string, minSegments, end int) bool {
+	// "cmd" is only skipped as a trailing segment (cmd/<tool> can be a submodule root),
+	// whereas "internal" is never a valid module root or parent of one inside a repository.
+	if parts[end-1] == "cmd" && end-1 >= minSegments {
+		return true
+	}
+
+	return slices.Contains(parts[minSegments:end], "internal")
+}
+
+func lastIndexFrom(parts []string, target string, start int) int {
+	for i := len(parts) - 1; i >= start; i-- {
+		if parts[i] == target {
+			return i
+		}
+	}
+
+	return -1
+}
+
+func hasDepWithPath(deps []*debug.Module, path string) bool {
+	for _, dep := range deps {
+		if dep == nil {
+			continue
+		}
+		if dep.Path == path {
+			return true
+		}
+		if dep.Replace != nil && !strings.HasPrefix(dep.Replace.Path, ".") && !strings.HasPrefix(dep.Replace.Path, "/") && dep.Replace.Path == path {
+			return true
+		}
+	}
+
+	return false
 }
 
 func ensurePrefix(s, prefix string) string {
