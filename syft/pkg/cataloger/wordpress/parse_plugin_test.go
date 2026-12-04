@@ -38,6 +38,29 @@ func TestParseWordpressPluginFiles(t *testing.T) {
 	pkgtest.TestFileParser(t, fixture, parseWordpressPluginFiles, []pkg.Package{expectedPkg}, nil)
 }
 
+func TestParseWordpressPluginFiles_spdxLicense(t *testing.T) {
+	fixture := "testdata/plugins/example-plugin/example-plugin.php"
+	locations := file.NewLocationSet(file.NewLocation(fixture))
+	ctx := context.TODO()
+	var expectedPkg = pkg.Package{
+		Name:      "Example Plugin",
+		Version:   "1.2.3",
+		Locations: locations,
+		Type:      pkg.WordpressPluginPkg,
+		Licenses: pkg.NewLicenseSet(
+			pkg.NewLicenseFromLocationsWithContext(ctx, "GPL-2.0-or-later"),
+		),
+		Language: pkg.PHP,
+		Metadata: pkg.WordpressPluginEntry{
+			PluginInstallDirectory: "example-plugin",
+			Author:                 "Example Author",
+			AuthorURI:              "https://example.com/",
+		},
+	}
+
+	pkgtest.TestFileParser(t, fixture, parseWordpressPluginFiles, []pkg.Package{expectedPkg}, nil)
+}
+
 func Test_extractFields(t *testing.T) {
 	tests := []struct {
 		name string
@@ -53,6 +76,33 @@ func Test_extractFields(t *testing.T) {
 				"license":    "GPLv3",
 				"author":     "MonsterInsights",
 				"author_uri": "https://servmask.com/",
+			},
+		},
+		{
+			name: "SPDX license identifier is kept whole",
+			in:   "Plugin Name: Example\nVersion: 1.0\nLicense: GPL-2.0-or-later\nLicense URI: https://www.gnu.org/licenses/gpl-2.0.html\n",
+			want: map[string]any{
+				"name":    "Example",
+				"version": "1.0",
+				"license": "GPL-2.0-or-later",
+			},
+		},
+		{
+			name: "license with a plus suffix is kept whole",
+			in:   "Plugin Name: Example\nVersion: 1.0\nLicense: GPL-2.0+\n",
+			want: map[string]any{
+				"name":    "Example",
+				"version": "1.0",
+				"license": "GPL-2.0+",
+			},
+		},
+		{
+			name: "free-text license keeps its first word",
+			in:   "Plugin Name: Example\nVersion: 1.0\nLicense: GPLv2 or later\n",
+			want: map[string]any{
+				"name":    "Example",
+				"version": "1.0",
+				"license": "GPLv2",
 			},
 		},
 	}
