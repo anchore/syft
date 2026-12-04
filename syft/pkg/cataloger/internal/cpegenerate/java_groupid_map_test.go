@@ -15,6 +15,7 @@ func TestArtifactIDToGroupID(t *testing.T) {
 		wantOK     bool
 	}{
 		{name: "unconditional entry", artifactID: "ant-antlr", version: "1.10.0", want: "org.apache.ant", wantOK: true},
+		{name: "gradle-core maps to org.gradle", artifactID: "gradle-core", version: "7.1.1", want: "org.gradle", wantOK: true},
 		{name: "unknown artifact", artifactID: "not-a-real-artifact", version: "1.0.0"},
 		{name: "groovy 4 migrates to apache", artifactID: "groovy", version: "4.0.33", want: "org.apache.groovy", wantOK: true},
 		{name: "groovy 3 stays on codehaus", artifactID: "groovy", version: "3.0.22", want: "org.codehaus.groovy", wantOK: true},
