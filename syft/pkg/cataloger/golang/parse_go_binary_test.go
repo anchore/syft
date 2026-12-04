@@ -1074,6 +1074,207 @@ func TestBuildGoPkgInfo(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "infer main module and version from sibling ldflags when main module is missing (docker cli)",
+			mod: &extendedBuildInfo{
+				BuildInfo: &debug.BuildInfo{
+					GoVersion: "go1.26.10",
+					Path:      "github.com/docker/cli/cmd/docker",
+					Settings: []debug.BuildSetting{
+						{
+							Key:   "-ldflags",
+							Value: ` -X "github.com/docker/cli/cli/version.GitCommit=5457199" -X "github.com/docker/cli/cli/version.BuildTime=2026-11-03T21:42:08Z" -X "github.com/docker/cli/cli/version.Version=29.9.3" -linkmode external -extldflags -static`,
+						},
+						{Key: "GOARCH", Value: archDetails},
+						{Key: "GOOS", Value: "linux"},
+						{Key: "GOAMD64", Value: "v1"},
+					},
+				},
+				arch: archDetails,
+			},
+			expected: []pkg.Package{
+				{
+					Name:     "github.com/docker/cli",
+					Language: pkg.Go,
+					Type:     pkg.GoModulePkg,
+					Version:  "v29.9.3",
+					PURL:     "pkg:golang/github.com/docker/cli@v29.9.3",
+					Locations: file.NewLocationSet(
+						file.NewLocationFromCoordinates(
+							file.NewCoordinates("/a-path", "layer-id"),
+						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+					),
+					Metadata: pkg.GolangBinaryBuildinfoEntry{
+						GoCompiledVersion: "go1.26.10",
+						Architecture:      archDetails,
+						BuildSettings: []pkg.KeyValue{
+							{
+								Key:   "-ldflags",
+								Value: ` -X "github.com/docker/cli/cli/version.GitCommit=5457199" -X "github.com/docker/cli/cli/version.BuildTime=2026-11-03T21:42:08Z" -X "github.com/docker/cli/cli/version.Version=29.9.3" -linkmode external -extldflags -static`,
+							},
+							{Key: "GOARCH", Value: archDetails},
+							{Key: "GOOS", Value: "linux"},
+							{Key: "GOAMD64", Value: "v1"},
+						},
+						MainModule: "github.com/docker/cli",
+					},
+				},
+			},
+		},
+		{
+			name: "infer main module and version from sibling ldflags on vanity domain when main module is missing",
+			mod: &extendedBuildInfo{
+				BuildInfo: &debug.BuildInfo{
+					GoVersion: goCompiledVersion,
+					Path:      "k8s.io/kubernetes/cmd/kubectl",
+					Settings: []debug.BuildSetting{
+						{Key: "-ldflags", Value: `-X 'k8s.io/kubernetes/pkg/version.gitVersion=v1.31.0'`},
+						{Key: "GOARCH", Value: archDetails},
+					},
+				},
+				arch: archDetails,
+			},
+			expected: []pkg.Package{
+				{
+					Name:     "k8s.io/kubernetes",
+					Language: pkg.Go,
+					Type:     pkg.GoModulePkg,
+					Version:  "v1.31.0",
+					PURL:     "pkg:golang/k8s.io/kubernetes@v1.31.0",
+					Locations: file.NewLocationSet(
+						file.NewLocationFromCoordinates(
+							file.NewCoordinates("/a-path", "layer-id"),
+						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+					),
+					Metadata: pkg.GolangBinaryBuildinfoEntry{
+						GoCompiledVersion: goCompiledVersion,
+						Architecture:      archDetails,
+						BuildSettings: []pkg.KeyValue{
+							{Key: "-ldflags", Value: `-X 'k8s.io/kubernetes/pkg/version.gitVersion=v1.31.0'`},
+							{Key: "GOARCH", Value: archDetails},
+						},
+						MainModule: "k8s.io/kubernetes",
+					},
+				},
+			},
+		},
+		{
+			name: "do not infer main module across repository boundary when main module is missing",
+			mod: &extendedBuildInfo{
+				BuildInfo: &debug.BuildInfo{
+					GoVersion: goCompiledVersion,
+					Path:      "github.com/foo/baz/cmd/baz",
+					Settings: []debug.BuildSetting{
+						{Key: "-ldflags", Value: `-X github.com/foo/bar/version.Version=1.2.0`},
+						{Key: "GOARCH", Value: archDetails},
+					},
+				},
+				arch: archDetails,
+			},
+			expected: []pkg.Package{
+				{
+					Name:     "github.com/foo/baz/cmd/baz",
+					Language: pkg.Go,
+					Type:     pkg.GoModulePkg,
+					Version:  "",
+					PURL:     "pkg:golang/github.com/foo/baz/cmd/baz",
+					Locations: file.NewLocationSet(
+						file.NewLocationFromCoordinates(
+							file.NewCoordinates("/a-path", "layer-id"),
+						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+					),
+					Metadata: pkg.GolangBinaryBuildinfoEntry{
+						GoCompiledVersion: goCompiledVersion,
+						Architecture:      archDetails,
+						BuildSettings: []pkg.KeyValue{
+							{Key: "-ldflags", Value: `-X github.com/foo/bar/version.Version=1.2.0`},
+							{Key: "GOARCH", Value: archDetails},
+						},
+						MainModule: "github.com/foo/baz/cmd/baz",
+					},
+				},
+			},
+		},
+		{
+			name: "do not rewrite explicit main module from sibling ldflags",
+			mod: &extendedBuildInfo{
+				BuildInfo: &debug.BuildInfo{
+					GoVersion: goCompiledVersion,
+					Path:      "github.com/foo/bar/submod/cmd/tool",
+					Main:      debug.Module{Path: "github.com/foo/bar/submod", Version: devel},
+					Settings: []debug.BuildSetting{
+						{Key: "-ldflags", Value: `-X github.com/foo/bar/version.Version=1.2.3`},
+						{Key: "GOARCH", Value: archDetails},
+					},
+				},
+				arch: archDetails,
+			},
+			expected: []pkg.Package{
+				{
+					Name:     "github.com/foo/bar/submod",
+					Language: pkg.Go,
+					Type:     pkg.GoModulePkg,
+					Version:  "",
+					PURL:     "pkg:golang/github.com/foo/bar/submod",
+					Locations: file.NewLocationSet(
+						file.NewLocationFromCoordinates(
+							file.NewCoordinates("/a-path", "layer-id"),
+						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+					),
+					Metadata: pkg.GolangBinaryBuildinfoEntry{
+						GoCompiledVersion: goCompiledVersion,
+						Architecture:      archDetails,
+						BuildSettings: []pkg.KeyValue{
+							{Key: "-ldflags", Value: `-X github.com/foo/bar/version.Version=1.2.3`},
+							{Key: "GOARCH", Value: archDetails},
+						},
+						MainModule: "github.com/foo/bar/submod",
+					},
+				},
+			},
+		},
+		{
+			name: "do not infer main module from ldflags when FromLDFlags is disabled",
+			cfg: func() *CatalogerConfig {
+				c := DefaultCatalogerConfig()
+				c.MainModuleVersion.FromLDFlags = false
+				return &c
+			}(),
+			mod: &extendedBuildInfo{
+				BuildInfo: &debug.BuildInfo{
+					GoVersion: "go1.26.10",
+					Path:      "github.com/docker/cli/cmd/docker",
+					Settings: []debug.BuildSetting{
+						{Key: "-ldflags", Value: `-X "github.com/docker/cli/cli/version.Version=29.9.3"`},
+						{Key: "GOARCH", Value: archDetails},
+					},
+				},
+				arch: archDetails,
+			},
+			expected: []pkg.Package{
+				{
+					Name:     "github.com/docker/cli/cmd/docker",
+					Language: pkg.Go,
+					Type:     pkg.GoModulePkg,
+					Version:  "",
+					PURL:     "pkg:golang/github.com/docker/cli/cmd/docker",
+					Locations: file.NewLocationSet(
+						file.NewLocationFromCoordinates(
+							file.NewCoordinates("/a-path", "layer-id"),
+						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+					),
+					Metadata: pkg.GolangBinaryBuildinfoEntry{
+						GoCompiledVersion: "go1.26.10",
+						Architecture:      archDetails,
+						BuildSettings: []pkg.KeyValue{
+							{Key: "-ldflags", Value: `-X "github.com/docker/cli/cli/version.Version=29.9.3"`},
+							{Key: "GOARCH", Value: archDetails},
+						},
+						MainModule: "github.com/docker/cli/cmd/docker",
+					},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -1299,6 +1500,35 @@ func Test_extractVersionFromLDFlags(t *testing.T) {
 			wantMajorVersion: "2",
 			wantFullVersion:  "v2.0.0-beta.2.1",
 		},
+		{
+			name:             "version on root package of main module",
+			mainModule:       "github.com/docker/cli",
+			ldflags:          `-X "github.com/docker/cli.Version=29.9.3"`,
+			wantMajorVersion: "29",
+			wantFullVersion:  "v29.9.3",
+		},
+		{
+			name:             "main module with regex metacharacters",
+			mainModule:       "github.com/foo/c++",
+			ldflags:          `-X github.com/foo/c++/version.Version=1.2.3`,
+			wantMajorVersion: "1",
+			wantFullVersion:  "v1.2.3",
+		},
+		{
+			name:       "dot in main module does not match arbitrary character",
+			mainModule: "github.com/foo/bar",
+			ldflags:    `-X githubXcom/foo/bar/version.Version=1.2.3`,
+		},
+		{
+			name:       "does not match main suffix of another identifier",
+			mainModule: "github.com/foo/bar",
+			ldflags:    `-X github.com/other/domain.Version=1.2.3`,
+		},
+		{
+			name:       "does not match module prefix of differently named repo",
+			mainModule: "github.com/foo/bar",
+			ldflags:    `-X github.com/foo/bar-extra/version.Version=1.2.3`,
+		},
 		///////////////////////////////////////////////////////////////////
 		// don't know how to handle these... yet
 		//{
@@ -1323,6 +1553,293 @@ func Test_extractVersionFromLDFlags(t *testing.T) {
 			assert.Equal(t, tt.wantFullVersion, gotFullVersion, "unexpected full version")
 		})
 	}
+}
+
+func Test_inferMainModulePathFromLDFlags(t *testing.T) {
+	tests := []struct {
+		name    string
+		pkgPath string
+		ldflags string
+		deps    []*debug.Module
+		want    string
+	}{
+		{
+			name:    "docker cli sibling package",
+			pkgPath: "github.com/docker/cli/cmd/docker",
+			ldflags: `-X "github.com/docker/cli/cli/version.GitCommit=5457199" -X "github.com/docker/cli/cli/version.Version=29.9.3"`,
+			want:    "github.com/docker/cli",
+		},
+		{
+			name:    "skips intermediate cmd directory to resolve module root",
+			pkgPath: "github.com/org/repo/cmd/tool",
+			ldflags: `-X github.com/org/repo/cmd/shared.Version=1.2.3`,
+			want:    "github.com/org/repo",
+		},
+		{
+			name:    "preserves repository literally named cmd",
+			pkgPath: "github.com/org/cmd/sub/tool",
+			ldflags: `-X github.com/org/cmd/version.Version=1.2.3`,
+			want:    "github.com/org/cmd",
+		},
+		{
+			name:    "skips intermediate internal directory",
+			pkgPath: "github.com/org/repo/internal/cmd/tool",
+			ldflags: `-X github.com/org/repo/internal/version.Version=1.2.3`,
+			want:    "github.com/org/repo",
+		},
+		{
+			name:    "skips nested path under internal directory",
+			pkgPath: "github.com/org/repo/internal/app/cmd/tool",
+			ldflags: `-X github.com/org/repo/internal/app/version.Version=1.2.3`,
+			want:    "github.com/org/repo",
+		},
+		{
+			name:    "preserves repository literally named internal",
+			pkgPath: "github.com/org/internal/cmd/tool",
+			ldflags: `-X github.com/org/internal/version.Version=1.2.3`,
+			want:    "github.com/org/internal",
+		},
+		{
+			name:    "root package version variable on enclosing module",
+			pkgPath: "github.com/org/repo/cmd/tool",
+			ldflags: `-X github.com/org/repo.Version=1.2.3`,
+			want:    "github.com/org/repo",
+		},
+		{
+			name:    "dev.azure.com _git sibling package",
+			pkgPath: "dev.azure.com/org/proj/_git/repoA/cmd/tool",
+			ldflags: `-X dev.azure.com/org/proj/_git/repoA/version.Version=1.2.3`,
+			want:    "dev.azure.com/org/proj/_git/repoA",
+		},
+		{
+			name:    "dev.azure.com _git does not cross repository boundary",
+			pkgPath: "dev.azure.com/org/proj/_git/repoA/cmd/tool",
+			ldflags: `-X dev.azure.com/org/proj/_git/repoB/version.Version=1.2.3`,
+			want:    "dev.azure.com/org/proj/_git/repoA/cmd/tool",
+		},
+		{
+			name:    "vendored binary resolves within vendored module",
+			pkgPath: "github.com/org/repo/vendor/github.com/dep/tool/cmd/tool",
+			ldflags: `-X github.com/org/repo/vendor/github.com/dep/tool/version.Version=3.0.0`,
+			want:    "github.com/org/repo/vendor/github.com/dep/tool",
+		},
+		{
+			name:    "vendored binary does not stop at bare host or cross vendored repo boundary",
+			pkgPath: "github.com/org/repo/vendor/github.com/dep/tool/cmd/tool",
+			ldflags: `-X github.com/org/repo/vendor/github.com/other/pkg/version.Version=3.0.0`,
+			want:    "github.com/org/repo/vendor/github.com/dep/tool/cmd/tool",
+		},
+		{
+			name:    "vendored binary does not cross vendored org boundary",
+			pkgPath: "github.com/org/repo/vendor/github.com/dep/tool/cmd/tool",
+			ldflags: `-X github.com/org/repo/vendor/github.com/dep/other/version.Version=3.0.0`,
+			want:    "github.com/org/repo/vendor/github.com/dep/tool/cmd/tool",
+		},
+		{
+			name:    "vendored binary does not escape into enclosing repository",
+			pkgPath: "github.com/org/repo/vendor/github.com/dep/tool/cmd/tool",
+			ldflags: `-X github.com/org/repo/version.Version=9.9.9`,
+			want:    "github.com/org/repo/vendor/github.com/dep/tool/cmd/tool",
+		},
+		{
+			name:    "preserves repository literally named vendor",
+			pkgPath: "github.com/org/vendor/cmd/tool",
+			ldflags: `-X github.com/org/vendor/version.Version=1.2.3`,
+			want:    "github.com/org/vendor",
+		},
+		{
+			name:    "rejects relative dot path",
+			pkgPath: "./cmd/tool",
+			ldflags: `-X ./cmd/shared.Version=1.2.3`,
+			want:    "./cmd/tool",
+		},
+		{
+			name:    "rejects relative parent path",
+			pkgPath: "../repo/cmd/tool",
+			ldflags: `-X ../repo/version.Version=1.2.3`,
+			want:    "../repo/cmd/tool",
+		},
+		{
+			name:    "rejects dot-prefixed host segment",
+			pkgPath: ".hidden/repo/cmd/tool",
+			ldflags: `-X .hidden/repo/version.Version=1.2.3`,
+			want:    ".hidden/repo/cmd/tool",
+		},
+		{
+			name:    "rejects trailing host dot",
+			pkgPath: "example.com./repo/cmd/tool",
+			ldflags: `-X example.com./repo/version.Version=1.2.3`,
+			want:    "example.com./repo/cmd/tool",
+		},
+		{
+			name:    "rejects consecutive host dots",
+			pkgPath: "a..b/repo/cmd/tool",
+			ldflags: `-X a..b/repo/version.Version=1.2.3`,
+			want:    "a..b/repo/cmd/tool",
+		},
+		{
+			name:    "rejects interior parent traversal segment",
+			pkgPath: "github.com/org/../repo/cmd/tool",
+			ldflags: `-X github.com/org/../repo/version.Version=1.2.3`,
+			want:    "github.com/org/../repo/cmd/tool",
+		},
+		{
+			name:    "rejects segment with whitespace delimiter",
+			pkgPath: "github.com/org/repo/foo bar/cmd/tool",
+			ldflags: `-X github.com/org/repo/version.Version=1.2.3`,
+			want:    "github.com/org/repo/foo bar/cmd/tool",
+		},
+		{
+			name:    "keeps pkgPath when ldflags directly targets pkgPath",
+			pkgPath: "github.com/docker/cli/cmd/docker",
+			ldflags: `-X github.com/docker/cli/cmd/docker.Version=29.9.3`,
+			want:    "github.com/docker/cli/cmd/docker",
+		},
+		{
+			name:    "does not collide with replaced dependency module path",
+			pkgPath: "github.com/docker/cli/cmd/docker",
+			ldflags: `-X "github.com/docker/cli/cli/version.Version=29.9.3"`,
+			deps: []*debug.Module{{
+				Path:    "github.com/old/cli",
+				Version: "v28.0.0",
+				Replace: &debug.Module{Path: "github.com/docker/cli", Version: "v28.0.0"},
+			}},
+			want: "github.com/docker/cli/cmd/docker",
+		},
+		{
+			name:    "does not walk past deeper major-version dependency boundary",
+			pkgPath: "github.com/org/repo/v2/cmd/tool",
+			ldflags: `-X github.com/org/repo/v2/pkg/version.Version=2.1.0`,
+			deps:    []*debug.Module{{Path: "github.com/org/repo/v2", Version: "v2.1.0"}},
+			want:    "github.com/org/repo/v2/cmd/tool",
+		},
+		{
+			name:    "does not walk past deeper monorepo submodule dependency boundary",
+			pkgPath: "github.com/org/monorepo/services/auth/cmd/auth",
+			ldflags: `-X github.com/org/monorepo/services/auth/version.Version=2.0.0`,
+			deps:    []*debug.Module{{Path: "github.com/org/monorepo/services/auth", Version: "v2.0.0"}},
+			want:    "github.com/org/monorepo/services/auth/cmd/auth",
+		},
+		{
+			name:    "does not infer intermediate directory from sibling dependency ldflags",
+			pkgPath: "github.com/org/monorepo/services/auth/cmd/auth",
+			ldflags: `-X github.com/org/monorepo/services/billing/version.Version=3.0.0`,
+			deps:    []*debug.Module{{Path: "github.com/org/monorepo/services/billing", Version: "v3.0.0"}},
+			want:    "github.com/org/monorepo/services/auth/cmd/auth",
+		},
+		{
+			name:    "does not walk above enclosing dependency boundary to match outer ldflags",
+			pkgPath: "github.com/org/monorepo/services/auth/cmd/auth",
+			ldflags: `-X github.com/org/monorepo/version.Version=1.0.0`,
+			deps:    []*debug.Module{{Path: "github.com/org/monorepo/services/auth", Version: "v2.0.0"}},
+			want:    "github.com/org/monorepo/services/auth/cmd/auth",
+		},
+		{
+			name:    "tightest enclosing submodule in monorepo",
+			pkgPath: "github.com/org/monorepo/services/auth/cmd/auth",
+			ldflags: `-X github.com/org/monorepo/services/auth/version.Version=2.0.0`,
+			want:    "github.com/org/monorepo/services/auth",
+		},
+		{
+			name:    "major version module path",
+			pkgPath: "github.com/org/repo/v2/cmd/tool",
+			ldflags: `-X github.com/org/repo/v2/pkg/version.Version=2.1.0`,
+			want:    "github.com/org/repo/v2",
+		},
+		{
+			name:    "vanity domain sibling package",
+			pkgPath: "k8s.io/kubernetes/cmd/kubectl",
+			ldflags: `-X 'k8s.io/kubernetes/pkg/version.gitVersion=v1.31.0'`,
+			want:    "k8s.io/kubernetes",
+		},
+		{
+			name:    "vanity domain does not cross module boundary",
+			pkgPath: "k8s.io/kubectl/cmd/kubectl",
+			ldflags: `-X 'k8s.io/client-go/pkg/version.gitVersion=v1.31.0'`,
+			want:    "k8s.io/kubectl/cmd/kubectl",
+		},
+		{
+			name:    "golang.org/x sibling package",
+			pkgPath: "golang.org/x/tools/cmd/gopls",
+			ldflags: `-X golang.org/x/tools/internal/version.Version=0.16.0`,
+			want:    "golang.org/x/tools",
+		},
+		{
+			name:    "golang.org/x does not cross subrepo boundary",
+			pkgPath: "golang.org/x/tools/cmd/gopls",
+			ldflags: `-X golang.org/x/net/version.Version=0.16.0`,
+			want:    "golang.org/x/tools/cmd/gopls",
+		},
+		{
+			name:    "gopkg.in two-segment module",
+			pkgPath: "gopkg.in/yaml.v3/cmd/tool",
+			ldflags: `-X gopkg.in/yaml.v3/internal.Version=3.0.1`,
+			want:    "gopkg.in/yaml.v3",
+		},
+		{
+			name:    "gopkg.in three-segment user namespace does not cross repo boundary",
+			pkgPath: "gopkg.in/user/pkg.v2/cmd/tool",
+			ldflags: `-X gopkg.in/user/other.v2/version.Version=2.0.0`,
+			want:    "gopkg.in/user/pkg.v2/cmd/tool",
+		},
+		{
+			name:    "github.com does not cross repository boundary",
+			pkgPath: "github.com/foo/baz/cmd/baz",
+			ldflags: `-X github.com/foo/bar/version.Version=1.2.0`,
+			want:    "github.com/foo/baz/cmd/baz",
+		},
+		{
+			name:    "keeps pkgPath when main.Version already matches",
+			pkgPath: "github.com/docker/cli/cmd/docker",
+			ldflags: `-X main.Version=29.9.3`,
+			want:    "github.com/docker/cli/cmd/docker",
+		},
+		{
+			name:    "keeps pkgPath when only non-version ldflags are present",
+			pkgPath: "github.com/docker/cli/cmd/docker",
+			ldflags: `-X "github.com/docker/cli/cli/version.GitCommit=5457199"`,
+			want:    "github.com/docker/cli/cmd/docker",
+		},
+		{
+			name:    "does not collide with existing dependency module path",
+			pkgPath: "github.com/docker/cli/cmd/docker",
+			ldflags: `-X "github.com/docker/cli/cli/version.Version=29.9.3"`,
+			deps:    []*debug.Module{{Path: "github.com/docker/cli", Version: "v28.0.0"}},
+			want:    "github.com/docker/cli/cmd/docker",
+		},
+		{
+			name:    "non-domain command-line-arguments path unchanged",
+			pkgPath: "command-line-arguments",
+			ldflags: `-X github.com/foo/bar/version.Version=1.2.3`,
+			want:    "command-line-arguments",
+		},
+		{
+			name:    "empty ldflags unchanged",
+			pkgPath: "github.com/docker/cli/cmd/docker",
+			ldflags: "",
+			want:    "github.com/docker/cli/cmd/docker",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var settings []debug.BuildSetting
+			if tt.ldflags != "" {
+				settings = append(settings, debug.BuildSetting{Key: "-ldflags", Value: tt.ldflags})
+			}
+			got := inferMainModulePathFromLDFlags(tt.pkgPath, settings, tt.deps)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func Test_inferMainModulePathFromLDFlags_deepPath(t *testing.T) {
+	deepPath := "github.com/org/repo/" + strings.Repeat("a/", 500) + "tool"
+	largeLDFlags := strings.Repeat("-X github.com/other/pkg.Commit=abc123 ", 2000) + `-X github.com/org/repo/version.Version=1.2.3`
+	settings := []debug.BuildSetting{{Key: "-ldflags", Value: largeLDFlags}}
+
+	got := inferMainModulePathFromLDFlags(deepPath, settings, nil)
+	assert.Equal(t, "github.com/org/repo", got)
 }
 
 func Test_extractVersionFromContents(t *testing.T) {
