@@ -1694,6 +1694,61 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			logicalFixture: "opengrep/1.5.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "opengrep",
+				Version:   "1.5.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/opengrep@1.5.0",
+				Locations: locations("opengrep"),
+				Metadata:  metadata("opengrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "opengrep/1.33.1/linux-arm64",
+			expected: pkg.Package{
+				Name:      "opengrep",
+				Version:   "1.33.1",
+				Type:      "binary",
+				PURL:      "pkg:generic/opengrep@1.33.1",
+				Locations: locations("opengrep"),
+				Metadata:  metadata("opengrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "opengrep/2.1.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "opengrep",
+				Version:   "2.1.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/opengrep@2.1.0",
+				Locations: locations("opengrep"),
+				Metadata:  metadata("opengrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "opengrep/2.1.0/linux-arm64",
+			expected: pkg.Package{
+				Name:      "opengrep",
+				Version:   "2.1.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/opengrep@2.1.0",
+				Locations: locations("opengrep"),
+				Metadata:  metadata("opengrep-binary"),
+			},
+		},
+		{
+			logicalFixture: "opengrep-core/1.16.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "opengrep",
+				Version:   "1.16.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/opengrep@1.16.0",
+				Locations: locations("opengrep-core"),
+				Metadata:  metadata("opengrep-binary"),
+			},
+		},
+		{
 			logicalFixture: "haskell-ghc/7.10.3/linux-amd64",
 			expected: pkg.Package{
 				Name:      "haskell/ghc",
