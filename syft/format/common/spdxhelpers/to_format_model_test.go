@@ -1201,6 +1201,8 @@ func Test_otherLicenses(t *testing.T) {
 
 func Test_nestedArchiveFiles(t *testing.T) {
 	top := file.NewCoordinates("/etc/os-release", "sha256:layer")
+	topDigest := file.Digest{Algorithm: "sha1", Value: "1111111111111111111111111111111111111111"}
+	warDigest := file.Digest{Algorithm: "sha1", Value: "2222222222222222222222222222222222222222"}
 	inA := file.Coordinates{RealPath: "/app.war", FullPath: "/app.war!/WEB-INF/lib/a.jar!/META-INF/MANIFEST.MF", FileSystemID: "sha256:layer"}
 	inB := file.Coordinates{RealPath: "/app.war", FullPath: "/app.war!/WEB-INF/lib/b.jar!/odd:na%me.txt", FileSystemID: "sha256:layer"}
 	owned := file.NewCoordinates("/usr/bin/tool", "sha256:layer")
@@ -1223,6 +1225,10 @@ func Test_nestedArchiveFiles(t *testing.T) {
 				Artifacts: sbom.Artifacts{
 					Packages:     pkg.NewCollection(topPkg, nestedPkg),
 					FileMetadata: map[file.Coordinates]file.Metadata{top: {}, inA: {}, inB: {}, owned: {}},
+					FileDigests: map[file.Coordinates][]file.Digest{
+						top: {topDigest},
+						war: {warDigest},
+					},
 				},
 				Relationships: []artifact.Relationship{
 					{From: topPkg, To: owned, Type: artifact.ContainsRelationship},
@@ -1548,4 +1554,265 @@ func Test_toFiles_archiveType(t *testing.T) {
 		"lib/b.jar": {"ARCHIVE"},
 		"c.txt":     {"TEXT"},
 	}, got)
+}
+
+func Test_verificationCodeDigestContract(t *testing.T) {
+	coordinates := file.NewCoordinates("/usr/share/foo/data.txt", "")
+	owned := pkg.Package{
+		Name:      "foo",
+		Version:   "1.0",
+		Type:      pkg.DebPkg,
+		Locations: file.NewLocationSet(file.NewLocation(coordinates.RealPath)),
+	}
+	owned.SetID()
+
+	validA := "1111111111111111111111111111111111111111"
+	validB := "2222222222222222222222222222222222222222"
+
+	tests := []struct {
+		name    string
+		digests []file.Digest
+		want    string
+	}{
+		{
+			name: "sha1 and sha256",
+			digests: []file.Digest{
+				{Algorithm: "sha1", Value: validA},
+				{Algorithm: "sha256", Value: "d78f7198188cd26686ba243a042cbc1deb9866795876310d2eb225807af53372"},
+			},
+			want: "0a05a9e69e5757ac71c75a50418622624f042c97",
+		},
+		{
+			name:    "sha1 empty value",
+			digests: []file.Digest{{Algorithm: "sha1", Value: ""}},
+			want:    "",
+		},
+		{
+			name:    "sha1 too short",
+			digests: []file.Digest{{Algorithm: "sha1", Value: validA[:39]}},
+			want:    "",
+		},
+		{
+			name:    "sha1 non hex",
+			digests: []file.Digest{{Algorithm: "sha1", Value: "g111111111111111111111111111111111111111"}},
+			want:    "",
+		},
+		{
+			name: "first sha1 invalid, second valid",
+			digests: []file.Digest{
+				{Algorithm: "sha1", Value: ""},
+				{Algorithm: "sha1", Value: validA},
+			},
+			want: "0a05a9e69e5757ac71c75a50418622624f042c97",
+		},
+		{
+			name:    "uppercase sha1 is normalized",
+			digests: []file.Digest{{Algorithm: "SHA1", Value: strings.ToUpper(validA)}},
+			want:    "0a05a9e69e5757ac71c75a50418622624f042c97",
+		},
+		{
+			name:    "two sha1 digests picks the first valid",
+			digests: []file.Digest{{Algorithm: "sha1", Value: validA}, {Algorithm: "sha1", Value: validB}},
+			want:    "0a05a9e69e5757ac71c75a50418622624f042c97",
+		},
+		{
+			name:    "sha256 only",
+			digests: []file.Digest{{Algorithm: "sha256", Value: "d78f7198188cd26686ba243a042cbc1deb9866795876310d2eb225807af53372"}},
+			want:    "",
+		},
+		{
+			name: "no digests",
+			want: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			artifacts := sbom.Artifacts{
+				Packages:     pkg.NewCollection(owned),
+				FileMetadata: map[file.Coordinates]file.Metadata{coordinates: {}},
+			}
+			if tt.digests != nil {
+				artifacts.FileDigests = map[file.Coordinates][]file.Digest{coordinates: tt.digests}
+			}
+			s := sbom.SBOM{
+				Source:    source.Description{Name: "dir", Metadata: source.DirectoryMetadata{Path: "/dir"}},
+				Artifacts: artifacts,
+				Relationships: []artifact.Relationship{
+					{From: owned, To: coordinates, Type: artifact.ContainsRelationship},
+				},
+			}
+
+			doc := ToFormatModel(s)
+			var got *spdx.Package
+			for _, p := range doc.Packages {
+				if p.PackageName == "foo" {
+					got = p
+				}
+			}
+			require.NotNil(t, got)
+			assert.True(t, got.FilesAnalyzed, "a package containing files must keep filesAnalyzed=true")
+			if tt.want == "" {
+				assert.Nil(t, got.PackageVerificationCode, "the code must be omitted when a valid SHA1 is unavailable")
+			} else {
+				require.NotNil(t, got.PackageVerificationCode)
+				assert.Equal(t, tt.want, got.PackageVerificationCode.Value)
+			}
+		})
+	}
+}
+
+func Test_rootVerificationCodeRequiresSHA1ForEveryFile(t *testing.T) {
+	f1 := file.NewCoordinates("/etc/os-release", "")
+	f2 := file.NewCoordinates("/usr/share/doc/foo/changelog", "")
+	validA := "1111111111111111111111111111111111111111"
+	validB := "2222222222222222222222222222222222222222"
+
+	tests := []struct {
+		name    string
+		digests map[file.Coordinates][]file.Digest
+		want    string
+	}{
+		{
+			name: "all files have sha1",
+			digests: map[file.Coordinates][]file.Digest{
+				f1: {{Algorithm: "sha1", Value: validA}},
+				f2: {{Algorithm: "sha1", Value: validB}},
+			},
+			want: "059418a39cbb749e88520f86dcaf723f1e86abc1",
+		},
+		{
+			name: "one file lacks sha1",
+			digests: map[file.Coordinates][]file.Digest{
+				f1: {{Algorithm: "sha1", Value: validA}},
+				f2: {{Algorithm: "sha256", Value: "d78f7198188cd26686ba243a042cbc1deb9866795876310d2eb225807af53372"}},
+			},
+			want: "",
+		},
+		{
+			name: "one file has no digest at all",
+			digests: map[file.Coordinates][]file.Digest{
+				f1: {{Algorithm: "sha1", Value: validA}},
+			},
+			want: "",
+		},
+		{
+			name: "no file has sha1",
+			digests: map[file.Coordinates][]file.Digest{
+				f1: {{Algorithm: "sha256", Value: "d78f7198188cd26686ba243a042cbc1deb9866795876310d2eb225807af53372"}},
+				f2: {{Algorithm: "sha256", Value: "e031cfb2240a3ec1a2b8a4fca0f8a4b6e8b4e6a3d1c2b3a4f5e6d7c8b9a0f1e2"}},
+			},
+			want: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := sbom.SBOM{
+				Source: source.Description{Name: "dir", Metadata: source.DirectoryMetadata{Path: "/dir"}},
+				Artifacts: sbom.Artifacts{
+					Packages:     pkg.NewCollection(),
+					FileMetadata: map[file.Coordinates]file.Metadata{f1: {}, f2: {}},
+					FileDigests:  tt.digests,
+				},
+			}
+
+			doc := ToFormatModel(s)
+			root := doc.Packages[len(doc.Packages)-1]
+			assert.True(t, root.FilesAnalyzed, "the root package contains files and must keep filesAnalyzed=true")
+			if tt.want == "" {
+				assert.Nil(t, root.PackageVerificationCode, "a partial code must never be emitted")
+			} else {
+				require.NotNil(t, root.PackageVerificationCode)
+				assert.Equal(t, tt.want, root.PackageVerificationCode.Value)
+			}
+		})
+	}
+}
+
+func Test_sharedFileAndRepeatedDigests(t *testing.T) {
+	shared := file.NewCoordinates("/usr/share/foo/shared.txt", "")
+	alias := file.NewCoordinates("/usr/share/foo/hardlink.txt", "")
+	alias2 := file.NewCoordinates("/usr/share/foo/hardlink2.txt", "")
+	sha1Value := "1111111111111111111111111111111111111111"
+
+	p1 := pkg.Package{Name: "one", Version: "1", Type: pkg.DebPkg}
+	p1.SetID()
+	p2 := pkg.Package{Name: "two", Version: "1", Type: pkg.DebPkg}
+	p2.SetID()
+
+	s := sbom.SBOM{
+		Source: source.Description{Name: "dir", Metadata: source.DirectoryMetadata{Path: "/dir"}},
+		Artifacts: sbom.Artifacts{
+			Packages: pkg.NewCollection(p1, p2),
+			FileMetadata: map[file.Coordinates]file.Metadata{
+				shared: {},
+				alias:  {},
+				alias2: {},
+			},
+			FileDigests: map[file.Coordinates][]file.Digest{
+				shared: {{Algorithm: "sha1", Value: sha1Value}},
+				alias:  {{Algorithm: "sha1", Value: sha1Value}},
+				alias2: {{Algorithm: "sha1", Value: sha1Value}},
+			},
+		},
+		Relationships: []artifact.Relationship{
+			{From: p1, To: shared, Type: artifact.ContainsRelationship},
+			{From: p2, To: shared, Type: artifact.ContainsRelationship},
+		},
+	}
+
+	doc := ToFormatModel(s)
+	byName := map[string]*spdx.Package{}
+	for _, p := range doc.Packages {
+		byName[p.PackageName] = p
+	}
+	for _, name := range []string{"one", "two"} {
+		p := byName[name]
+		require.NotNil(t, p)
+		assert.True(t, p.FilesAnalyzed)
+		require.NotNil(t, p.PackageVerificationCode, "a file shared by two packages must yield a code for each")
+		assert.Equal(t, "0a05a9e69e5757ac71c75a50418622624f042c97", p.PackageVerificationCode.Value)
+	}
+
+	// the root package contains both top-level files, including the hardlink alias,
+	// and the code algorithm counts each file separately
+	root := doc.Packages[len(doc.Packages)-1]
+	require.NotNil(t, root.PackageVerificationCode)
+	assert.Equal(t, "ad20779ed7c428ee10031139c12aa0a2f44b78b2", root.PackageVerificationCode.Value)
+}
+
+func Test_multiplePackagesPartialAvailability(t *testing.T) {
+	valid := file.NewCoordinates("/usr/share/one/data.txt", "")
+	invalid := file.NewCoordinates("/usr/share/two/data.txt", "")
+	p1 := pkg.Package{Name: "one", Version: "1", Type: pkg.DebPkg}
+	p1.SetID()
+	p2 := pkg.Package{Name: "two", Version: "1", Type: pkg.DebPkg}
+	p2.SetID()
+
+	s := sbom.SBOM{
+		Source: source.Description{Name: "dir", Metadata: source.DirectoryMetadata{Path: "/dir"}},
+		Artifacts: sbom.Artifacts{
+			Packages:     pkg.NewCollection(p1, p2),
+			FileMetadata: map[file.Coordinates]file.Metadata{valid: {}, invalid: {}},
+			FileDigests: map[file.Coordinates][]file.Digest{
+				valid:   {{Algorithm: "sha1", Value: "1111111111111111111111111111111111111111"}},
+				invalid: {{Algorithm: "sha256", Value: "d78f7198188cd26686ba243a042cbc1deb9866795876310d2eb225807af53372"}},
+			},
+		},
+		Relationships: []artifact.Relationship{
+			{From: p1, To: valid, Type: artifact.ContainsRelationship},
+			{From: p2, To: invalid, Type: artifact.ContainsRelationship},
+		},
+	}
+
+	doc := ToFormatModel(s)
+	byName := map[string]*spdx.Package{}
+	for _, p := range doc.Packages {
+		byName[p.PackageName] = p
+	}
+	require.NotNil(t, byName["one"].PackageVerificationCode)
+	assert.Equal(t, "0a05a9e69e5757ac71c75a50418622624f042c97", byName["one"].PackageVerificationCode.Value)
+	assert.True(t, byName["two"].FilesAnalyzed)
+	assert.Nil(t, byName["two"].PackageVerificationCode)
 }

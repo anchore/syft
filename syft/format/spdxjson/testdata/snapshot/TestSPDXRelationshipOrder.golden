@@ -19,7 +19,7 @@
    "versionInfo": "1.0.1",
    "supplier": "NOASSERTION",
    "downloadLocation": "NOASSERTION",
-   "filesAnalyzed": false,
+   "filesAnalyzed": true,
    "sourceInfo": "acquired package info from installed python package manifest file: /somefile-1.txt",
    "licenseConcluded": "NOASSERTION",
    "licenseDeclared": "MIT",
