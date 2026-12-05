@@ -411,6 +411,51 @@ func Test_groupIDsFromJavaPackage(t *testing.T) {
 			expects: []string{"org.apache.groovy"},
 		},
 		{
+			// pom-less hibernate-commons-annotations 4+ jars ship Implementation-Vendor-Id: org.hibernate
+			// and (on 5.x) Bundle-SymbolicName: org.hibernate.common.hibernate-commons-annotations.
+			// See https://github.com/anchore/syft/issues/5522
+			name: "hibernate-commons-annotations 5 without pom metadata",
+			pkg: pkg.Package{
+				Name:    "hibernate-commons-annotations",
+				Version: "5.1.2.Final",
+				Metadata: pkg.JavaArchive{
+					Manifest: &pkg.JavaManifest{
+						Main: []pkg.KeyValue{
+							{Key: "Implementation-Vendor-Id", Value: "org.hibernate"},
+							{Key: "Bundle-SymbolicName", Value: "org.hibernate.common.hibernate-commons-annotations"},
+							{Key: "Automatic-Module-Name", Value: "org.hibernate.commons.annotations"},
+						},
+					},
+				},
+			},
+			expects: []string{"org.hibernate.common"},
+		},
+		{
+			name: "hibernate-commons-annotations 7 without pom metadata",
+			pkg: pkg.Package{
+				Name:    "hibernate-commons-annotations",
+				Version: "7.0.3.Final",
+				Metadata: pkg.JavaArchive{
+					Manifest: &pkg.JavaManifest{
+						Main: []pkg.KeyValue{
+							{Key: "Implementation-Vendor-Id", Value: "org.hibernate"},
+							{Key: "Main-Class", Value: "org.hibernate.Version"},
+						},
+					},
+				},
+			},
+			expects: []string{"org.hibernate.common"},
+		},
+		{
+			name: "hibernate-commons-annotations 3 without pom metadata",
+			pkg: pkg.Package{
+				Name:     "hibernate-commons-annotations",
+				Version:  "3.3.0.ga",
+				Metadata: pkg.JavaArchive{Manifest: &pkg.JavaManifest{}},
+			},
+			expects: []string{"org.hibernate"},
+		},
+		{
 			name: "no manifest or pom info",
 			pkg: pkg.Package{
 				Metadata: pkg.JavaArchive{},
