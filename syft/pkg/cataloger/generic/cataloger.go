@@ -63,6 +63,9 @@ func (c *Cataloger) WithParserByGlobs(parser Parser, globs ...string) *Cataloger
 	c.requesters = append(c.requesters,
 		func(resolver file.Resolver, _ Environment) []request {
 			var requests []request
+			// One path can satisfy more than one glob in this set. Parse each file once
+			// so the same document is not emitted twice.
+			seen := make(map[file.Coordinates]struct{})
 			for _, g := range globs {
 				log.WithFields("glob", g).Trace("searching for paths matching glob")
 
@@ -71,7 +74,7 @@ func (c *Cataloger) WithParserByGlobs(parser Parser, globs ...string) *Cataloger
 					log.Debugf("unable to process glob=%q: %+v", g, err)
 					continue
 				}
-				requests = append(requests, makeRequests(parser, matches)...)
+				requests = append(requests, makeRequests(parser, unseenLocations(seen, matches))...)
 			}
 			return requests
 		},
@@ -153,6 +156,19 @@ func (c *Cataloger) WithResolvingProcessors(processors ...ResolvingProcessor) *C
 func (c *Cataloger) WithChecks(checks ...func() error) *Cataloger {
 	c.checks = append(c.checks, checks...)
 	return c
+}
+
+// unseenLocations returns matches whose coordinates have not already been selected.
+func unseenLocations(seen map[file.Coordinates]struct{}, matches []file.Location) []file.Location {
+	out := make([]file.Location, 0, len(matches))
+	for _, match := range matches {
+		if _, ok := seen[match.Coordinates]; ok {
+			continue
+		}
+		seen[match.Coordinates] = struct{}{}
+		out = append(out, match)
+	}
+	return out
 }
 
 func makeRequests(parser Parser, locations []file.Location) []request {
