@@ -51,6 +51,8 @@ syft alpine:latest
 syft ./my-project
 ```
 
+To scan a package from the Snap Store, use `syft snap:openstack`. Syft uses the store's advertised default track when the request omits a track. To select a track explicitly, use a channel such as `snap:openstack@2024.1/stable`.
+
 To get an SBOM, specify one or more output formats:
 
 ```bash

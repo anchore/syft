@@ -471,6 +471,56 @@ func TestSnapcraftClient_GetSnapDownloadURL(t *testing.T) {
 	}
 }
 
+func TestSnapcraftClient_GetSnapDownloadURL_DefaultTrack(t *testing.T) {
+	const latestURL = "https://example.com/lxd_1.snap"
+	const defaultURL = "https://example.com/lxd_2.snap"
+	const olderURL = "https://example.com/lxd_3.snap"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{
+			"default-track": "6",
+			"channel-map": [
+				{"channel": {"name": "stable", "architecture": "amd64"}, "download": {"url": "` + latestURL + `"}},
+				{"channel": {"name": "6/stable", "architecture": "amd64"}, "download": {"url": "` + defaultURL + `"}},
+				{"channel": {"name": "5.21/stable", "architecture": "riscv64"}, "download": {"url": "` + olderURL + `"}}
+			]
+		}`))
+	}))
+	t.Cleanup(server.Close)
+	client := snapcraftClient{InfoAPIURL: server.URL + "/", HTTPClient: server.Client()}
+
+	tests := []struct {
+		name         string
+		request      string
+		architecture string
+		wantURL      string
+	}{
+		{name: "omitted channel uses the store default", request: "lxd", architecture: "amd64", wantURL: defaultURL},
+		{name: "risk-only channel uses the store default", request: "lxd@stable", architecture: "amd64", wantURL: defaultURL},
+		{name: "explicit latest uses its own release", request: "lxd@latest/stable", architecture: "amd64", wantURL: latestURL},
+		{name: "explicit track uses its own release", request: "lxd@5.21/stable", architecture: "riscv64", wantURL: olderURL},
+		{name: "unavailable default does not select another track", request: "lxd", architecture: "riscv64"},
+		{name: "explicit revision takes precedence", request: "lxd:1", architecture: "amd64", wantURL: latestURL},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			name, revision, channel, err := parseSnapRequest(tt.request)
+			require.NoError(t, err)
+			url, err := client.GetSnapDownloadURL(snapIdentity{
+				Name:         name,
+				Revision:     revision,
+				Channel:      channel,
+				Architecture: tt.architecture,
+			})
+			if tt.wantURL == "" {
+				require.EqualError(t, err, "no matching snap found for lxd@stable (riscv64)")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantURL, url)
+		})
+	}
+}
+
 func TestSnapcraftClient_GetSnapDownloadURL_WithVersion(t *testing.T) {
 	tests := []struct {
 		name           string
