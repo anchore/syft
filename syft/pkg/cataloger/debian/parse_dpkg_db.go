@@ -24,10 +24,6 @@ import (
 	"github.com/anchore/syft/syft/pkg/cataloger/generic"
 )
 
-const (
-	deinstallStatus string = "deinstall"
-)
-
 var (
 	errEndOfPackages = fmt.Errorf("no more packages to read")
 	sourceRegexp     = regexp.MustCompile(`(?P<name>\S+)( \((?P<version>.*)\))?`)
@@ -177,9 +173,14 @@ func parseDpkgStatusEntry(reader *bufio.Reader) (*dpkgExtractedMetadata, error) 
 		return nil, err
 	}
 
-	// Skip entries which have been removed but not purged, e.g. "rc" status in dpkg -l
-	if strings.Contains(raw.Status, deinstallStatus) {
-		return nil, nil
+	// Status records the desired selection, error flag, and current state.
+	// A package selected for removal can still be installed. Alternate status
+	// sources can omit the field entirely.
+	if status := strings.Fields(raw.Status); len(status) == 3 {
+		switch status[2] {
+		case "config-files", "not-installed":
+			return nil, nil
+		}
 	}
 
 	sourceName, sourceVersion := extractSourceVersion(raw.Source)
