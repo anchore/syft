@@ -969,6 +969,16 @@ func TestGeneratePackageCPEs(t *testing.T) {
 				"cpe:2.3:a:libexpat_project:libexpat:2.5.0:*:*:*:*:*:*:*",
 			},
 		},
+		{
+			name: "R package openssl does not generate openssl:openssl CPE",
+			p: pkg.Package{
+				Name:     "openssl",
+				Version:  "3.0.0",
+				Language: pkg.R,
+				Type:     pkg.Rpkg,
+			},
+			expected: []string{},
+		},
 	}
 
 	for _, test := range tests {
