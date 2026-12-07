@@ -1,0 +1,16 @@
+{"1.2.0",
+[{<<"cowlib">>,
+  {git_subdir,"https://github.com/example/monorepo.git",
+              {ref,"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c"},
+              "apps/cowlib"},
+  1},
+ {<<"jsx">>,{pkg,<<"jsx">>,<<"3.1.0">>},0},
+ {<<"my_json">>,{pkg,<<"jiffy">>,<<"1.1.1">>},0}]}.
+[
+{pkg_hash,[
+ {<<"jsx">>, <<"D12516BAA0BB23A59BB35DCCAF02A1BD08243FCBB9EFE24F2D9D056CCFF71268">>},
+ {<<"my_json">>, <<"ACA10F47AA91697BF24AB9582C74E00E8E95474C7EF9F76D4F1A338D0F5DE21B">>}]},
+{pkg_hash_ext,[
+ {<<"jsx">>, <<"0C5CC8FDC11B53CC25CF65AC6705AD39E54ECC56D1C22E4ADB8F5A53FB9427F3">>},
+ {<<"my_json">>, <<"62E1F0581C3C19C33A725C781DFA88410D8BFF1BBAFC3885A2552286B4785C4C">>}]}
+].
