@@ -19,10 +19,13 @@ import (
 	"github.com/anchore/clio"
 	"github.com/anchore/syft/cmd/syft/internal/options"
 	"github.com/anchore/syft/internal/bus"
-	"github.com/anchore/syft/internal/capabilities"
-	"github.com/anchore/syft/internal/task"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/syft"
 	"github.com/anchore/syft/syft/cataloging"
+	"github.com/anchore/syft/syft/exp"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	_ "github.com/anchore/syft/syft/pkg/cataloger" // register all cataloger capabilities, otherwise the info command will not function
+	"github.com/anchore/syft/syft/source"
 )
 
 var (
@@ -86,44 +89,37 @@ type catalogerInfoOptions struct {
 func (o *catalogerInfoOptions) setNames(args []string) error {
 	o.Names = args
 
-	usingLegacyCatalogers := len(o.Catalogers) > 0
-	usingNewCatalogers := len(o.DefaultCatalogers) > 0 || len(o.SelectCatalogers) > 0
-	usingSelection := usingNewCatalogers || usingLegacyCatalogers
-
-	if usingSelection && len(o.Names) > 0 {
+	if o.usingSelection() && len(o.Names) > 0 {
 		return fmt.Errorf("cannot use both cataloger name arguments and '--catalogers'/'--select-catalogers'/'--default-catalogers' flags")
 	}
-
-	if usingSelection {
-		// get all available package cataloger tasks
-		pkgTaskFactories := task.DefaultPackageTaskFactories()
-		allPkgTasks, err := pkgTaskFactories.Tasks(task.DefaultCatalogingFactoryConfig())
-		if err != nil {
-			return fmt.Errorf("unable to create pkg cataloger tasks: %w", err)
-		}
-
-		// make the selection based on user input
-		defaultCatalogers := options.FlattenAndSort(o.DefaultCatalogers)
-		selectCatalogers := options.FlattenAndSort(o.SelectCatalogers)
-		selectedTaskGroups, _, err := task.SelectInGroups(
-			[][]task.Task{allPkgTasks},
-			cataloging.NewSelectionRequest().
-				WithDefaults(defaultCatalogers...).
-				WithExpression(selectCatalogers...),
-		)
-
-		if err != nil {
-			return fmt.Errorf("unable to select catalogers: %w", err)
-		}
-
-		// build the list of cataloger names based on the selection
-		for _, g := range selectedTaskGroups {
-			for _, t := range g {
-				o.Names = append(o.Names, t.Name())
-			}
-		}
-	}
 	return nil
+}
+
+func (o *catalogerInfoOptions) usingSelection() bool {
+	// legacy --catalogers values are folded into DefaultCatalogers by CatalogerSelection.PostLoad
+	return len(o.Catalogers) > 0 || len(o.DefaultCatalogers) > 0 || len(o.SelectCatalogers) > 0
+}
+
+// catalogerInfoSource stands in for a scan source when selecting catalogers. It only matters when no default catalogers
+// are given, in which case the directory defaults apply.
+var catalogerInfoSource = source.Description{Metadata: source.DirectoryMetadata{}}
+
+// catalogers returns the capabilities of the selected catalogers, using the same selection a scan does.
+func (o *catalogerInfoOptions) catalogers() ([]capabilities.CatalogerEntry, error) {
+	if !o.usingSelection() {
+		all, err := exp.AllPackageCatalogerCapabilities()
+		if err != nil || len(o.Names) == 0 {
+			return all, err
+		}
+		return filterCatalogersByName(all, o.Names), nil
+	}
+
+	cfg := syft.DefaultCreateSBOMConfig().WithCatalogerSelection(
+		cataloging.NewSelectionRequest().
+			WithDefaults(options.FlattenAndSort(o.DefaultCatalogers)...).
+			WithExpression(options.FlattenAndSort(o.SelectCatalogers)...),
+	)
+	return exp.SelectedPackageCatalogerCapabilities(cfg, catalogerInfoSource)
 }
 
 func (o *catalogerInfoOptions) AddFlags(flags clio.FlagSet) {
@@ -158,15 +154,15 @@ func CatalogerCaps(app clio.Application) *cobra.Command {
 }
 
 func runCatalogerInfo(opts *catalogerInfoOptions) error {
-	doc, err := capabilities.LoadDocument()
+	// the document is still needed for the config section of the report
+	doc, err := internalcaps.LoadDocument()
 	if err != nil {
 		return fmt.Errorf("unable to load cataloger capabilities: %w", err)
 	}
 
-	// filter by cataloger names if provided
-	catalogers := doc.Catalogers
-	if len(opts.Names) > 0 {
-		catalogers = filterCatalogersByName(catalogers, opts.Names)
+	catalogers, err := opts.catalogers()
+	if err != nil {
+		return fmt.Errorf("unable to select catalogers: %w", err)
 	}
 
 	report, err := catalogerInfoReport(opts, doc, catalogers)
@@ -195,7 +191,7 @@ func filterCatalogersByName(catalogers []capabilities.CatalogerEntry, names []st
 	return filtered
 }
 
-func catalogerInfoReport(opts *catalogerInfoOptions, doc *capabilities.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
+func catalogerInfoReport(opts *catalogerInfoOptions, doc *internalcaps.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
 	switch opts.Output {
 	case jsonFormat:
 		return renderCatalogerInfoJSON(doc, catalogers)
@@ -206,7 +202,7 @@ func catalogerInfoReport(opts *catalogerInfoOptions, doc *capabilities.Document,
 	}
 }
 
-func renderCatalogerInfoJSON(doc *capabilities.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
+func renderCatalogerInfoJSON(doc *internalcaps.Document, catalogers []capabilities.CatalogerEntry) (string, error) {
 	type document struct {
 		Catalogers []catalogerInfo `json:"catalogers"`
 	}
@@ -306,7 +302,7 @@ func convertDetectorsToPatterns(detectors []capabilities.Detector, packageTypes,
 }
 
 // getConfigInfoFromDocument retrieves config info from the capabilities document
-func getConfigInfoFromDocument(doc *capabilities.Document, configType string) *configInfo {
+func getConfigInfoFromDocument(doc *internalcaps.Document, configType string) *configInfo {
 	if configType == "" {
 		return nil
 	}
@@ -327,7 +323,7 @@ func getConfigInfoFromDocument(doc *capabilities.Document, configType string) *c
 	return cfg
 }
 
-func renderCatalogerInfoTable(_ *capabilities.Document, catalogers []capabilities.CatalogerEntry) string {
+func renderCatalogerInfoTable(_ *internalcaps.Document, catalogers []capabilities.CatalogerEntry) string {
 	if len(catalogers) == 0 {
 		return noStyle.Render("No catalogers found")
 	}

@@ -5,6 +5,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
+
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 func Test_valuesEqual(t *testing.T) {
@@ -224,13 +226,13 @@ func TestConditionMatches(t *testing.T) {
 func TestEvaluateField(t *testing.T) {
 	tests := []struct {
 		name     string
-		capField CapabilityField
+		capField capabilities.CapabilityField
 		config   map[string]any
 		want     any
 	}{
 		{
 			name: "no conditions returns default",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:       "license",
 				Default:    false,
 				Conditions: nil,
@@ -240,20 +242,20 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "empty conditions returns default",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:       "license",
 				Default:    false,
-				Conditions: []CapabilityCondition{},
+				Conditions: []capabilities.CapabilityCondition{},
 			},
 			config: map[string]any{},
 			want:   false,
 		},
 		{
 			name: "single condition matches",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:    "license",
 				Default: false,
-				Conditions: []CapabilityCondition{
+				Conditions: []capabilities.CapabilityCondition{
 					{
 						When:  map[string]any{"SearchLocalModCacheLicenses": true},
 						Value: true,
@@ -265,10 +267,10 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "single condition does not match",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:    "license",
 				Default: false,
-				Conditions: []CapabilityCondition{
+				Conditions: []capabilities.CapabilityCondition{
 					{
 						When:  map[string]any{"SearchLocalModCacheLicenses": true},
 						Value: true,
@@ -280,10 +282,10 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "multiple conditions first match wins",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:    "license",
 				Default: false,
-				Conditions: []CapabilityCondition{
+				Conditions: []capabilities.CapabilityCondition{
 					{
 						When:  map[string]any{"SearchLocalModCacheLicenses": true},
 						Value: "local",
@@ -302,10 +304,10 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "multiple conditions second matches",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:    "license",
 				Default: false,
-				Conditions: []CapabilityCondition{
+				Conditions: []capabilities.CapabilityCondition{
 					{
 						When:  map[string]any{"SearchLocalModCacheLicenses": true},
 						Value: "local",
@@ -324,10 +326,10 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "no conditions match returns default",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:    "license",
 				Default: "none",
-				Conditions: []CapabilityCondition{
+				Conditions: []capabilities.CapabilityCondition{
 					{
 						When:  map[string]any{"SearchLocalModCacheLicenses": true},
 						Value: "local",
@@ -346,7 +348,7 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "slice default value",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:       "dependency.depth",
 				Default:    []string{"direct", "indirect"},
 				Conditions: nil,
@@ -356,10 +358,10 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "condition with multiple when keys",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:    "feature",
 				Default: false,
-				Conditions: []CapabilityCondition{
+				Conditions: []capabilities.CapabilityCondition{
 					{
 						When: map[string]any{
 							"EnableFeatureA": true,
@@ -377,10 +379,10 @@ func TestEvaluateField(t *testing.T) {
 		},
 		{
 			name: "condition with multiple when keys partial match fails",
-			capField: CapabilityField{
+			capField: capabilities.CapabilityField{
 				Name:    "feature",
 				Default: false,
-				Conditions: []CapabilityCondition{
+				Conditions: []capabilities.CapabilityCondition{
 					{
 						When: map[string]any{
 							"EnableFeatureA": true,
@@ -411,19 +413,19 @@ func TestEvaluateField(t *testing.T) {
 func TestEvaluateCapabilities(t *testing.T) {
 	tests := []struct {
 		name   string
-		caps   CapabilitySet
+		caps   capabilities.CapabilitySet
 		config map[string]any
 		want   map[string]any
 	}{
 		{
 			name:   "empty capability set",
-			caps:   CapabilitySet{},
+			caps:   capabilities.CapabilitySet{},
 			config: map[string]any{},
 			want:   map[string]any{},
 		},
 		{
 			name: "single capability no conditions",
-			caps: CapabilitySet{
+			caps: capabilities.CapabilitySet{
 				{
 					Name:    "license",
 					Default: false,
@@ -436,11 +438,11 @@ func TestEvaluateCapabilities(t *testing.T) {
 		},
 		{
 			name: "single capability with matching condition",
-			caps: CapabilitySet{
+			caps: capabilities.CapabilitySet{
 				{
 					Name:    "license",
 					Default: false,
-					Conditions: []CapabilityCondition{
+					Conditions: []capabilities.CapabilityCondition{
 						{
 							When:  map[string]any{"SearchLocalModCacheLicenses": true},
 							Value: true,
@@ -455,11 +457,11 @@ func TestEvaluateCapabilities(t *testing.T) {
 		},
 		{
 			name: "multiple capabilities mixed conditions",
-			caps: CapabilitySet{
+			caps: capabilities.CapabilitySet{
 				{
 					Name:    "license",
 					Default: false,
-					Conditions: []CapabilityCondition{
+					Conditions: []capabilities.CapabilityCondition{
 						{
 							When:  map[string]any{"SearchLocalModCacheLicenses": true},
 							Value: true,
@@ -484,11 +486,11 @@ func TestEvaluateCapabilities(t *testing.T) {
 		},
 		{
 			name: "real-world go module binary cataloger example",
-			caps: CapabilitySet{
+			caps: capabilities.CapabilitySet{
 				{
 					Name:    "license",
 					Default: false,
-					Conditions: []CapabilityCondition{
+					Conditions: []capabilities.CapabilityCondition{
 						{
 							When:  map[string]any{"SearchLocalModCacheLicenses": true},
 							Value: true,
