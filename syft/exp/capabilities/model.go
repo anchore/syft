@@ -1,3 +1,7 @@
+// Package capabilities is the model for the capabilities.yaml files that live next to each package cataloger (see
+// syft/pkg/cataloger/README.md): what each cataloger detects, parses, emits, and which package data it can populate.
+//
+// APIs in this package can change or be removed without notice.
 package capabilities
 
 // ArtifactDetectionMethod specifies the type of artifact detection mechanism
@@ -11,32 +15,6 @@ const (
 	// MIMETypeDetection matches artifacts by MIME type (e.g., "application/x-executable", "text/x-python")
 	MIMETypeDetection ArtifactDetectionMethod = "mimetype"
 )
-
-// Document represents the root structure of the capabilities YAML file
-type Document struct {
-	Configs           map[string]CatalogerConfigEntry `yaml:"configs,omitempty" json:"configs,omitempty"`         // config structs with their fields
-	ApplicationConfig []ApplicationConfigField        `yaml:"application,omitempty" json:"application,omitempty"` // application-level config keys
-	Catalogers        []CatalogerEntry                `yaml:"catalogers" json:"catalogers"`
-}
-
-// CatalogerConfigFieldEntry represents a single field in a cataloger configuration struct
-type CatalogerConfigFieldEntry struct {
-	Key         string `yaml:"key" json:"key"`
-	Description string `yaml:"description" json:"description"`
-	AppKey      string `yaml:"app_key,omitempty" json:"app_key,omitempty"` // maps to app-level config key
-}
-
-// CatalogerConfigEntry represents a complete configuration struct (e.g., golang.CatalogerConfig)
-type CatalogerConfigEntry struct {
-	Fields []CatalogerConfigFieldEntry `yaml:"fields" json:"fields"`
-}
-
-// ApplicationConfigField represents an application-level configuration field
-type ApplicationConfigField struct {
-	Key          string `yaml:"key" json:"key"`
-	Description  string `yaml:"description" json:"description"`
-	DefaultValue any    `yaml:"default,omitempty" json:"default,omitempty"`
-}
 
 // Source describes the source code location of a cataloger
 type Source struct {
@@ -89,7 +67,7 @@ type CatalogerEntry struct {
 
 // Parser represents a parser function and its artifact detection criteria for generic catalogers
 type Parser struct {
-	ParserFunction  string        `yaml:"function" json:"function"`                                       // AUTO-GENERATED (used as preservation key)
+	Function        string        `yaml:"function" json:"function"`                                       // AUTO-GENERATED (used as preservation key)
 	Detector        Detector      `yaml:"detector" json:"detector"`                                       // AUTO-GENERATED - how artifacts are detected
 	MetadataTypes   []string      `yaml:"metadata_types,omitempty" json:"metadata_types,omitempty"`       // AUTO-GENERATED - pkg metadata types emitted by this parser
 	PackageTypes    []string      `yaml:"package_types,omitempty" json:"package_types,omitempty"`         // AUTO-GENERATED - package types emitted by this parser

@@ -8,8 +8,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/capabilities/internal"
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 var (
@@ -85,7 +85,7 @@ func checkIncompleteCapabilities(catalogerDir, repoRoot string) {
 		case genericCatalogerType:
 			for _, parser := range cataloger.Parsers {
 				if hasEmptyCapabilities(parser.Capabilities) {
-					needsAttentionGeneric = append(needsAttentionGeneric, fmt.Sprintf("%s/%s", cataloger.Name, parser.ParserFunction))
+					needsAttentionGeneric = append(needsAttentionGeneric, fmt.Sprintf("%s/%s", cataloger.Name, parser.Function))
 				}
 			}
 		case "custom":
