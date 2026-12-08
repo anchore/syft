@@ -1,11 +1,15 @@
 package capabilities
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/anchore/syft/syft/exp/capabilities"
+)
 
 // EvaluateCapabilities evaluates a capability set against a given configuration
 // and returns the effective capability values as a flat map.
 // Example: {"license": false, "dependency.depth": ["direct", "indirect"]}
-func EvaluateCapabilities(caps CapabilitySet, config map[string]any) map[string]any {
+func EvaluateCapabilities(caps capabilities.CapabilitySet, config map[string]any) map[string]any {
 	result := make(map[string]any)
 	for _, capField := range caps {
 		result[capField.Name] = EvaluateField(capField, config)
@@ -16,7 +20,7 @@ func EvaluateCapabilities(caps CapabilitySet, config map[string]any) map[string]
 // EvaluateField evaluates a single capability field against a configuration.
 // Conditions are evaluated in order, and the first matching condition's value is returned.
 // If no conditions match, the default value is returned.
-func EvaluateField(capField CapabilityField, config map[string]any) any {
+func EvaluateField(capField capabilities.CapabilityField, config map[string]any) any {
 	// check conditions in order (first match wins)
 	for _, cond := range capField.Conditions {
 		if ConditionMatches(cond.When, config) {
