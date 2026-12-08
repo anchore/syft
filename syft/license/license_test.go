@@ -26,6 +26,12 @@ func TestParseExpression(t *testing.T) {
 			want:       "(MIT OR Apache-2.0)",
 		},
 		{
+			name:       "space-separated license ID resolves to SPDX ID",
+			expression: "Apache 2.0",
+			want:       "Apache-2.0",
+			wantErr:    false,
+		},
+		{
 			name:       "Invalid SPDX expression returns error",
 			expression: "MIT OR Apache-2.0 OR invalid",
 			want:       "",
