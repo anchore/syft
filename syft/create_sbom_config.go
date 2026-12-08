@@ -190,13 +190,11 @@ func (c *CreateSBOMConfig) WithCatalogers(catalogerRefs ...pkgcataloging.Catalog
 	return c
 }
 
-// makeTaskGroups considers the entire configuration and finalizes the set of tasks to be run. Tasks are run in
-// groups, where each task in a group can be run concurrently, while tasks in different groups must be run serially.
-// The final set of task groups is returned along with a cataloger manifest that describes the catalogers that were
-// selected and the tokens that were sensitive to this selection (both for adding and removing from the final set).
+// assembleTaskGroups finalizes the ordered task groups from already-selected package and file
+// tasks. Tasks within a group can run concurrently, while groups run serially.
 //
 // exclusions are the source's exclusion patterns, which the archive cataloger applies inside each archive.
-func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []string) ([][]task.Task, *catalogerManifest, error) {
+func (c *CreateSBOMConfig) assembleTaskGroups(src source.Description, exclusions []string, pkgTasks, fileTasks []task.Task, selectionEvidence *task.Selection, archiveOpts ...task.ArchiveCatalogerOption) ([][]task.Task, *catalogerManifest) {
 	var taskGroups [][]task.Task
 
 	// generate package and file tasks based on the configuration
@@ -205,14 +203,9 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []s
 	relationshipsTasks := c.relationshipTasks(src)
 	osFeatureDetectionTasks := c.osFeatureDetectionTasks()
 
-	pkgTasks, fileTasks, selectionEvidence, err := c.selectTasks(src)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	// the same package and file catalogers run against the contents of every archive, after the scan
 	// root and before relationship and unknowns post-processing
-	archiveTask := task.NewArchiveCatalogerTask(c.Archive, c.Unknowns, pkgTasks, fileTasks, exclusions)
+	archiveTask := task.NewArchiveCatalogerTask(c.Archive, c.Unknowns, pkgTasks, fileTasks, exclusions, archiveOpts...)
 
 	// the archive cataloger reports the archives it does not expand, which the labeler can only guess at
 	unknowns := c.Unknowns
@@ -279,7 +272,7 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []s
 	return taskGroups, &catalogerManifest{
 		Requested: selectionEvidence.Request,
 		Used:      formatTaskNames(allTasks),
-	}, nil
+	}
 }
 
 // fileTasks returns the set of tasks that should be run to catalog files.

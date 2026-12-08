@@ -16,7 +16,8 @@ Extract(ctx, reader, archiveCoordinates, limiter, exclusions) -> *Resolver
 
 `Extract` returns `nil` for content that is not an archive (a bare compression format such as a
 gzipped file that is not a tar counts as not an archive), `ErrDiskLimitReached` when the archive's
-own bytes cannot be placed, and otherwise a `Resolver` whose `Cleanup` releases everything.
+own bytes cannot be placed, `ErrBudgetSpent` when acquiring a non-seekable archive exceeds the
+decompression budget, and otherwise a `Resolver` whose `Cleanup` releases everything.
 
 ## Resolver
 
@@ -58,7 +59,7 @@ positive is the bound, zero forbids the resource, negative is unbounded.
   one whose content is, and marks the resolver `Truncated`.
 - `Budget` bounds the bytes decompressed under one top-level archive, summed over everything nested
   in it. Unlike `Limits` it never refills, so a recursive bomb whose every level fits the limits
-  still ends (`errBudgetSpent`, the resolver is `Truncated`).
+  still ends (`ErrBudgetSpent`, the resolver is `Truncated`).
 - `Limiter.Peak` reports the most held at once over the scan, for reporting.
 
 ## Hostile archives

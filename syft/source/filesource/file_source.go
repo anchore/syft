@@ -187,6 +187,11 @@ func (s fileSource) ExcludedPaths() []string {
 	return slices.Clone(s.config.Exclude.Paths)
 }
 
+// SkipExtractArchive reports whether archive extraction was disabled for this file source.
+func (s fileSource) SkipExtractArchive() bool {
+	return s.config.SkipExtractArchive
+}
+
 func (s *fileSource) Close() error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()

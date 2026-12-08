@@ -148,7 +148,7 @@ func (r *Resolver) add(hdr tar.Header, content io.Reader) error {
 				r.truncate(fmt.Errorf("an entry was skipped: %w of %s", err, humanize.IBytes(uint64(maxEntryBytes))))
 				return nil
 			}
-			if errors.Is(err, ErrDiskLimitReached) || errors.Is(err, errBudgetSpent) {
+			if errors.Is(err, ErrDiskLimitReached) || errors.Is(err, ErrBudgetSpent) {
 				return err
 			}
 			// a damaged entry (a CRC mismatch, a corrupt deflate stream) costs only that entry

@@ -6,12 +6,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"io/fs"
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -349,7 +351,7 @@ func TestResolver_extract_bodiesOfNonRegularTarEntriesSpendTheBudget(t *testing.
 	require.NoError(t, err)
 
 	require.NoError(t, r.extract(context.Background(), format, content, nil))
-	assert.ErrorIs(t, r.Truncated, errBudgetSpent)
+	assert.ErrorIs(t, r.Truncated, ErrBudgetSpent)
 	assert.Empty(t, storedNames(t, r))
 	assert.Zero(t, r.budget.remaining)
 }
@@ -509,13 +511,109 @@ func TestExtract_archiveBytesThatCannotBePlacedAreSkipped(t *testing.T) {
 }
 
 func Test_HasZipEndOfCentralDirectory(t *testing.T) {
+	largeELFStub := append([]byte("\x7fELF"), make([]byte, 128*1024)...)
+	strayEOCD := append(append([]byte("\x7fELF"), make([]byte, 1024)...), 'P', 'K', 0x05, 0x06)
+	strayEOCD = append(strayEOCD, bytes.Repeat([]byte{0x41}, 64)...)
+
+	strayZeroEOCD := append([]byte{'P', 'K', 0x05, 0x06}, make([]byte, 25)...)
+	// Earlier stray zeroed EOCD followed by another bogus EOCD starting at len-22 (invalid fields).
+	earlierZeroThenBogus := append(slices.Clone(strayZeroEOCD), 'P', 'K', 0x05, 0x06)
+	earlierZeroThenBogus = append(earlierZeroThenBogus, bytes.Repeat([]byte{0x7f}, zipEOCDMinLen-4)...)
+
+	// Stub-prefixed zip with an insecure entry path (exercises traversal path compatibility).
+	insecureStubZip := append(slices.Clone(largeELFStub), zipFromEntries(t, []testEntry{{name: "../escape.txt", body: "hi"}})...)
+
+	// Minimal valid ZIP64 archive (1 entry with ZIP64 EOCD + locator + sentinel EOCD).
+	plainZip := zipBytes(t, map[string]string{"a.txt": "hello"})
+	plainEOCDPos := bytes.LastIndex(plainZip, zipEOCDSignature)
+	require.Greater(t, plainEOCDPos, 0)
+	plainDirSize := uint64(binary.LittleEndian.Uint32(plainZip[plainEOCDPos+12 : plainEOCDPos+16]))
+	plainDirOff := uint64(binary.LittleEndian.Uint32(plainZip[plainEOCDPos+16 : plainEOCDPos+20]))
+	validZip64 := slices.Clone(plainZip[:plainEOCDPos])
+	z64Off := uint64(len(validZip64))
+	z64Rec := make([]byte, zip64EOCDMinLen)
+	copy(z64Rec[:4], zip64EOCDSignature)
+	binary.LittleEndian.PutUint64(z64Rec[4:12], 44)
+	binary.LittleEndian.PutUint64(z64Rec[24:32], 1)
+	binary.LittleEndian.PutUint64(z64Rec[32:40], 1)
+	binary.LittleEndian.PutUint64(z64Rec[40:48], plainDirSize)
+	binary.LittleEndian.PutUint64(z64Rec[48:56], plainDirOff)
+	validZip64 = append(validZip64, z64Rec...)
+	z64Loc := make([]byte, zip64EOCDLocatorLen)
+	copy(z64Loc[:4], zip64EOCDLocatorSignature)
+	binary.LittleEndian.PutUint64(z64Loc[8:16], z64Off)
+	binary.LittleEndian.PutUint32(z64Loc[16:20], 1)
+	validZip64 = append(validZip64, z64Loc...)
+	z64EOCD := make([]byte, zipEOCDMinLen)
+	copy(z64EOCD[:4], zipEOCDSignature)
+	binary.LittleEndian.PutUint16(z64EOCD[10:12], 0xffff)
+	binary.LittleEndian.PutUint32(z64EOCD[12:16], 0xffffffff)
+	binary.LittleEndian.PutUint32(z64EOCD[16:20], 0xffffffff)
+	validZip64 = append(validZip64, z64EOCD...)
+
+	var commentedZip bytes.Buffer
+	zw := zip.NewWriter(&commentedZip)
+	w, err := zw.Create("a.txt")
+	require.NoError(t, err)
+	_, err = w.Write([]byte("hello"))
+	require.NoError(t, err)
+	require.NoError(t, zw.SetComment("archive comment with extra text"))
+	require.NoError(t, zw.Close())
+
+	// Valid zip whose archive comment contains "PK\x05\x06" followed by 18+ bytes whose decoded
+	// comment length exceeds the remaining tail bytes.
+	var sigInCommentZip bytes.Buffer
+	zwSig := zip.NewWriter(&sigInCommentZip)
+	ws, err := zwSig.Create("a.txt")
+	require.NoError(t, err)
+	_, err = ws.Write([]byte("hello"))
+	require.NoError(t, err)
+	sigComment := append([]byte{'P', 'K', 0x05, 0x06}, bytes.Repeat([]byte{0xff}, 20)...)
+	require.NoError(t, zwSig.SetComment(string(sigComment)))
+	require.NoError(t, zwSig.Close())
+
+	// Valid non-ZIP64 archive whose 16-bit record count wrapped to 0 while dirSize > 0.
+	wrappedCountZip := slices.Clone(plainZip)
+	binary.LittleEndian.PutUint16(wrappedCountZip[plainEOCDPos+10:plainEOCDPos+12], 0)
+
+	// Empty EOCD with out-of-bounds dirOff (> eocdPos) must be rejected.
+	oobDirOffEmptyEOCD := make([]byte, zipEOCDMinLen)
+	copy(oobDirOffEmptyEOCD[:4], zipEOCDSignature)
+	binary.LittleEndian.PutUint32(oobDirOffEmptyEOCD[16:20], 0xfffffffe)
+
+	// Crafted ZIP64 with z64Pos < z64Off and records=0, dirSize=0 must be rejected.
+	oobZip64 := make([]byte, 0, zip64EOCDMinLen+zip64EOCDLocatorLen+zipEOCDMinLen)
+	z64OOB := make([]byte, zip64EOCDMinLen)
+	copy(z64OOB[:4], zip64EOCDSignature)
+	binary.LittleEndian.PutUint64(z64OOB[4:12], 44)
+	binary.LittleEndian.PutUint64(z64OOB[48:56], 64) // z64Off > z64Pos (0)
+	oobZip64 = append(oobZip64, z64OOB...)
+	z64OOBLoc := make([]byte, zip64EOCDLocatorLen)
+	copy(z64OOBLoc[:4], zip64EOCDLocatorSignature)
+	binary.LittleEndian.PutUint64(z64OOBLoc[8:16], 0)
+	binary.LittleEndian.PutUint32(z64OOBLoc[16:20], 1)
+	oobZip64 = append(oobZip64, z64OOBLoc...)
+	oobZip64 = append(oobZip64, z64EOCD...)
+
 	tests := []struct {
 		name string
 		data []byte
 		want bool
 	}{
 		{"a plain zip", zipBytes(t, sampleFiles), true},
+		{"an empty zip", zipBytes(t, map[string]string{}), true},
+		{"a zip with a comment", commentedZip.Bytes(), true},
+		{"a zip whose comment contains PK\\x05\\x06 with invalid length", sigInCommentZip.Bytes(), true},
+		{"a zip with wrapped 16-bit record count 0 and non-zero dirSize", wrappedCountZip, true},
 		{"a zip behind a launcher script", append([]byte("#!/bin/bash\nexit 0\n"), zipBytes(t, sampleFiles)...), true},
+		{"a zip behind a large ELF stub", append(slices.Clone(largeELFStub), zipBytes(t, sampleFiles)...), true},
+		{"a stub-prefixed zip with an insecure entry path", insecureStubZip, true},
+		{"a valid ZIP64 archive", validZip64, true},
+		{"a binary with stray EOCD bytes", strayEOCD, false},
+		{"stray zeroed EOCD not ending at EOF", strayZeroEOCD, false},
+		{"earlier stray zeroed EOCD followed by invalid trailing EOCD", earlierZeroThenBogus, false},
+		{"empty EOCD with out-of-bounds dirOff", oobDirOffEmptyEOCD, false},
+		{"ZIP64 empty EOCD with dirOff past z64Pos", oobZip64, false},
 		{"prose", []byte("this is not an archive, it is a sentence"), false},
 		{"a tar.gz", tarGzBytes(t, sampleFiles), false},
 		{"empty", nil, false},
@@ -526,10 +624,156 @@ func Test_HasZipEndOfCentralDirectory(t *testing.T) {
 			assert.Equal(t, tt.want, HasZipEndOfCentralDirectory(bytes.NewReader(tt.data)))
 		})
 	}
+
+	t.Run("non-zip binary rejects in a single tail ReadAt", func(t *testing.T) {
+		cr := &countingReaderAtSeeker{Reader: bytes.NewReader(largeELFStub)}
+		assert.False(t, HasZipEndOfCentralDirectory(cr))
+		assert.Equal(t, 1, cr.readAtCalls)
+	})
+
+	t.Run("crafted 98-byte ZIP64 OOM trailer on a 10 GiB file rejects in O(1) memory and reads", func(t *testing.T) {
+		const virtualSize int64 = 10 << 30
+		trailer := make([]byte, 0, zip64EOCDMinLen+zip64EOCDLocatorLen+zipEOCDMinLen)
+		z64 := make([]byte, zip64EOCDMinLen)
+		copy(z64[:4], zip64EOCDSignature)
+		binary.LittleEndian.PutUint64(z64[4:12], 44)
+		binary.LittleEndian.PutUint64(z64[32:40], uint64(virtualSize)/30)
+		binary.LittleEndian.PutUint64(z64[40:48], 0) // directorySize = 0
+		binary.LittleEndian.PutUint64(z64[48:56], 0) // directoryOffset = 0
+		trailer = append(trailer, z64...)
+
+		loc := make([]byte, zip64EOCDLocatorLen)
+		copy(loc[:4], zip64EOCDLocatorSignature)
+		binary.LittleEndian.PutUint64(loc[8:16], uint64(virtualSize-int64(len(z64)+zip64EOCDLocatorLen+zipEOCDMinLen)))
+		binary.LittleEndian.PutUint32(loc[16:20], 1)
+		trailer = append(trailer, loc...)
+
+		eocd := make([]byte, zipEOCDMinLen)
+		copy(eocd[:4], zipEOCDSignature)
+		binary.LittleEndian.PutUint16(eocd[10:12], 0xffff)
+		binary.LittleEndian.PutUint32(eocd[12:16], 0xffffffff)
+		binary.LittleEndian.PutUint32(eocd[16:20], 0xffffffff)
+		trailer = append(trailer, eocd...)
+
+		vr := &virtualTailReader{size: virtualSize, tail: trailer}
+		assert.False(t, HasZipEndOfCentralDirectory(vr))
+		assert.Equal(t, 1, vr.readAtCalls)
+	})
+
+	t.Run("repeated EOCD pattern does not amplify ReadAt syscalls", func(t *testing.T) {
+		pattern := []byte{'P', 'K', 0x05, 0x06, 0x2e, 0x00, 0x00, 0x00}
+		crafted := bytes.Repeat(pattern, (maxZipEOCDSearch/len(pattern))+1)[:maxZipEOCDSearch]
+		cr := &countingReaderAtSeeker{Reader: bytes.NewReader(crafted)}
+		assert.False(t, HasZipEndOfCentralDirectory(cr))
+		assert.LessOrEqual(t, cr.readAtCalls, 4)
+	})
+
+	t.Run("short ReadAt returning EOF is rejected", func(t *testing.T) {
+		data := zipBytes(t, sampleFiles)
+		sr := &shortReadAtSeeker{Reader: bytes.NewReader(data)}
+		assert.False(t, HasZipEndOfCentralDirectory(sr))
+	})
 }
+
+type countingReaderAtSeeker struct {
+	*bytes.Reader
+	readAtCalls int
+}
+
+func (c *countingReaderAtSeeker) ReadAt(p []byte, off int64) (int, error) {
+	c.readAtCalls++
+	return c.Reader.ReadAt(p, off)
+}
+
+type shortReadAtSeeker struct {
+	*bytes.Reader
+}
+
+func (s *shortReadAtSeeker) ReadAt(p []byte, off int64) (int, error) {
+	if len(p) == 0 {
+		return 0, io.EOF
+	}
+	n, _ := s.Reader.ReadAt(p[:len(p)-1], off)
+	return n, io.EOF
+}
+
+// virtualTailReader simulates a multi-gigabyte file whose bytes are zeros except for optional head,
+// mid-file patch, and tail slices.
+type virtualTailReader struct {
+	size        int64
+	head        []byte
+	patchAt     int64
+	patch       []byte
+	tail        []byte
+	pos         int64
+	readAtCalls int
+}
+
+func (v *virtualTailReader) Read(p []byte) (int, error) {
+	n, err := v.ReadAt(p, v.pos)
+	v.pos += int64(n)
+	return n, err
+}
+
+func copyOverlay(dst []byte, readOff int64, overlayOff int64, overlay []byte) {
+	if len(overlay) == 0 {
+		return
+	}
+	readEnd := readOff + int64(len(dst))
+	overlayEnd := overlayOff + int64(len(overlay))
+	start := max(readOff, overlayOff)
+	end := min(readEnd, overlayEnd)
+	if start < end {
+		copy(dst[start-readOff:end-readOff], overlay[start-overlayOff:end-overlayOff])
+	}
+}
+
+func (v *virtualTailReader) ReadAt(p []byte, off int64) (int, error) {
+	v.readAtCalls++
+	if off < 0 || off >= v.size {
+		return 0, io.EOF
+	}
+	avail := min(int64(len(p)), v.size-off)
+	dst := p[:avail]
+	clear(dst)
+	copyOverlay(dst, off, 0, v.head)
+	copyOverlay(dst, off, v.patchAt, v.patch)
+	copyOverlay(dst, off, v.size-int64(len(v.tail)), v.tail)
+	if avail < int64(len(p)) {
+		return int(avail), io.EOF
+	}
+	return int(avail), nil
+}
+
+func (v *virtualTailReader) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekStart:
+		v.pos = offset
+	case io.SeekCurrent:
+		v.pos += offset
+	case io.SeekEnd:
+		v.pos = v.size + offset
+	}
+	return v.pos, nil
+}
+
+type panickingReaderAtSeeker struct{}
+
+func (panickingReaderAtSeeker) Read([]byte) (int, error)          { panic("boom") }
+func (panickingReaderAtSeeker) ReadAt([]byte, int64) (int, error) { panic("boom") }
+func (panickingReaderAtSeeker) Seek(int64, int) (int64, error)    { return 0, nil }
+
+type panickingSeekReader struct {
+	*bytes.Reader
+}
+
+func (panickingSeekReader) Seek(int64, int) (int64, error) { panic("seek boom") }
 
 func Test_MayHideAnAppendedArchive(t *testing.T) {
 	launcher := append([]byte("#!/bin/bash\nexit 0\n"), zipBytes(t, sampleFiles)...)
+	largeSFX := append(append([]byte("\x7fELF"), make([]byte, 128*1024)...), zipBytes(t, sampleFiles)...)
+	strayEOCD := append(append([]byte("\x7fELF"), make([]byte, 1024)...), 'P', 'K', 0x05, 0x06)
+	strayEOCD = append(strayEOCD, bytes.Repeat([]byte{0x41}, 64)...)
 	prose := []byte("plain text, whatever the extension claims")
 
 	t.Run("a seekable reader is rewound and returned as is", func(t *testing.T) {
@@ -540,6 +784,26 @@ func Test_MayHideAnAppendedArchive(t *testing.T) {
 		rest, err := io.ReadAll(got)
 		require.NoError(t, err)
 		assert.Equal(t, launcher, rest)
+	})
+
+	t.Run("a seekable reader with a stub larger than 64 KiB is detected via EOCD", func(t *testing.T) {
+		reader := bytes.NewReader(largeSFX)
+		got, found := MayHideAnAppendedArchive(reader)
+		assert.True(t, found)
+		assert.Same(t, reader, got)
+		rest, err := io.ReadAll(got)
+		require.NoError(t, err)
+		assert.Equal(t, largeSFX, rest)
+	})
+
+	t.Run("a seekable binary with stray EOCD bytes hides nothing", func(t *testing.T) {
+		reader := bytes.NewReader(strayEOCD)
+		got, found := MayHideAnAppendedArchive(reader)
+		assert.False(t, found)
+		assert.Same(t, reader, got)
+		rest, err := io.ReadAll(got)
+		require.NoError(t, err)
+		assert.Equal(t, strayEOCD, rest)
 	})
 
 	t.Run("an unseekable reader replays what was consumed", func(t *testing.T) {
@@ -557,6 +821,476 @@ func Test_MayHideAnAppendedArchive(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, prose, rest)
 	})
+}
+
+func TestExtract_selfExtractingZipBehindLargeELFStub(t *testing.T) {
+	sfx := append(append([]byte("\x7fELF"), make([]byte, 128*1024)...), zipBytes(t, sampleFiles)...)
+
+	extracted, err := Extract(context.Background(), bytes.NewReader(sfx), file.NewCoordinates("bazel-9.3.1-linux-x86_64", ""), nil, nil)
+	require.NoError(t, err)
+	require.NotNil(t, extracted)
+	t.Cleanup(extracted.Cleanup)
+
+	assert.NoError(t, extracted.Truncated)
+	locations, err := extracted.FilesByGlob("**/*")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/dir/file2.txt", "/file1.txt"}, localPaths(locations))
+}
+
+func TestExtract_unseekableStreamExceedingBudgetReturnsErrBudgetSpent(t *testing.T) {
+	payload := zipBytes(t, sampleFiles)
+	ctx := WithBudget(context.Background(), NewBudget(16))
+
+	extracted, err := Extract(ctx, unseekable{bytes.NewReader(payload)}, file.NewCoordinates("tiny.zip", ""), nil, nil)
+	assert.Nil(t, extracted)
+	assert.ErrorIs(t, err, ErrBudgetSpent)
+}
+
+func Test_IsZipArchive(t *testing.T) {
+	ctx := context.Background()
+	emptyEOCD := append([]byte{'P', 'K', 0x05, 0x06}, make([]byte, 18)...)
+	sfx := append(append([]byte("\x7fELF"), make([]byte, 128*1024)...), zipBytes(t, sampleFiles)...)
+	tarGzWithTrailingEOCD := append(tarGzBytes(t, sampleFiles), emptyEOCD...)
+
+	// A plain tar whose last entry is a .jar still ends with tar's 1024-byte zero trailer,
+	// leaving the jar's valid EOCD within the 65 KiB tail window.
+	var tarEndingInJar bytes.Buffer
+	tw := tar.NewWriter(&tarEndingInJar)
+	jarData := zipBytes(t, sampleFiles)
+	require.NoError(t, tw.WriteHeader(&tar.Header{Name: "app.jar", Mode: 0o644, Size: int64(len(jarData)), Typeflag: tar.TypeReg}))
+	_, err := tw.Write(jarData)
+	require.NoError(t, err)
+	require.NoError(t, tw.Close())
+
+	// USTAR tar whose first entry filename starts with "PK\x03\x04" and ends in a jar.
+	var pkTarEndingInJar bytes.Buffer
+	twPK := tar.NewWriter(&pkTarEndingInJar)
+	require.NoError(t, twPK.WriteHeader(&tar.Header{Name: "PK\x03\x04app.jar", Mode: 0o644, Size: int64(len(jarData)), Typeflag: tar.TypeReg}))
+	_, err = twPK.Write(jarData)
+	require.NoError(t, err)
+	require.NoError(t, twPK.Close())
+
+	// 60-byte lzip (dictSize = 512 MiB) + trailing empty zip EOCD and tiny zstd + trailing empty EOCD.
+	lzipPolyglot := append([]byte("LZIP\x01\x1d"), make([]byte, 16)...)
+	eocd16 := make([]byte, zipEOCDMinLen)
+	copy(eocd16[:4], zipEOCDSignature)
+	binary.LittleEndian.PutUint16(eocd16[20:22], 16)
+	lzipPolyglot = append(lzipPolyglot, eocd16...)
+	comment16 := make([]byte, 16)
+	binary.LittleEndian.PutUint64(comment16[:8], 512<<20)
+	lzipPolyglot = append(lzipPolyglot, comment16...)
+	zstdPolyglot := append([]byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, 0xf8}, emptyEOCD...)
+
+	tests := []struct {
+		name     string
+		filename string
+		data     []byte
+		want     bool
+	}{
+		{"plain extensionless zip", "bundle", zipBytes(t, sampleFiles), true},
+		{"Java resource adapter zip named .rar", "adapter.rar", zipBytes(t, sampleFiles), true},
+		{"valid zip whose name contains .gz", "app.gz.jar", zipBytes(t, sampleFiles), true},
+		{"stub starting with ASCII HK (zlib header collision) + zip", "hk-sfx", append([]byte("HK-stub\n"), zipBytes(t, sampleFiles)...), true},
+		{"self-extracting ELF with appended zip", "bazel-9.3.1-linux-x86_64", sfx, true},
+		{"extensionless tar.gz with appended empty EOCD", "payload", tarGzWithTrailingEOCD, false},
+		{"extensionless tar ending in a jar", "archive", tarEndingInJar.Bytes(), false},
+		{"tar ending in jar disguised as .zip.jar", "disguised.zip.jar", tarEndingInJar.Bytes(), false},
+		{"USTAR tar with PK\\x03\\x04 entry name ending in jar", "disguised.zip.jar", pkTarEndingInJar.Bytes(), false},
+		{"6-byte lzip stream does not panic", "tiny", []byte("LZIP\x01\x0c"), false},
+		{"60-byte lzip 512 MiB dict polyglot with empty EOCD", "poly", lzipPolyglot, false},
+		{"tiny zstd frame with trailing empty EOCD", "poly", zstdPolyglot, false},
+		{"4-byte PK\\x03\\x04 without EOCD", "not-a-zip", []byte{'P', 'K', 0x03, 0x04}, false},
+		{"plain text", "readme", []byte("not an archive"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, IsZipArchive(ctx, tt.filename, bytes.NewReader(tt.data)))
+		})
+	}
+
+	t.Run("recovers from panics by failing closed", func(t *testing.T) {
+		assert.False(t, IsZipArchive(ctx, "nil", nil))
+		assert.False(t, IsZipArchive(ctx, "panic", panickingReaderAtSeeker{}))
+		assert.False(t, IsZipArchive(ctx, "panic-seek", panickingSeekReader{Reader: bytes.NewReader([]byte("hello"))}))
+	})
+
+	t.Run("non-zip binary short-circuits in two bounded reads", func(t *testing.T) {
+		plain := append([]byte("\x7fELF"), make([]byte, 128*1024)...)
+		cr := &countingReaderAtSeeker{Reader: bytes.NewReader(plain)}
+		assert.False(t, IsZipArchive(ctx, "plain-bin", cr))
+		assert.LessOrEqual(t, cr.readAtCalls, 2)
+	})
+}
+
+func TestExtract_zip64CentralDirectoryOOMIsBlockedBeforeNewReader(t *testing.T) {
+	ctx := context.Background()
+
+	buildZip64Trailer := func(virtualSize int64, records, dirSize, dirOff uint64) []byte {
+		trailer := make([]byte, 0, zip64EOCDMinLen+zip64EOCDLocatorLen+zipEOCDMinLen)
+		z64 := make([]byte, zip64EOCDMinLen)
+		copy(z64[:4], zip64EOCDSignature)
+		binary.LittleEndian.PutUint64(z64[4:12], 44)
+		binary.LittleEndian.PutUint64(z64[32:40], records)
+		binary.LittleEndian.PutUint64(z64[40:48], dirSize)
+		binary.LittleEndian.PutUint64(z64[48:56], dirOff)
+		trailer = append(trailer, z64...)
+
+		loc := make([]byte, zip64EOCDLocatorLen)
+		copy(loc[:4], zip64EOCDLocatorSignature)
+		binary.LittleEndian.PutUint64(loc[8:16], uint64(virtualSize-int64(zip64EOCDMinLen+zip64EOCDLocatorLen+zipEOCDMinLen)))
+		binary.LittleEndian.PutUint32(loc[16:20], 1)
+		trailer = append(trailer, loc...)
+
+		eocd := make([]byte, zipEOCDMinLen)
+		copy(eocd[:4], zipEOCDSignature)
+		binary.LittleEndian.PutUint16(eocd[10:12], 0xffff)
+		binary.LittleEndian.PutUint32(eocd[12:16], 0xffffffff)
+		binary.LittleEndian.PutUint32(eocd[16:20], 0xffffffff)
+		trailer = append(trailer, eocd...)
+		return trailer
+	}
+
+	t.Run("PK\\x03\\x04 head with crafted 98-byte ZIP64 OOM trailer is rejected without invoking NewReader", func(t *testing.T) {
+		const virtualSize int64 = 10 << 30
+		vr := &virtualTailReader{
+			size: virtualSize,
+			head: []byte{'P', 'K', 0x03, 0x04},
+			tail: buildZip64Trailer(virtualSize, uint64(virtualSize)/30, 0, 0),
+		}
+		assert.False(t, IsZipArchive(ctx, "evil", vr))
+		extracted, err := Extract(ctx, vr, file.NewCoordinates("evil.zip", ""), NewLimiter(Limits{MaxMemoryBytes: 10 << 20, MaxDiskBytes: 100 << 20}), nil)
+		assert.Nil(t, extracted)
+		assert.ErrorIs(t, err, ErrInvalidZipFormat)
+	})
+
+	t.Run("single valid CD header with inflated ZIP64 dirSize/records truncates before NewReader", func(t *testing.T) {
+		const virtualSize int64 = 10 << 30
+		const dirSize uint64 = 6 << 30
+		records := dirSize / zipCDHeaderMinLen
+		z64Pos := virtualSize - int64(zip64EOCDMinLen+zip64EOCDLocatorLen+zipEOCDMinLen)
+		cdPos := z64Pos - int64(dirSize)
+
+		validCD := make([]byte, zipCDHeaderMinLen+4)
+		copy(validCD[:4], zipCDHeaderSignature)
+		binary.LittleEndian.PutUint16(validCD[28:30], 4)
+		copy(validCD[zipCDHeaderMinLen:], "a.tx")
+
+		vr := &virtualTailReader{
+			size:    virtualSize,
+			head:    []byte("\x7fELF"),
+			patchAt: cdPos,
+			patch:   validCD,
+			tail:    buildZip64Trailer(virtualSize, records, dirSize, 0),
+		}
+		limiter := NewLimiter(Limits{MaxMemoryBytes: 10 << 20, MaxDiskBytes: 100 << 20})
+		r := newResolver(ctx, file.NewCoordinates("evil-sfx", ""), limiter.charge())
+		t.Cleanup(r.Cleanup)
+
+		require.NoError(t, r.extract(ctx, archives.Zip{}, vr, nil))
+		assert.ErrorContains(t, r.Truncated, "zip central directory exceeds memory limit")
+		locs, err := r.FilesByGlob("**/*")
+		require.NoError(t, err)
+		assert.Empty(t, locs)
+		peakMem, _ := limiter.Peak()
+		assert.Zero(t, peakMem)
+	})
+
+	t.Run("records=0 dirSize=0 dirOff=0 baseOffset fallback is bounded before NewReader", func(t *testing.T) {
+		const virtualSize int64 = 10 << 30
+		validCD := make([]byte, zipCDHeaderMinLen+4)
+		copy(validCD[:4], zipCDHeaderSignature)
+		binary.LittleEndian.PutUint16(validCD[28:30], 4)
+		copy(validCD[zipCDHeaderMinLen:], "a.tx")
+
+		eocd := make([]byte, zipEOCDMinLen)
+		copy(eocd[:4], zipEOCDSignature)
+		vr := &virtualTailReader{size: virtualSize, head: validCD, tail: eocd}
+
+		limiter := NewLimiter(Limits{MaxMemoryBytes: 10 << 20, MaxDiskBytes: 100 << 20})
+		r := newResolver(ctx, file.NewCoordinates("bypass1.zip", ""), limiter.charge())
+		t.Cleanup(r.Cleanup)
+		require.NoError(t, r.extract(ctx, archives.Zip{}, vr, nil))
+		assert.ErrorContains(t, r.Truncated, "zip central directory exceeds memory limit")
+	})
+
+	t.Run("records=1 dirSize=46 dirOff=0 baseOffset fallback is bounded before NewReader", func(t *testing.T) {
+		const virtualSize int64 = 10 << 30
+		validCD := make([]byte, zipCDHeaderMinLen)
+		copy(validCD[:4], zipCDHeaderSignature)
+
+		eocd := make([]byte, zipEOCDMinLen)
+		copy(eocd[:4], zipEOCDSignature)
+		binary.LittleEndian.PutUint16(eocd[10:12], 1)
+		binary.LittleEndian.PutUint32(eocd[12:16], zipCDHeaderMinLen)
+		vr := &virtualTailReader{size: virtualSize, head: validCD, tail: eocd}
+
+		limiter := NewLimiter(Limits{MaxMemoryBytes: 10 << 20, MaxDiskBytes: 100 << 20})
+		r := newResolver(ctx, file.NewCoordinates("bypass2.zip", ""), limiter.charge())
+		t.Cleanup(r.Cleanup)
+		require.NoError(t, r.extract(ctx, archives.Zip{}, vr, nil))
+		assert.ErrorContains(t, r.Truncated, "zip central directory exceeds memory limit")
+	})
+
+	t.Run("early ZIP64 EOCD offset with large remaining span is bounded before NewReader", func(t *testing.T) {
+		const virtualSize int64 = 10 << 30
+		// Place CD at offset 8, ZIP64 EOCD at offset 100 (dirSize = 92, records = 2), and locator+EOCD at EOF.
+		head := make([]byte, 156)
+		copy(head[8:12], zipCDHeaderSignature) // Entry #1 (46 bytes at [8:54])
+		copy(head[54:58], zipCDHeaderSignature)
+		binary.LittleEndian.PutUint16(head[54+28:54+30], 102) // Entry #2 jumps past PK\x06\x06 at [100:156]
+		copy(head[100:104], zip64EOCDSignature)
+		binary.LittleEndian.PutUint64(head[100+4:100+12], 44)
+		binary.LittleEndian.PutUint64(head[100+32:100+40], 2)
+		binary.LittleEndian.PutUint64(head[100+40:100+48], 92)
+		binary.LittleEndian.PutUint64(head[100+48:100+56], 8)
+
+		tail := make([]byte, 0, zip64EOCDLocatorLen+zipEOCDMinLen)
+		loc := make([]byte, zip64EOCDLocatorLen)
+		copy(loc[:4], zip64EOCDLocatorSignature)
+		binary.LittleEndian.PutUint64(loc[8:16], 100)
+		binary.LittleEndian.PutUint32(loc[16:20], 1)
+		tail = append(tail, loc...)
+		eocd := make([]byte, zipEOCDMinLen)
+		copy(eocd[:4], zipEOCDSignature)
+		binary.LittleEndian.PutUint16(eocd[10:12], 0xffff)
+		binary.LittleEndian.PutUint32(eocd[12:16], 0xffffffff)
+		binary.LittleEndian.PutUint32(eocd[16:20], 0xffffffff)
+		tail = append(tail, eocd...)
+
+		vr := &virtualTailReader{size: virtualSize, head: head, tail: tail}
+		limiter := NewLimiter(Limits{MaxMemoryBytes: 10 << 20, MaxDiskBytes: 100 << 20})
+		r := newResolver(ctx, file.NewCoordinates("bypass3.zip", ""), limiter.charge())
+		t.Cleanup(r.Cleanup)
+		require.NoError(t, r.extract(ctx, archives.Zip{}, vr, nil))
+		assert.ErrorContains(t, r.Truncated, "zip central directory exceeds memory limit")
+	})
+}
+
+func TestExtract_zipCustomDecompressorsAndLimits(t *testing.T) {
+	ctx := context.Background()
+
+	// rawMethodZip writes a zip entry with an arbitrary compression method and raw payload bytes.
+	writeRawEntry := func(t *testing.T, zw *zip.Writer, name string, method uint16, mode fs.FileMode, payload []byte) {
+		t.Helper()
+		zw.RegisterCompressor(method, func(w io.Writer) (io.WriteCloser, error) {
+			return nopWriteCloser{w}, nil
+		})
+		hdr := &zip.FileHeader{Name: name, Method: method}
+		if mode != 0 {
+			hdr.SetMode(mode)
+		}
+		w, err := zw.CreateHeader(hdr)
+		require.NoError(t, err)
+		_, err = w.Write(payload)
+		require.NoError(t, err)
+	}
+
+	// Minimal 10-byte zstd frame advertising a 512 MiB window (Window_Descriptor = 0x98).
+	zstd512MFrame := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x98, 0x09, 0x00, 0x00, 'a'}
+
+	t.Run("method-93 zstd 512 MiB window is rejected and valid sibling is still extracted", func(t *testing.T) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		writeRawEntry(t, zw, "huge-zstd.txt", archives.ZipMethodZstd, 0o644, zstd512MFrame)
+		w, err := zw.Create("good.txt")
+		require.NoError(t, err)
+		_, err = w.Write([]byte("ok"))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+
+		extracted, err := Extract(ctx, bytes.NewReader(buf.Bytes()), file.NewCoordinates("zstd.zip", ""), NewLimiter(Limits{MaxMemoryBytes: 4 << 20, MaxDiskBytes: 16 << 20}), nil)
+		require.NoError(t, err)
+		require.NotNil(t, extracted)
+		t.Cleanup(extracted.Cleanup)
+
+		assert.ErrorContains(t, extracted.Truncated, "huge-zstd.txt")
+		locs, err := extracted.FilesByGlob("**/*")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"/good.txt"}, localPaths(locs))
+	})
+
+	t.Run("corrupt method-95 XZ entry does not panic and valid sibling is still extracted", func(t *testing.T) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		writeRawEntry(t, zw, "bad-xz.txt", archives.ZipMethodXz, 0o644, []byte("not-valid-xz"))
+		w, err := zw.Create("good.txt")
+		require.NoError(t, err)
+		_, err = w.Write([]byte("ok"))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+
+		extracted, err := Extract(ctx, bytes.NewReader(buf.Bytes()), file.NewCoordinates("xz.zip", ""), nil, nil)
+		require.NoError(t, err)
+		require.NotNil(t, extracted)
+		t.Cleanup(extracted.Cleanup)
+
+		assert.ErrorContains(t, extracted.Truncated, "bad-xz.txt")
+		locs, err := extracted.FilesByGlob("**/*")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"/good.txt"}, localPaths(locs))
+	})
+
+	t.Run("excluded method-93 symlink is skipped before opening decompressor", func(t *testing.T) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		writeRawEntry(t, zw, "vendor/evil-link", archives.ZipMethodZstd, fs.ModeSymlink|0o777, zstd512MFrame)
+		w, err := zw.Create("good.txt")
+		require.NoError(t, err)
+		_, err = w.Write([]byte("ok"))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+
+		extracted, err := Extract(ctx, bytes.NewReader(buf.Bytes()), file.NewCoordinates("sym.zip", ""), NewLimiter(Limits{MaxMemoryBytes: 4 << 20, MaxDiskBytes: 16 << 20}), NewExclusions([]string{"**/vendor/**"}))
+		require.NoError(t, err)
+		require.NotNil(t, extracted)
+		t.Cleanup(extracted.Cleanup)
+
+		assert.NoError(t, extracted.Truncated)
+		locs, err := extracted.FilesByGlob("**/*")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"/good.txt"}, localPaths(locs))
+	})
+
+	t.Run("non-seekable zip near MaxMemoryBytes spills held bytes instead of truncating to zero", func(t *testing.T) {
+		data := zipBytes(t, map[string]string{
+			"a.txt": strings.Repeat("a", 8192),
+			"b.txt": strings.Repeat("b", 8192),
+		})
+		// Memory fits the acquired archive (leaving < cdMem free) while disk has plenty of room.
+		limits := Limits{MaxMemoryBytes: int64(len(data)) + 16, MaxDiskBytes: 1 << 20}
+		extracted, err := Extract(ctx, unseekable{bytes.NewReader(data)}, file.NewCoordinates("stream.zip", ""), NewLimiter(limits), nil)
+		require.NoError(t, err)
+		require.NotNil(t, extracted)
+		t.Cleanup(extracted.Cleanup)
+
+		assert.NoError(t, extracted.Truncated)
+		locs, err := extracted.FilesByGlob("**/*")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"/a.txt", "/b.txt"}, localPaths(locs))
+	})
+
+	t.Run("WithZipOnly returns ErrInvalidZipFormat for truncated PK\\x03\\x04 zip", func(t *testing.T) {
+		extracted, err := Extract(ctx, bytes.NewReader([]byte("PK\x03\x04truncated")), file.NewCoordinates("broken.jar", ""), nil, nil, WithZipOnly())
+		assert.Nil(t, extracted)
+		assert.ErrorIs(t, err, ErrInvalidZipFormat)
+	})
+
+	t.Run("dir-flagged symlink entry dispatches as TypeDir without opening body", func(t *testing.T) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		writeRawEntry(t, zw, "dir-linkX", archives.ZipMethodZstd, fs.ModeSymlink|0o777, zstd512MFrame)
+		w, err := zw.Create("good.txt")
+		require.NoError(t, err)
+		_, err = w.Write([]byte("ok"))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+		crafted := bytes.ReplaceAll(buf.Bytes(), []byte("dir-linkX"), []byte("dir-link/"))
+
+		extracted, err := Extract(ctx, bytes.NewReader(crafted), file.NewCoordinates("dirsym.zip", ""), NewLimiter(Limits{MaxMemoryBytes: 4 << 20, MaxDiskBytes: 16 << 20}), nil)
+		require.NoError(t, err)
+		require.NotNil(t, extracted)
+		t.Cleanup(extracted.Cleanup)
+
+		assert.NoError(t, extracted.Truncated)
+		locs, err := extracted.FilesByGlob("**/*")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"/good.txt"}, localPaths(locs))
+	})
+
+	t.Run("symlink target accepts exact maxZipLinkTargetBytes and rejects maxZipLinkTargetBytes+1", func(t *testing.T) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for name, n := range map[string]int{
+			"exact-link": maxZipLinkTargetBytes,
+			"over-link":  maxZipLinkTargetBytes + 1,
+		} {
+			hdr := &zip.FileHeader{Name: name, Method: zip.Store}
+			hdr.SetMode(fs.ModeSymlink | 0o777)
+			w, err := zw.CreateHeader(hdr)
+			require.NoError(t, err)
+			_, err = w.Write(bytes.Repeat([]byte("a"), n))
+			require.NoError(t, err)
+		}
+		require.NoError(t, zw.Close())
+
+		extracted, err := Extract(ctx, bytes.NewReader(buf.Bytes()), file.NewCoordinates("links.zip", ""), nil, nil)
+		require.NoError(t, err)
+		require.NotNil(t, extracted)
+		t.Cleanup(extracted.Cleanup)
+
+		assert.ErrorContains(t, extracted.Truncated, "over-link")
+		assert.True(t, extracted.HasPath("/exact-link"))
+		assert.False(t, extracted.HasPath("/over-link"))
+	})
+
+	t.Run("zstd window cap respects MaxMemoryBytes, MaxMemoryBytes==0 disk fallback, and held memory", func(t *testing.T) {
+		assert.Equal(t, uint64(128<<20), zstdWindowCap(nil))
+
+		lim := NewLimiter(Limits{MaxMemoryBytes: 4 << 20, MaxDiskBytes: -1})
+		c := lim.charge()
+		assert.Equal(t, uint64(4<<20), zstdWindowCap(c))
+		require.True(t, c.memory(3<<20))
+		assert.Equal(t, uint64(1<<20), zstdWindowCap(c))
+		c.release()
+
+		diskOnly := NewLimiter(Limits{MaxMemoryBytes: 0, MaxDiskBytes: 4 << 20})
+		assert.Equal(t, uint64(4<<20), zstdWindowCap(diskOnly.charge()))
+	})
+}
+
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
+
+func TestExtract_WithZipOnlyRejectsDisguisedNonZip(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("rejects tar.gz disguised as .jar", func(t *testing.T) {
+		extracted, err := Extract(ctx, bytes.NewReader(tarGzBytes(t, sampleFiles)), file.NewCoordinates("payload.jar", ""), nil, nil, WithZipOnly())
+		assert.Nil(t, extracted)
+		assert.ErrorIs(t, err, ErrNonZipFormat)
+	})
+
+	t.Run("rejects tar ending in a jar disguised as .jar", func(t *testing.T) {
+		var tarBuf bytes.Buffer
+		tw := tar.NewWriter(&tarBuf)
+		jarData := zipBytes(t, sampleFiles)
+		require.NoError(t, tw.WriteHeader(&tar.Header{Name: "a.jar", Mode: 0o644, Size: int64(len(jarData)), Typeflag: tar.TypeReg}))
+		_, err := tw.Write(jarData)
+		require.NoError(t, err)
+		require.NoError(t, tw.Close())
+
+		extracted, err := Extract(ctx, bytes.NewReader(tarBuf.Bytes()), file.NewCoordinates("payload.jar", ""), nil, nil, WithZipOnly())
+		assert.Nil(t, extracted)
+		assert.ErrorIs(t, err, ErrNonZipFormat)
+	})
+
+	t.Run("extracts real zip and stub-prefixed zip", func(t *testing.T) {
+		sfx := append([]byte("#!/bin/sh\n"), zipBytes(t, sampleFiles)...)
+		extracted, err := Extract(ctx, bytes.NewReader(sfx), file.NewCoordinates("app.jar", ""), nil, nil, WithZipOnly())
+		require.NoError(t, err)
+		require.NotNil(t, extracted)
+		t.Cleanup(extracted.Cleanup)
+		locs, err := extracted.FilesByGlob("**/*")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"/dir/file2.txt", "/file1.txt"}, localPaths(locs))
+	})
+}
+
+func TestExtract_corruptZipWrapsErrInvalidZipFormat(t *testing.T) {
+	// Start from a valid 2-entry zip and corrupt the second CD entry signature so HasZipEndOfCentralDirectory
+	// passes on the first CD header while klauspostzip.NewReader returns ErrFormat.
+	data := zipBytes(t, sampleFiles)
+	firstCD := bytes.Index(data, zipCDHeaderSignature)
+	require.Greater(t, firstCD, 0)
+	secondCD := bytes.Index(data[firstCD+4:], zipCDHeaderSignature)
+	require.Greater(t, secondCD, 0)
+	corrupt := slices.Clone(data)
+	corrupt[firstCD+4+secondCD] = 0x00
+
+	extracted, err := Extract(context.Background(), bytes.NewReader(corrupt), file.NewCoordinates("corrupt-sfx", ""), nil, nil)
+	assert.Nil(t, extracted)
+	assert.ErrorIs(t, err, ErrInvalidZipFormat)
 }
 
 // zeros is a reader of n zero bytes: the most compressible content there is.
