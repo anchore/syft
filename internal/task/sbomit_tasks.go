@@ -13,6 +13,7 @@ import (
 
 	"github.com/sbomit/sbomit/pkg/resolve"
 
+	"github.com/anchore/syft/internal"
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/artifact"
@@ -21,6 +22,8 @@ import (
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/sbom"
 )
+
+const Attestations = "attestations"
 
 // Default globs for in-toto attestations
 var attestationGlobs = []string{
@@ -40,11 +43,8 @@ func NewSBOMitTask(factoryCfg CatalogingFactoryConfig, cfg cataloging.SBOMitConf
 
 		log.Debugf("sbomit: found %d attestation(s)", len(attestations))
 
-		accessor := builder.(sbomsync.Accessor)
-		rules := cfg.AcceptRules()
+		a := newReconciler(factoryCfg, cfg, resolver, builder)
 
-		// for pruning: the packages an attestation corroborates
-		corroborated := make(map[artifact.ID]struct{})
 		resolvedAny := false
 
 		for _, att := range attestations {
@@ -70,48 +70,78 @@ func NewSBOMitTask(factoryCfg CatalogingFactoryConfig, cfg cataloging.SBOMitConf
 			}
 			resolvedAny = true
 
-			// Current, Attestation -> Action
-			// A@X, A@X -> Add an evident-by attestation edge to every existing Node.
-			// ---, A@X -> Add a new package entry, if the rules accept its evidence.
-			// A@X, A@Y -> Same as above, leaving the cataloged one untouched.
-			//
-			// Evident-by edges record every observation, but only evidence the rules accept adds a package
-			// or keeps one from being pruned.
-			for _, p := range result.Packages {
-				accepted := accepts(rules, p)
-
-				existing := findPackages(accessor, p)
-				// Add a new package if no package with this (name, version, type) exists.
-				if len(existing) == 0 {
-					if !accepted {
-						log.Debugf("sbomit:   [-] %s @ %s (evidence not accepted by rules)", p.Name, p.Version)
-						continue
-					}
-					added := addNewPackage(factoryCfg, resolver, builder, loc, p)
-					corroborated[added.ID()] = struct{}{}
-					log.Debugf("sbomit:   [+] %s @ %s", p.Name, p.Version)
-					continue
-				}
-
-				// If (name, version, type) already exists, add agreement relationship to each package node.
-				for _, e := range existing {
-					addAttestationEvidence(builder, loc, e, p)
-					if accepted {
-						corroborated[e.ID()] = struct{}{}
-					}
-					log.Debugf("sbomit:   [~] %s @ %s", e.Name, e.Version)
-				}
-			}
+			a.reconcile(loc, result)
 		}
 
 		if cfg.Prune && resolvedAny {
-			prune(accessor, builder, corroborated)
+			a.prune()
 		}
 
 		return nil
 	}
 
 	return NewTask("sbomit", fn)
+}
+
+// attestationReconciler holds the shared state for one sbomit run.
+type attestationReconciler struct {
+	factoryCfg CatalogingFactoryConfig
+	rules      map[string][]string // evidence kinds accepted per package manager (see SBOMitConfig.AcceptRules)
+	resolver   file.Resolver
+	builder    sbomsync.Builder
+	accessor   sbomsync.Accessor
+
+	// for pruning: the packages an attestation corroborates with evidence the rules accept
+	corroborated map[artifact.ID]struct{}
+}
+
+func newReconciler(factoryCfg CatalogingFactoryConfig, cfg cataloging.SBOMitConfig, resolver file.Resolver, builder sbomsync.Builder) *attestationReconciler {
+	return &attestationReconciler{
+		factoryCfg:   factoryCfg,
+		rules:        cfg.AcceptRules(),
+		resolver:     resolver,
+		builder:      builder,
+		accessor:     builder.(sbomsync.Accessor),
+		corroborated: make(map[artifact.ID]struct{}),
+	}
+}
+
+// reconcile applies an attestation's packages to the SBOM:
+//
+//	Current, Attestation -> Action
+//	A@X, A@X -> Add an attested-by edge from every existing A@X to the attestation.
+//	---, A@X -> Add a new package, if the rules accept its evidence. Its attestation location gives it
+//	            evident-by {primary}, and it gets an attested-by edge too.
+//	A@X, A@Y -> Same as above: both versions are kept, and the attested-by edge says which one the build used.
+//
+// Attested-by edges record every observation, but only evidence the rules accept adds a package or keeps one from
+// being pruned.
+func (r *attestationReconciler) reconcile(loc file.Location, result *resolve.Result) {
+	for _, p := range result.Packages {
+		accepted := accepts(r.rules, p)
+
+		existing := r.findPackages(p)
+		// Add a new package if no package with this (name, version, type) exists.
+		if len(existing) == 0 {
+			if !accepted {
+				log.Debugf("sbomit:   [-] %s @ %s (evidence not accepted by rules)", p.Name, p.Version)
+				continue
+			}
+			added := r.addNewPackage(loc, p)
+			r.corroborated[added.ID()] = struct{}{}
+			log.Debugf("sbomit:   [+] %s @ %s", p.Name, p.Version)
+			continue
+		}
+
+		// If (name, version, type) already exists, record that the attestation observed each package node.
+		for _, e := range existing {
+			r.addAttestedBy(loc, e, p)
+			if accepted {
+				r.corroborated[e.ID()] = struct{}{}
+			}
+			log.Debugf("sbomit:   [~] %s @ %s", e.Name, e.Version)
+		}
+	}
 }
 
 // attestationInput is an attestation to resolve and where it came from.
@@ -140,8 +170,8 @@ func findAttestations(resolver file.Resolver, paths []string) ([]attestationInpu
 					if err != nil {
 						return nil, err
 					}
-					defer rdr.Close()
-					return io.ReadAll(rdr)
+					defer internal.CloseAndLogError(rdr, loc.RealPath)
+					return readAttestation(rdr)
 				},
 				explicit: explicit,
 			})
@@ -156,7 +186,12 @@ func findAttestations(resolver file.Resolver, paths []string) ([]attestationInpu
 	// Look up each explicit path
 	var inputs []attestationInput
 	for _, p := range paths {
-		found, err := inTarget(true, p)
+		patterns := []string{p}
+		if !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "**") {
+			// paths in the scan target are absolute: a relative path or glob is taken from the scan root too
+			patterns = append(patterns, "/"+p)
+		}
+		found, err := inTarget(true, patterns...)
 		if err != nil {
 			return nil, err
 		}
@@ -165,21 +200,49 @@ func findAttestations(resolver file.Resolver, paths []string) ([]attestationInpu
 			continue
 		}
 
+		// Out of scan tree paths are read as-is, so a glob must match within the scan target.
+		if strings.ContainsAny(p, "*?[{") {
+			return nil, fmt.Errorf("sbomit: attestation glob %q matched no files in the scan target", p)
+		}
+
 		// Out of scan tree path
 		abs, err := filepath.Abs(p)
 		if err != nil {
 			return nil, err
 		}
 		inputs = append(inputs, attestationInput{
-			// TODO: Better way to add files that are out of scan target. Similar to the decision needed
-			// for file paths listed by evidence added by attestations (absolute path for now).
-			location: file.NewLocation(abs),
-			read:     func() ([]byte, error) { return os.ReadFile(abs) },
+			// TODO: this should be mapped as an "external" file (does not exist in scan target), currently stored as
+			// an unhashed path.
+			location: file.NewLocation(p),
+			read: func() ([]byte, error) {
+				f, err := os.Open(abs)
+				if err != nil {
+					return nil, err
+				}
+				defer internal.CloseAndLogError(f, abs)
+				return readAttestation(f)
+			},
 			explicit: true,
 		})
 	}
 
 	return inputs, nil
+}
+
+// maxAttestationBytes bounds how much of an attestation is read. Witness attestations record every file a build
+// touched, so they can be large, but not this large.
+const maxAttestationBytes = 256 * 1024 * 1024
+
+// readAttestation reads an attestation, failing rather than truncating one larger than maxAttestationBytes.
+func readAttestation(r io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxAttestationBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxAttestationBytes {
+		return nil, fmt.Errorf("attestation is larger than %d bytes", maxAttestationBytes)
+	}
+	return data, nil
 }
 
 // Check whether a package conforms to configured acceptance rules for required evidence.
@@ -204,7 +267,7 @@ func accepts(accept map[string][]string, p resolve.Package) bool {
 }
 
 // Remove packages no attestation corroborates, among the package types sbomit can resolve.
-func prune(accessor sbomsync.Accessor, builder sbomsync.Builder, corroborated map[artifact.ID]struct{}) {
+func (r *attestationReconciler) prune() {
 	prunable := make(map[pkg.Type]struct{})
 	for _, eco := range resolve.Ecosystems() {
 		if t := pkg.TypeByName(eco); t != pkg.UnknownPkg {
@@ -213,12 +276,12 @@ func prune(accessor sbomsync.Accessor, builder sbomsync.Builder, corroborated ma
 	}
 
 	var ids []artifact.ID
-	accessor.ReadFromSBOM(func(s *sbom.SBOM) {
+	r.accessor.ReadFromSBOM(func(s *sbom.SBOM) {
 		for p := range s.Artifacts.Packages.Enumerate() {
 			if _, ok := prunable[p.Type]; !ok {
 				continue
 			}
-			if _, ok := corroborated[p.ID()]; ok {
+			if _, ok := r.corroborated[p.ID()]; ok {
 				continue
 			}
 			// SBOMit only corroborates packages based on (Name, Version, Type).
@@ -232,7 +295,7 @@ func prune(accessor sbomsync.Accessor, builder sbomsync.Builder, corroborated ma
 	})
 
 	if len(ids) > 0 {
-		builder.DeletePackages(ids...)
+		r.builder.DeletePackages(ids...)
 	}
 	log.Debugf("sbomit: pruned %d package(s)", len(ids))
 }
@@ -243,10 +306,10 @@ func isUnknown(v string) bool {
 }
 
 // Return the packages already in the SBOM with the given name, version and type.
-func findPackages(accessor sbomsync.Accessor, resolvedPackage resolve.Package) []pkg.Package {
+func (r *attestationReconciler) findPackages(resolvedPackage resolve.Package) []pkg.Package {
 	var matches []pkg.Package
 
-	accessor.ReadFromSBOM(func(s *sbom.SBOM) {
+	r.accessor.ReadFromSBOM(func(s *sbom.SBOM) {
 		for _, p := range s.Artifacts.Packages.PackagesByName(resolvedPackage.Name) {
 			if p.Version == resolvedPackage.Version && p.Type == pkg.TypeFromPURL(resolvedPackage.PURL) {
 				matches = append(matches, p)
@@ -257,33 +320,35 @@ func findPackages(accessor sbomsync.Accessor, resolvedPackage resolve.Package) [
 	return matches
 }
 
-// Record that the attestation is evidence for a package (whether cataloged or added by SBOMit) through an
-// EvidentByRelationship, carrying the attestation's evidence and digests for the package.
-func addAttestationEvidence(builder sbomsync.Builder, loc file.Location, target pkg.Package, attested resolve.Package) {
-	evidenceData := make([]map[string]any, 0, len(attested.Evidence))
+// Record that the attestation observed a package (whether cataloged or added by SBOMit) through an
+// AttestedByRelationship, carrying the attestation's observations of the package.
+func (r *attestationReconciler) addAttestedBy(loc file.Location, target pkg.Package, attested resolve.Package) {
+	observations := make([]artifact.AttestationObservation, 0, len(attested.Evidence))
 	for _, ev := range attested.Evidence {
-		evidenceData = append(evidenceData, map[string]any{
-			"source":   string(ev.Source),
-			"pkgMgr":   ev.PkgMgr,
-			"location": ev.Location, // Path as witness recorded it, or the URL for network evidence.
-			"artifact": ev.Artifact,
-			"digests":  digestData(ev.Digests),
+		observations = append(observations, artifact.AttestationObservation{
+			Source:   string(ev.Source),
+			PkgMgr:   ev.PkgMgr,
+			Artifact: ev.Artifact,
+			Location: ev.Location, // path as the build recorded it, or the URL for network evidence
+			Digests:  toDigests(ev.Digests),
 		})
 	}
 
-	builder.AddRelationships(artifact.Relationship{
+	metadata := artifact.AttestedByMetadata{Observations: observations}
+	if digests := toDigests(attested.Digests); len(digests) > 0 {
+		metadata.ArtifactDigest = &digests[0]
+	}
+
+	r.builder.AddRelationships(artifact.Relationship{
 		From: target,
 		To:   loc.Coordinates,
-		Type: artifact.EvidentByRelationship,
-		Data: map[string]any{
-			"kind":     "in-toto-attestation",
-			"evidence": evidenceData,
-		},
+		Type: artifact.AttestedByRelationship,
+		Data: metadata,
 	})
 }
 
 // Add a package described by an attestation, and return it as added.
-func addNewPackage(cfg CatalogingFactoryConfig, resolver file.Resolver, builder sbomsync.Builder, loc file.Location, p resolve.Package) pkg.Package {
+func (r *attestationReconciler) addNewPackage(loc file.Location, p resolve.Package) pkg.Package {
 	syftPkg := pkg.Package{
 		Name:    p.Name,
 		Version: p.Version,
@@ -298,21 +363,22 @@ func addNewPackage(cfg CatalogingFactoryConfig, resolver file.Resolver, builder 
 	syftPkg.SetID()
 
 	// finalize package details (e.g. to add CPEs, license, etc.) just like it's done for regular catalogers' packages.
-	pkgs, relationships := finalizePkgCatalogerResults(cfg, resolver, "sbomit", []pkg.Package{syftPkg}, nil)
+	pkgs, relationships := finalizePkgCatalogerResults(r.factoryCfg, r.resolver, "sbomit", []pkg.Package{syftPkg}, nil)
 	syftPkg = pkgs[0]
-	builder.AddPackages(syftPkg)
-	builder.AddRelationships(relationships...)
+	r.builder.AddPackages(syftPkg)
+	r.builder.AddRelationships(relationships...)
 
-	addAttestationEvidence(builder, loc, syftPkg, p)
+	// the primary evidence location already yields evident-by {primary} to the attestation
+	r.addAttestedBy(loc, syftPkg, p)
 	return syftPkg
 }
 
-func digestData(digests []resolve.Digest) []map[string]string {
-	result := make([]map[string]string, 0, len(digests))
+func toDigests(digests []resolve.Digest) []artifact.AttestationDigest {
+	result := make([]artifact.AttestationDigest, 0, len(digests))
 	for _, d := range digests {
-		result = append(result, map[string]string{
-			"algorithm": d.Algorithm,
-			"value":     d.Value,
+		result = append(result, artifact.AttestationDigest{
+			Algorithm: d.Algorithm,
+			Value:     d.Value,
 		})
 	}
 	return result

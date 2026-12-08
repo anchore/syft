@@ -228,33 +228,7 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []s
 	unknownTasks := unknownsTasks(unknowns)
 
 	// combine the user-provided and configured tasks
-	switch {
-	case c.Files.Selection == file.FilesOwnedByPackageSelection && archiveTask != nil:
-		// the archive task describes archives at the root too (java leaves them to it), so the root file
-		// catalogers must run after it to see those packages
-		taskGroups = append(taskGroups, pkgTasks, []task.Task{archiveTask})
-	case c.Files.Selection == file.FilesOwnedByPackageSelection:
-		// special case: we need the package info when we are cataloging files owned by packages
-		taskGroups = append(taskGroups, pkgTasks)
-	case archiveTask != nil:
-		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...), []task.Task{archiveTask})
-	default:
-		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...))
-	}
-
-	// SBOMit Task should run after all packages have been cataloged, and before file tasks and relationship tasks.
-	// This ensures that any files or packages added by the SBOMit task get proper package metadata and hashes.
-	if c.SBOMit.Enabled {
-		taskGroups = append(taskGroups, []task.Task{task.NewSBOMitTask(task.CatalogingFactoryConfig{
-			RelationshipsConfig:  c.Relationships,
-			DataGenerationConfig: c.DataGeneration,
-			LicenseConfig:        c.Licenses,
-		}, c.SBOMit)})
-	}
-
-	if c.Files.Selection == file.FilesOwnedByPackageSelection {
-		taskGroups = append(taskGroups, fileTasks)
-	}
+	taskGroups = append(taskGroups, c.catalogingTaskGroups(pkgTasks, fileTasks, archiveTask)...)
 
 	// all scope work must be done after all nodes (files and packages) have been cataloged and before the relationship
 	if len(scopeTasks) > 0 {
@@ -300,6 +274,40 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []s
 		Requested: selectionEvidence.Request,
 		Used:      formatTaskNames(allTasks),
 	}, nil
+}
+
+// catalogingTaskGroups orders the tasks that catalog nodes (packages and files): packages first, then the archive
+// task and the sbomit task when enabled, with file tasks placed after them.
+func (c *CreateSBOMConfig) catalogingTaskGroups(pkgTasks, fileTasks []task.Task, archiveTask task.Task) [][]task.Task {
+	var taskGroups [][]task.Task
+	switch {
+	case c.Files.Selection == file.FilesOwnedByPackageSelection && archiveTask != nil:
+		// the archive task describes archives at the root too (java leaves them to it), so the root file
+		// catalogers must run after it to see those packages
+		taskGroups = append(taskGroups, pkgTasks, []task.Task{archiveTask})
+	case c.Files.Selection == file.FilesOwnedByPackageSelection:
+		// special case: we need the package info when we are cataloging files owned by packages
+		taskGroups = append(taskGroups, pkgTasks)
+	case archiveTask != nil:
+		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...), []task.Task{archiveTask})
+	default:
+		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...))
+	}
+
+	// SBOMit Task should run after all packages have been cataloged, and before file tasks and relationship tasks.
+	// This ensures that any files or packages added by the SBOMit task get proper package metadata and hashes.
+	if c.SBOMit.Enabled {
+		taskGroups = append(taskGroups, []task.Task{task.NewSBOMitTask(task.CatalogingFactoryConfig{
+			RelationshipsConfig:  c.Relationships,
+			DataGenerationConfig: c.DataGeneration,
+			LicenseConfig:        c.Licenses,
+		}, c.SBOMit)})
+	}
+
+	if c.Files.Selection == file.FilesOwnedByPackageSelection {
+		taskGroups = append(taskGroups, fileTasks)
+	}
+	return taskGroups
 }
 
 // fileTasks returns the set of tasks that should be run to catalog files.

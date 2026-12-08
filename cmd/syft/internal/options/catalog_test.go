@@ -2,9 +2,12 @@ package options
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/anchore/syft/internal/task"
 )
 
 func TestCatalog_PostLoad(t *testing.T) {
@@ -128,6 +131,62 @@ func TestFlattenAndSort(t *testing.T) {
 	}
 }
 
+func Test_enrichmentEnabled_experimental(t *testing.T) {
+	tests := []struct {
+		directives string
+		expected   *bool
+	}{
+		{directives: "", expected: nil},
+		{directives: "all", expected: nil},
+		{directives: "golang,java", expected: nil},
+		{directives: "attestations", expected: ptr(true)},
+		{directives: "+attestations", expected: ptr(true)},
+		{directives: "all,attestations", expected: ptr(true)},
+		{directives: "attestations,-attestations", expected: ptr(false)},
+		{directives: "none", expected: ptr(false)},
+		{directives: "none,attestations", expected: ptr(true)},
+		{directives: "attestations=build.att.json", expected: ptr(true)},
+		{directives: "attestations=a.json,-attestations", expected: ptr(false)},
+		{directives: "attestationsx=a.json", expected: nil},
+	}
+
+	for _, test := range tests {
+		t.Run(test.directives, func(t *testing.T) {
+			got := enrichmentEnabled(FlattenAndSort([]string{test.directives}), true, task.Attestations)
+			assert.Equal(t, test.expected, got)
+		})
+	}
+}
+
+func Test_enrichmentValues(t *testing.T) {
+	tests := []struct {
+		directives []string
+		values     []string
+	}{
+		{directives: nil},
+		{directives: []string{"attestations"}},
+		{directives: []string{"attestations="}},
+		{directives: []string{"attestations=build.att.json"}, values: []string{"build.att.json"}},
+		{directives: []string{"+attestations=ci/*.intoto.json"}, values: []string{"ci/*.intoto.json"}},
+		{directives: []string{"attestations=a.json", "attestations=b.json"}, values: []string{"a.json", "b.json"}},
+		{directives: []string{"attestationsx=a.json"}},
+	}
+
+	for _, test := range tests {
+		t.Run(strings.Join(test.directives, " "), func(t *testing.T) {
+			assert.Equal(t, test.values, enrichmentValues(FlattenAndSort(test.directives), task.Attestations))
+		})
+	}
+}
+
+func Test_sbomitConfig_attestationsFromConfigAndCLI(t *testing.T) {
+	cfg := sbomitConfig{Attestations: []string{"from-config.att.json"}}
+	got := cfg.ToSBOMitConfig(true, []string{"from-cli.att.json"})
+	assert.True(t, got.Enabled)
+	assert.Equal(t, []string{"from-config.att.json", "from-cli.att.json"}, got.Attestations)
+	assert.Equal(t, []string{"from-config.att.json"}, cfg.Attestations, "the config is not modified")
+}
+
 func Test_enrichmentEnabled(t *testing.T) {
 	tests := []struct {
 		directives string
@@ -188,7 +247,7 @@ func Test_enrichmentEnabled(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.directives, func(t *testing.T) {
-			got := enrichmentEnabled(FlattenAndSort([]string{test.directives}), test.test)
+			got := enrichmentEnabled(FlattenAndSort([]string{test.directives}), false, test.test)
 			assert.Equal(t, test.expected, got)
 		})
 	}

@@ -30,10 +30,6 @@ var globsForbiddenFromBeingOwned = []string{
 	"/usr/share/doc/**/copyright",
 }
 
-type ownershipByFilesMetadata struct {
-	Files []string `json:"files"`
-}
-
 func ByFileOwnershipOverlapWorker(resolver file.Resolver, accessor sbomsync.Accessor) {
 	var relationships []artifact.Relationship
 
@@ -74,7 +70,7 @@ func byFileOwnershipOverlap(resolver file.Resolver, catalog *pkg.Collection) []a
 				From: *parent,
 				To:   *child,
 				Type: artifact.OwnershipByFileOverlapRelationship,
-				Data: ownershipByFilesMetadata{
+				Data: artifact.FileOwnershipOverlapMetadata{
 					Files: fs,
 				},
 			})

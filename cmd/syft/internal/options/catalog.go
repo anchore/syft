@@ -108,7 +108,10 @@ func (cfg Catalog) ToSBOMConfig(id clio.Identification) *syft.CreateSBOMConfig {
 		WithPackagesConfig(cfg.ToPackagesConfig()).
 		WithLicenseConfig(cfg.ToLicenseConfig()).
 		WithFilesConfig(cfg.ToFilesConfig()).
-		WithSBOMitConfig(cfg.SBOMit.ToSBOMitConfig()).
+		WithSBOMitConfig(cfg.SBOMit.ToSBOMitConfig(
+			*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, true, task.Attestations)),
+			enrichmentValues(cfg.Enrich, task.Attestations),
+		)).
 		WithCatalogerSelection(
 			cataloging.NewSelectionRequest().
 				WithDefaults(cfg.DefaultCatalogers...).
@@ -186,7 +189,7 @@ func (cfg Catalog) ToPackagesConfig() pkgcataloging.Config {
 	return pkgcataloging.Config{
 		Binary: binary.DefaultClassifierCatalogerConfig(),
 		Cpp: cpp.DefaultCatalogerConfig().
-			WithVcpkgAllowGitClone(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Cpp, task.Vcpkg), cfg.Cpp.VcpkgAllowGitClone)),
+			WithVcpkgAllowGitClone(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Cpp, task.Vcpkg), cfg.Cpp.VcpkgAllowGitClone)),
 		Dotnet: dotnet.DefaultCatalogerConfig().
 			WithDepPackagesMustHaveDLL(cfg.Dotnet.DepPackagesMustHaveDLL).
 			WithDepPackagesMustClaimDLL(cfg.Dotnet.DepPackagesMustClaimDLL).
@@ -195,11 +198,11 @@ func (cfg Catalog) ToPackagesConfig() pkgcataloging.Config {
 			WithExcludeProjectReferences(cfg.Dotnet.ExcludeProjectReferences),
 
 		Golang: golang.DefaultCatalogerConfig().
-			WithSearchLocalModCacheLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Go, task.Golang), cfg.Golang.SearchLocalModCacheLicenses)).
+			WithSearchLocalModCacheLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Go, task.Golang), cfg.Golang.SearchLocalModCacheLicenses)).
 			WithLocalModCacheDir(cfg.Golang.LocalModCacheDir).
-			WithSearchLocalVendorLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Go, task.Golang), cfg.Golang.SearchLocalVendorLicenses)).
+			WithSearchLocalVendorLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Go, task.Golang), cfg.Golang.SearchLocalVendorLicenses)).
 			WithLocalVendorDir(cfg.Golang.LocalVendorDir).
-			WithSearchRemoteLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Go, task.Golang), cfg.Golang.SearchRemoteLicenses)).
+			WithSearchRemoteLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Go, task.Golang), cfg.Golang.SearchRemoteLicenses)).
 			WithProxy(cfg.Golang.Proxy).
 			WithNoProxy(cfg.Golang.NoProxy).
 			WithMainModuleVersion(
@@ -208,12 +211,12 @@ func (cfg Catalog) ToPackagesConfig() pkgcataloging.Config {
 					WithFromBuildSettings(cfg.Golang.MainModuleVersion.FromBuildSettings).
 					WithFromLDFlags(cfg.Golang.MainModuleVersion.FromLDFlags),
 			).
-			WithUsePackagesLib(*multiLevelOption(true, enrichmentEnabled(cfg.Enrich, task.Go, task.Golang), cfg.Golang.UsePackagesLib)).
+			WithUsePackagesLib(*multiLevelOption(true, enrichmentEnabled(cfg.Enrich, false, task.Go, task.Golang), cfg.Golang.UsePackagesLib)).
 			WithCaptureSymbols(cfg.Golang.CaptureSymbols).
 			WithCaptureSymbolsModules(cfg.Golang.CaptureSymbolsModules),
 		JavaScript: javascript.DefaultCatalogerConfig().
 			WithIncludeDevDependencies(*multiLevelOption(false, cfg.JavaScript.IncludeDevDependencies)).
-			WithSearchRemoteLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.JavaScript, task.Node, task.NPM), cfg.JavaScript.SearchRemoteLicenses)).
+			WithSearchRemoteLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.JavaScript, task.Node, task.NPM), cfg.JavaScript.SearchRemoteLicenses)).
 			WithNpmBaseURL(cfg.JavaScript.NpmBaseURL),
 		LinuxKernel: kernel.LinuxKernelCatalogerConfig{
 			CatalogModules: cfg.LinuxKernel.CatalogModules,
@@ -221,13 +224,13 @@ func (cfg Catalog) ToPackagesConfig() pkgcataloging.Config {
 		Nix: nix.DefaultConfig().
 			WithCaptureOwnedFiles(cfg.Nix.CaptureOwnedFiles),
 		Python: python.DefaultCatalogerConfig().
-			WithSearchRemoteLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Python), cfg.Python.SearchRemoteLicenses)).
+			WithSearchRemoteLicenses(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Python), cfg.Python.SearchRemoteLicenses)).
 			WithPypiBaseURL(cfg.Python.PypiBaseURL).
-			WithGuessUnpinnedRequirements(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Python), cfg.Python.GuessUnpinnedRequirements)),
+			WithGuessUnpinnedRequirements(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Python), cfg.Python.GuessUnpinnedRequirements)),
 		JavaArchive: java.DefaultArchiveCatalogerConfig().
-			WithUseMavenLocalRepository(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Java, task.Maven), cfg.Java.UseMavenLocalRepository)).
+			WithUseMavenLocalRepository(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Java, task.Maven), cfg.Java.UseMavenLocalRepository)).
 			WithMavenLocalRepositoryDir(cfg.Java.MavenLocalRepositoryDir).
-			WithUseNetwork(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, task.Java, task.Maven), cfg.Java.UseNetwork)).
+			WithUseNetwork(*multiLevelOption(false, enrichmentEnabled(cfg.Enrich, false, task.Java, task.Maven), cfg.Java.UseNetwork)).
 			WithMavenBaseURL(cfg.Java.MavenURL).
 			WithMaxParentRecursiveDepth(cfg.Java.MaxParentRecursiveDepth).
 			WithResolveTransitiveDependencies(cfg.Java.ResolveTransitiveDependencies),
@@ -255,7 +258,8 @@ func (cfg *Catalog) AddFlags(flags clio.FlagSet) {
 		"number of cataloger workers to run in parallel")
 
 	flags.StringArrayVarP(&cfg.Enrich, "enrich", "",
-		fmt.Sprintf("enable package data enrichment from local and online sources (options: %s)", strings.Join(publicisedEnrichmentOptions, ", ")))
+		fmt.Sprintf("enable package data enrichment from local and online sources (options: %s; experimental: %s)",
+			strings.Join(publicisedEnrichmentOptions, ", "), strings.Join(experimentalEnrichmentOptions, ", ")))
 
 	flags.StringVarP(&cfg.Source.Name, "source-name", "",
 		"set the name of the target being analyzed")
@@ -275,8 +279,11 @@ func (cfg *Catalog) DescribeFields(descriptions fangs.FieldDescriptionSet) {
 by default, when set to 0: this will be based on runtime.NumCPU * 4, if set to less than 0 it will be unbounded`)
 
 	descriptions.Add(&cfg.Enrich, fmt.Sprintf(`Enable data enrichment operations, which can utilize services such as Maven Central and NPM.
-By default all enrichment is disabled, use: all to enable everything.
-Available options are: %s`, strings.Join(publicisedEnrichmentOptions, ", ")))
+By default all enrichment is disabled, use: all to enable all stable enrichment operations.
+Available options are: %s
+Experimental options (not enabled by all): %s`,
+		strings.Join(publicisedEnrichmentOptions, ", "),
+		strings.Join(experimentalEnrichmentOptions, ", ")))
 }
 
 func (cfg *Catalog) PostLoad() error {
@@ -321,7 +328,14 @@ var publicisedEnrichmentOptions = []string{
 	task.Vcpkg,
 }
 
-func enrichmentEnabled(enrichDirectives []string, features ...string) *bool {
+// experimentalEnrichmentOptions are not enabled by "all"
+var experimentalEnrichmentOptions = []string{
+	task.Attestations + "[=<path or glob>]",
+}
+
+// enrichmentEnabled reports whether the directives enable or disable any of the features, or nil if they say nothing
+// about them. Experimental features are not enabled by "all".
+func enrichmentEnabled(enrichDirectives []string, experimental bool, features ...string) *bool {
 	if len(enrichDirectives) == 0 {
 		return nil
 	}
@@ -334,7 +348,8 @@ func enrichmentEnabled(enrichDirectives []string, features ...string) *bool {
 				directive = directive[1:]
 				enable = false
 			}
-			if slices.Contains(features, directive) {
+			name, _, _ := strings.Cut(directive, "=") // attestations=build.att.json names attestations
+			if slices.Contains(features, name) {
 				return &enable
 			}
 		}
@@ -343,6 +358,9 @@ func enrichmentEnabled(enrichDirectives []string, features ...string) *bool {
 
 	enableAll := enabled("all")
 	disableAll := enabled("none")
+	if experimental && enableAll != nil && *enableAll {
+		enableAll = nil
+	}
 
 	if disableAll != nil && *disableAll {
 		if enableAll != nil {
@@ -360,6 +378,17 @@ func enrichmentEnabled(enrichDirectives []string, features ...string) *bool {
 	}
 
 	return enableAll
+}
+
+// enrichmentValues returns the values given to a feature as "feature=value"
+func enrichmentValues(enrichDirectives []string, feature string) []string {
+	var values []string
+	for _, directive := range enrichDirectives {
+		if value, ok := strings.CutPrefix(strings.TrimPrefix(directive, "+"), feature+"="); ok && value != "" {
+			values = append(values, value)
+		}
+	}
+	return values
 }
 
 func ptr[T any](val T) *T {

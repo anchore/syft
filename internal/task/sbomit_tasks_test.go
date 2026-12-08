@@ -3,7 +3,6 @@ package task
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -60,27 +59,32 @@ func Test_sbomitTask_VerifyAndAddPackages(t *testing.T) {
 
 	relatedToAttestation := func(id artifact.ID) bool {
 		return slices.ContainsFunc(s.Relationships, func(r artifact.Relationship) bool {
-			return r.From.ID() == id && r.To.ID() == attestation.Coordinates.ID()
+			return r.From.ID() == id && r.To.ID() == attestation.Coordinates.ID() && r.Type == artifact.AttestedByRelationship
 		})
 	}
 
-	// a package already cataloged is related to the attestation, not duplicated
-	assert.Len(t, s.Artifacts.Packages.PackagesByName("six"), 1)
-	assert.True(t, relatedToAttestation(cataloged.ID()), "the cataloged package must be related to the attestation")
+	// the task emits only attested-by edges: evident-by comes from package locations alone
+	for _, r := range s.Relationships {
+		assert.Equal(t, artifact.AttestedByRelationship, r.Type)
+	}
 
-	// the relationship carries what the attestation saw
+	// a package already cataloged is attested by the attestation, not duplicated
+	assert.Len(t, s.Artifacts.Packages.PackagesByName("six"), 1)
+	assert.True(t, relatedToAttestation(cataloged.ID()), "the cataloged package must be attested by the attestation")
+
+	// the relationship carries what the attestation observed
 	i := slices.IndexFunc(s.Relationships, func(r artifact.Relationship) bool {
 		return r.From.ID() == cataloged.ID() && r.To.ID() == attestation.Coordinates.ID()
 	})
-	data, ok := s.Relationships[i].Data.(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, "in-toto-attestation", data["kind"])
-	require.Len(t, data["evidence"], 1)
-	evidence := data["evidence"].([]map[string]any)[0]
-	assert.Equal(t, "path", evidence["source"])
-	assert.Equal(t, "pip", evidence["pkgMgr"])
-	assert.Equal(t, "/venv/lib/python3.12/site-packages/six-1.16.0.dist-info/METADATA", evidence["location"])
-	assert.Equal(t, []map[string]string{{"algorithm": "sha256", "value": "0000000000000000000000000000000000000000000000000000000000000001"}}, evidence["digests"])
+	require.GreaterOrEqual(t, i, 0)
+	assert.Equal(t, artifact.AttestedByMetadata{
+		Observations: []artifact.AttestationObservation{{
+			Source:   "path",
+			PkgMgr:   "pip",
+			Location: "/venv/lib/python3.12/site-packages/six-1.16.0.dist-info/METADATA",
+			Digests:  []artifact.AttestationDigest{{Algorithm: "sha256", Value: "0000000000000000000000000000000000000000000000000000000000000001"}},
+		}},
+	}, s.Relationships[i].Data)
 
 	// a package only the attestation knows of is added, and related to it
 	added := s.Artifacts.Packages.PackagesByName("attrs")
@@ -88,7 +92,12 @@ func Test_sbomitTask_VerifyAndAddPackages(t *testing.T) {
 	assert.Equal(t, "26.1.0", added[0].Version)
 	assert.Equal(t, pkg.PythonPkg, added[0].Type)
 	assert.Equal(t, "sbomit", added[0].FoundBy)
-	assert.True(t, relatedToAttestation(added[0].ID()), "the added package must be related to the attestation")
+	assert.True(t, relatedToAttestation(added[0].ID()), "the added package must be attested by the attestation")
+	// the attestation is the added package's primary evidence, which yields its evident-by {primary} edge
+	locations := added[0].Locations.ToSlice()
+	require.Len(t, locations, 1)
+	assert.Equal(t, attestation.Coordinates, locations[0].Coordinates)
+	assert.Equal(t, pkg.PrimaryEvidenceAnnotation, locations[0].Annotations[pkg.EvidenceAnnotationKey])
 }
 
 func Test_sbomitTask_Prune(t *testing.T) {
@@ -212,9 +221,7 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 	require.NoError(t, os.WriteFile(build, []byte(sbomitTestAttestation), 0o600))
 	require.NoError(t, os.WriteFile(host, []byte(sbomitTestAttestation), 0o600))
 	resolver := file.NewMockResolverForPaths(other, build)
-	// a host attestation is recorded at its absolute path, so it can't be mistaken for a file in the scan target
-	hostAbs, err := filepath.Abs(host)
-	require.NoError(t, err)
+	// a host attestation is recorded at the path it was named by (see the "external files" TODO in findAttestations)
 
 	run := func(t *testing.T, attestations ...string) (*sbom.SBOM, error) {
 		t.Helper()
@@ -225,10 +232,10 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 		cfg.Attestations = attestations
 		return s, NewSBOMitTask(CatalogingFactoryConfig{}, cfg).Execute(context.Background(), resolver, sbomsync.NewBuilder(s))
 	}
-	evidencedBy := func(s *sbom.SBOM) map[string]bool {
+	attestedBy := func(s *sbom.SBOM) map[string]bool {
 		paths := make(map[string]bool)
 		for _, r := range s.Relationships {
-			if c, ok := r.To.(file.Coordinates); ok && r.Type == artifact.EvidentByRelationship {
+			if c, ok := r.To.(file.Coordinates); ok && r.Type == artifact.AttestedByRelationship {
 				paths[c.RealPath] = true
 			}
 		}
@@ -242,15 +249,15 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 	}{
 		{name: "an in-tree path", attestations: []string{build}, want: map[string]bool{build: true}},
 		{name: "an in-tree glob", attestations: []string{"backend/*.attestation.json"}, want: map[string]bool{build: true}},
-		{name: "a host path", attestations: []string{host}, want: map[string]bool{hostAbs: true}},
-		{name: "an in-tree path and a host path", attestations: []string{build, host}, want: map[string]bool{build: true, hostAbs: true}},
+		{name: "a host path", attestations: []string{host}, want: map[string]bool{host: true}},
+		{name: "an in-tree path and a host path", attestations: []string{build, host}, want: map[string]bool{build: true, host: true}},
 	} {
 		t.Run("naming "+tt.name+" uses only what it names", func(t *testing.T) {
 			s, err := run(t, tt.attestations...)
 			require.NoError(t, err)
 			assert.Len(t, s.Artifacts.Packages.PackagesByName("six"), 1, "six is corroborated by the named attestation and kept")
 			assert.Len(t, s.Artifacts.Packages.PackagesByName("attrs"), 1, "attrs is added from the named attestation")
-			assert.Equal(t, tt.want, evidencedBy(s), "exactly the named attestations are evidence")
+			assert.Equal(t, tt.want, attestedBy(s), "exactly the named attestations attest packages")
 		})
 	}
 
@@ -258,6 +265,11 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 		s, err := run(t, build, "ci/missing.attestation.json")
 		require.ErrorContains(t, err, "missing.attestation.json")
 		assert.Len(t, s.Artifacts.Packages.PackagesByName("six"), 1, "nothing is pruned when a named attestation is missing")
+	})
+
+	t.Run("a named glob that matches nothing in the scan target fails the task", func(t *testing.T) {
+		_, err := run(t, build, "ci/*.attestation.json")
+		require.ErrorContains(t, err, `"ci/*.attestation.json" matched no files in the scan target`)
 	})
 
 	t.Run("a broken attestation is skipped when discovered, and fails the task when named", func(t *testing.T) {
