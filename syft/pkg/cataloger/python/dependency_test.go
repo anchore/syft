@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/dependency"
@@ -725,4 +726,142 @@ func Test_pdmLockDependencySpecifier(t *testing.T) {
 			assert.Equal(t, tt.want, pdmLockDependencySpecifier(tt.p))
 		})
 	}
+}
+
+type symlinkMockResolver struct {
+	*file.MockResolver
+	allPaths []string
+	symlinks map[string]string
+}
+
+func (r symlinkMockResolver) AllLocations(_ context.Context) <-chan file.Location {
+	ch := make(chan file.Location, len(r.allPaths))
+	for _, p := range r.allPaths {
+		ch <- file.NewLocation(p)
+	}
+	close(ch)
+	return ch
+}
+
+func (r symlinkMockResolver) FilesByPath(paths ...string) ([]file.Location, error) {
+	var out []file.Location
+	for _, p := range paths {
+		if target, ok := r.symlinks[p]; ok {
+			out = append(out, file.NewLocation(target))
+			continue
+		}
+		locs, err := r.MockResolver.FilesByPath(p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, locs...)
+	}
+	return out, nil
+}
+
+func Test_wheelEggRelationships_symlinkedDistInfo(t *testing.T) {
+	newPkg := func(name, metadataPath string, requiresDist ...string) pkg.Package {
+		p := pkg.Package{
+			Name: name,
+			Locations: file.NewLocationSet(
+				file.NewLocation(metadataPath).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+			),
+			Metadata: pkg.PythonPackage{
+				Name:         name,
+				RequiresDist: requiresDist,
+			},
+		}
+		p.SetID()
+		return p
+	}
+
+	t.Run("nix python.withPackages symlinked dist-info dirs", func(t *testing.T) {
+		reqMeta := "/nix/store/21pz-python3.14-requests-2.34.2/lib/python3.14/site-packages/requests-2.34.2.dist-info/METADATA"
+		urlMeta := "/nix/store/kn4w-python3.14-urllib3-2.7.0/lib/python3.14/site-packages/urllib3-2.7.0.dist-info/METADATA"
+		certMeta := "/nix/store/abcd-python3.14-certifi-2024.8.30/lib/python3.14/site-packages/certifi-2024.8.30.dist-info/METADATA"
+		idnaMeta := "/nix/store/efgh-python3.14-idna-3.10/lib/python3.14/site-packages/idna-3.10.dist-info/METADATA"
+
+		requestsPkg := newPkg("requests", reqMeta, "urllib3 (>=1.21.1,<3)", "certifi (>=2017.4.17)", "idna (>=2.5,<4)")
+		urllib3Pkg := newPkg("urllib3", urlMeta)
+		certifiPkg := newPkg("certifi", certMeta)
+		idnaPkg := newPkg("idna", idnaMeta)
+
+		envSite := "/nix/store/env1-python3-3.14-env/lib/python3.14/site-packages"
+		resolver := symlinkMockResolver{
+			MockResolver: file.NewMockResolverForPaths(reqMeta, urlMeta, certMeta, idnaMeta),
+			allPaths: []string{
+				reqMeta,
+				urlMeta,
+				certMeta,
+				idnaMeta,
+				envSite + "/requests-2.34.2.dist-info",
+				envSite + "/urllib3-2.7.0.dist-info",
+				envSite + "/certifi-2024.8.30.dist-info",
+				envSite + "/idna-3.10.dist-info",
+				envSite + "/broken-0.1.0.dist-info", // broken symlink / missing METADATA
+			},
+			symlinks: map[string]string{
+				envSite + "/requests-2.34.2.dist-info/METADATA":   reqMeta,
+				envSite + "/urllib3-2.7.0.dist-info/METADATA":     urlMeta,
+				envSite + "/certifi-2024.8.30.dist-info/METADATA": certMeta,
+				envSite + "/idna-3.10.dist-info/METADATA":         idnaMeta,
+			},
+		}
+
+		_, rels, err := wheelEggRelationships(
+			t.Context(),
+			resolver,
+			[]pkg.Package{requestsPkg, urllib3Pkg, certifiPkg, idnaPkg},
+			nil,
+			nil,
+		)
+		require.NoError(t, err)
+
+		expected := []artifact.Relationship{
+			{From: urllib3Pkg, To: requestsPkg, Type: artifact.DependencyOfRelationship},
+			{From: certifiPkg, To: requestsPkg, Type: artifact.DependencyOfRelationship},
+			{From: idnaPkg, To: requestsPkg, Type: artifact.DependencyOfRelationship},
+		}
+		assert.ElementsMatch(t, expected, rels)
+	})
+
+	t.Run("symlinked egg-info dir, single-file egg-info, and symlinked METADATA file", func(t *testing.T) {
+		appMeta := "/nix/store/aaaa-app/lib/python3.14/site-packages/app-1.0.dist-info/METADATA"
+		eggDirMeta := "/nix/store/bbbb-eggdir/lib/python3.14/site-packages/eggdir-1.0.egg-info/PKG-INFO"
+		eggFileMeta := "/nix/store/cccc-eggfile/lib/python3.14/site-packages/eggfile-1.0.egg-info"
+
+		appPkg := newPkg("app", appMeta, "eggdir", "eggfile")
+		eggDirPkg := newPkg("eggdir", eggDirMeta)
+		eggFilePkg := newPkg("eggfile", eggFileMeta)
+
+		envSite := "/usr/lib/python3.14/site-packages"
+		resolver := symlinkMockResolver{
+			MockResolver: file.NewMockResolverForPaths(appMeta, eggDirMeta, eggFileMeta),
+			allPaths: []string{
+				envSite + "/app-1.0.dist-info/METADATA",
+				envSite + "/eggdir-1.0.egg-info",
+				envSite + "/eggfile-1.0.egg-info",
+			},
+			symlinks: map[string]string{
+				envSite + "/app-1.0.dist-info/METADATA":    appMeta,
+				envSite + "/eggdir-1.0.egg-info/PKG-INFO":  eggDirMeta,
+				envSite + "/eggfile-1.0.egg-info":          eggFileMeta,
+			},
+		}
+
+		_, rels, err := wheelEggRelationships(
+			t.Context(),
+			resolver,
+			[]pkg.Package{appPkg, eggDirPkg, eggFilePkg},
+			nil,
+			nil,
+		)
+		require.NoError(t, err)
+
+		expected := []artifact.Relationship{
+			{From: eggDirPkg, To: appPkg, Type: artifact.DependencyOfRelationship},
+			{From: eggFilePkg, To: appPkg, Type: artifact.DependencyOfRelationship},
+		}
+		assert.ElementsMatch(t, expected, rels)
+	})
 }
