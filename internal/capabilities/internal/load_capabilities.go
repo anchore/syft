@@ -7,21 +7,22 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 // LoadCapabilities loads the capabilities document from a YAML file.
 // Returns both the parsed document and the original YAML node tree to preserve comments.
 // Exported for use by the generator in generate/main.go
-func LoadCapabilities(catalogerDir, repoRoot string) (*capabilities.Document, map[string]*yaml.Node, error) {
+func LoadCapabilities(catalogerDir, repoRoot string) (*internalcaps.Document, map[string]*yaml.Node, error) {
 	// load all cataloger/*/capabilities.yaml files
 	files, err := filepath.Glob(filepath.Join(catalogerDir, "*", CapabilitiesFilename))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to glob capabilities files: %w", err)
 	}
 
-	mergedDoc := &capabilities.Document{
-		Configs:    make(map[string]capabilities.CatalogerConfigEntry),
+	mergedDoc := &internalcaps.Document{
+		Configs:    make(map[string]internalcaps.CatalogerConfigEntry),
 		Catalogers: []capabilities.CatalogerEntry{},
 	}
 	nodeMap := make(map[string]*yaml.Node)
@@ -41,7 +42,7 @@ func LoadCapabilities(catalogerDir, repoRoot string) (*capabilities.Document, ma
 
 		// parse into struct
 		var doc struct {
-			Configs    map[string]capabilities.CatalogerConfigEntry `yaml:"configs"`
+			Configs    map[string]internalcaps.CatalogerConfigEntry `yaml:"configs"`
 			Catalogers []capabilities.CatalogerEntry                `yaml:"catalogers"`
 		}
 		if err := yaml.Unmarshal(data, &doc); err != nil {
@@ -74,7 +75,7 @@ func LoadCapabilities(catalogerDir, repoRoot string) (*capabilities.Document, ma
 		}
 
 		var appDoc struct {
-			Application []capabilities.ApplicationConfigField `yaml:"application"`
+			Application []internalcaps.ApplicationConfigField `yaml:"application"`
 		}
 		if err := yaml.Unmarshal(data, &appDoc); err != nil {
 			return nil, nil, fmt.Errorf("failed to parse appconfig.yaml: %w", err)

@@ -7,11 +7,12 @@ import (
 	"io/fs"
 	"path/filepath"
 	"sort"
+	"sync"
 
 	"github.com/scylladb/go-set/strset"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/anchore/syft/internal/task"
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 //go:generate go run ./generate
@@ -21,16 +22,23 @@ var appconfigYAML []byte
 
 var catalogerFiles *embed.FS
 
+var loadDocumentOnce = sync.OnceValues(loadDocument)
+
 func RegisterCatalogerFiles(f embed.FS) {
 	catalogerFiles = &f
 }
 
-// LoadDocument loads and returns the complete document including configs and app-configs
+// LoadDocument loads and returns the complete document including configs and app-configs.
+// The returned document is shared and must not be modified.
 func LoadDocument() (*Document, error) {
 	if catalogerFiles == nil {
 		return nil, fmt.Errorf("cataloger files not registered")
 	}
 
+	return loadDocumentOnce()
+}
+
+func loadDocument() (*Document, error) {
 	// parse application config
 	var appDoc struct {
 		Application []ApplicationConfigField `yaml:"application"`
@@ -63,7 +71,7 @@ func LoadDocument() (*Document, error) {
 		// parse the file
 		var capDoc struct {
 			Configs    map[string]CatalogerConfigEntry `yaml:"configs"`
-			Catalogers []CatalogerEntry                `yaml:"catalogers"`
+			Catalogers []capabilities.CatalogerEntry   `yaml:"catalogers"`
 		}
 		if err := yaml.Unmarshal(data, &capDoc); err != nil {
 			return fmt.Errorf("failed to parse %s: %w", path, err)
@@ -92,13 +100,32 @@ func LoadDocument() (*Document, error) {
 	return &catalogersDoc, nil
 }
 
-// Packages loads and returns all cataloger capabilities from the embedded YAML file
-func Packages() ([]CatalogerEntry, error) {
+// Packages returns all package cataloger capabilities from the embedded YAML files, sorted by name. Every call returns
+// a fresh copy, so callers may modify the result.
+func Packages() ([]capabilities.CatalogerEntry, error) {
 	doc, err := LoadDocument()
 	if err != nil {
 		return nil, err
 	}
-	return doc.Catalogers, nil
+	result := make([]capabilities.CatalogerEntry, 0, len(doc.Catalogers))
+	for _, entry := range doc.Catalogers {
+		result = append(result, CloneCatalogerEntry(entry))
+	}
+	return result, nil
+}
+
+// PackageByName returns a copy of the capabilities entry for the named package cataloger.
+func PackageByName(name string) (capabilities.CatalogerEntry, bool, error) {
+	doc, err := LoadDocument()
+	if err != nil {
+		return capabilities.CatalogerEntry{}, false, err
+	}
+	for _, entry := range doc.Catalogers {
+		if entry.Name == name {
+			return CloneCatalogerEntry(entry), true, nil
+		}
+	}
+	return capabilities.CatalogerEntry{}, false, nil
 }
 
 // CatalogerInfo represents a cataloger's name and selection tags
@@ -107,15 +134,17 @@ type CatalogerInfo struct {
 	Selectors []string // tags for cataloger name selection
 }
 
-// ExtractCatalogerInfo extracts cataloger names and their selection tags from tasks
-func ExtractCatalogerInfo(tasks []task.Task) []CatalogerInfo {
+// ExtractCatalogerInfo extracts cataloger names and their selection tags from tasks (or anything else with a name and,
+// optionally, selectors). It is generic so that this package doesn't import internal/task, which needs this package
+// to describe built-in catalogers.
+func ExtractCatalogerInfo[T interface{ Name() string }](tasks []T) []CatalogerInfo {
 	var infos []CatalogerInfo
 
 	for _, tsk := range tasks {
 		var selectors []string
 		name := tsk.Name()
 
-		if s, ok := tsk.(task.Selector); ok {
+		if s, ok := any(tsk).(interface{ Selectors() []string }); ok {
 			set := strset.New(s.Selectors()...)
 			set.Remove(name)
 			selectors = set.List()
