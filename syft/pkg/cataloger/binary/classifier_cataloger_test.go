@@ -1783,6 +1783,127 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			logicalFixture: "openssl-shared-lib/1.0.2k/linux-amd64",
+			expected: pkg.Package{
+				Name:      "openssl",
+				Version:   "1.0.2k",
+				Type:      "binary",
+				PURL:      "pkg:generic/openssl@1.0.2k",
+				Locations: locations("libcrypto.so.1.0.2k"),
+				Metadata:  metadata("openssl-library"),
+			},
+		},
+		{
+			logicalFixture: "openssl-shared-lib/3.0.22/linux-amd64",
+			expected: pkg.Package{
+				Name:      "openssl",
+				Version:   "3.0.22",
+				Type:      "binary",
+				PURL:      "pkg:generic/openssl@3.0.22",
+				Locations: locations("libcrypto.so.3"),
+				Metadata:  metadata("openssl-library"),
+			},
+		},
+		{
+			logicalFixture: "aws-lc-shared-lib/1.69.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "aws-lc",
+				Version:   "1.69.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/aws-lc@1.69.0",
+				Locations: locations("libcrypto.so"),
+				Metadata:  metadata("openssl-library-aws-lc"),
+			},
+		},
+		{
+			logicalFixture: "curl-shared-lib/7.29.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "curl",
+				Version:   "7.29.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/curl@7.29.0",
+				Locations: locations("libcurl.so.4.3.0"),
+				Metadata:  metadata("curl-library"),
+			},
+		},
+		{
+			logicalFixture: "curl-shared-lib/8.11.1/linux-amd64",
+			expected: pkg.Package{
+				Name:      "curl",
+				Version:   "8.11.1",
+				Type:      "binary",
+				PURL:      "pkg:generic/curl@8.11.1",
+				Locations: locations("libcurl.so.4.8.0"),
+				Metadata:  metadata("curl-library"),
+			},
+		},
+		{
+			logicalFixture: "zlib-shared-lib/1.2.7/linux-amd64",
+			expected: pkg.Package{
+				Name:      "zlib",
+				Version:   "1.2.7",
+				Type:      "binary",
+				PURL:      "pkg:generic/zlib@1.2.7",
+				Locations: locations("libz.so.1.2.7"),
+				Metadata:  metadata("zlib-library"),
+			},
+		},
+		{
+			logicalFixture: "zlib-shared-lib/1.3.1/linux-amd64",
+			expected: pkg.Package{
+				Name:      "zlib",
+				Version:   "1.3.1",
+				Type:      "binary",
+				PURL:      "pkg:generic/zlib@1.3.1",
+				Locations: locations("libz.so.1.3.1"),
+				Metadata:  metadata("zlib-library"),
+			},
+		},
+		{
+			logicalFixture: "sqlite-shared-lib/3.7.17/linux-amd64",
+			expected: pkg.Package{
+				Name:      "sqlite",
+				Version:   "3.7.17",
+				Type:      "binary",
+				PURL:      "pkg:generic/sqlite@3.7.17",
+				Locations: locations("libsqlite3.so.0.8.6"),
+				Metadata:  metadata("sqlite-library"),
+			},
+		},
+		{
+			logicalFixture: "sqlite-shared-lib/3.40.1/linux-amd64",
+			expected: pkg.Package{
+				Name:      "sqlite",
+				Version:   "3.40.1",
+				Type:      "binary",
+				PURL:      "pkg:generic/sqlite@3.40.1",
+				Locations: locations("libsqlite3.so.0.8.6"),
+				Metadata:  metadata("sqlite-library"),
+			},
+		},
+		{
+			logicalFixture: "expat-shared-lib/2.1.0/linux-amd64",
+			expected: pkg.Package{
+				Name:      "expat",
+				Version:   "2.1.0",
+				Type:      "binary",
+				PURL:      "pkg:generic/expat@2.1.0",
+				Locations: locations("libexpat.so.1.6.0"),
+				Metadata:  metadata("expat-library"),
+			},
+		},
+		{
+			logicalFixture: "c-ares-shared-lib/1.34.3/linux-amd64",
+			expected: pkg.Package{
+				Name:      "c-ares",
+				Version:   "1.34.3",
+				Type:      "binary",
+				PURL:      "pkg:generic/c-ares@1.34.3",
+				Locations: locations("libcares.so.2.19.2"),
+				Metadata:  metadata("c-ares-library"),
+			},
+		},
+		{
 			logicalFixture: "nginx/1.25.1/linux-amd64",
 			expected: pkg.Package{
 				Name:      "nginx",

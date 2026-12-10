@@ -1322,6 +1322,99 @@ func DefaultClassifiers() []binutils.Classifier {
 			PURL:    mustPURL("pkg:generic/heimdal-krb5@version"),
 			CPEs:    singleCPE("cpe:2.3:a:heimdal_project:heimdal:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
 		},
+		{
+			Class:    "openssl-library",
+			FileGlob: "**/libcrypto.so*",
+			EvidenceMatcher: binutils.BranchingEvidenceMatcher([]binutils.Classifier{
+				{
+					Class: "openssl-library-aws-lc",
+					EvidenceMatcher: m.FileContentsVersionMatcher(
+						// [NUL]AWS-LC 1.69.0[NUL]
+						`\x00AWS-LC (?P<version>[0-9]+\.[0-9]+\.[0-9]+)\x00`,
+					),
+					Package: "aws-lc",
+					PURL:    mustPURL("pkg:generic/aws-lc@version"),
+					CPEs:    singleCPE("cpe:2.3:a:amazon:aws_libcrypto:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+				},
+				{
+					Class: "openssl-library",
+					EvidenceMatcher: m.FileContentsVersionMatcher(
+						// [NUL]OpenSSL 1.0.2k-fips  26 Jan 2017
+						// [NUL]OpenSSL 3.0.22 25 Aug 2026
+						// not "[NUL]OpenSSL 1.1.1 (compatible; BoringSSL)", which is not OpenSSL
+						`\x00OpenSSL (?P<version>[0-9]+\.[0-9]+\.[0-9]+([a-z]+|-alpha[0-9]+|-beta[0-9]+|-rc[0-9]+)?)(?:-fips)? +[^ (]`,
+					),
+					Package: "openssl",
+					PURL:    mustPURL("pkg:generic/openssl@version"),
+					CPEs:    singleCPE("cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+				},
+			}...),
+		},
+		{
+			Class:    "curl-library",
+			FileGlob: "**/libcurl.so*",
+			EvidenceMatcher: m.FileContentsVersionMatcher(
+				// libcurl/8.11.1
+				// CLIENT libcurl 7.29.0
+				`(?:libcurl/|CLIENT libcurl )(?P<version>[0-9]+\.[0-9]+\.[0-9]+)`,
+			),
+			Package: "curl",
+			PURL:    mustPURL("pkg:generic/curl@version"),
+			CPEs: []cpe.CPE{
+				cpe.Must("cpe:2.3:a:haxx:curl:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+				cpe.Must("cpe:2.3:a:haxx:libcurl:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+			},
+		},
+		{
+			Class:    "zlib-library",
+			FileGlob: "**/libz.so*",
+			EvidenceMatcher: m.FileContentsVersionMatcher(
+				// deflate 1.3.1 Copyright 1995-2024 Jean-loup Gailly and Mark Adler
+				` (?:de|in)flate (?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?) Copyright`,
+			),
+			Package: "zlib",
+			PURL:    mustPURL("pkg:generic/zlib@version"),
+			CPEs:    singleCPE("cpe:2.3:a:zlib:zlib:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+		},
+		{
+			Class:    "sqlite-library",
+			FileGlob: "**/libsqlite3.so*",
+			EvidenceMatcher: m.FileContentsVersionMatcher(
+				// the version is a bare NUL-terminated string (sqlite3_version); older builds put table
+				// data (0xff) rather than NUL before it, so the start is not anchored on NUL
+				// [NUL]3.40.1[NUL]
+				`[^0-9.](?P<version>3\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)\x00`,
+			),
+			Package: "sqlite",
+			PURL:    mustPURL("pkg:generic/sqlite@version"),
+			CPEs:    singleCPE("cpe:2.3:a:sqlite:sqlite:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+		},
+		{
+			Class:    "expat-library",
+			FileGlob: "**/libexpat.so*",
+			EvidenceMatcher: m.FileContentsVersionMatcher(
+				// expat_2.1.0
+				`expat_(?P<version>[0-9]+\.[0-9]+\.[0-9]+)`,
+			),
+			Package: "expat",
+			PURL:    mustPURL("pkg:generic/expat@version"),
+			CPEs:    singleCPE("cpe:2.3:a:libexpat_project:libexpat:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+		},
+		{
+			Class:    "c-ares-library",
+			FileGlob: "**/libcares.so*",
+			EvidenceMatcher: m.FileContentsVersionMatcher(
+				// the version is a bare NUL-terminated string (ares_version)
+				// [NUL]1.34.3[NUL]
+				`\x00(?P<version>1\.[0-9]+\.[0-9]+)\x00`,
+			),
+			Package: "c-ares",
+			PURL:    mustPURL("pkg:generic/c-ares@version"),
+			CPEs: []cpe.CPE{
+				cpe.Must("cpe:2.3:a:c-ares:c-ares:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+				cpe.Must("cpe:2.3:a:c-ares_project:c-ares:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+			},
+		},
 	}
 
 	return append(classifiers, defaultJavaClassifiers()...)
