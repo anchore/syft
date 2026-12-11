@@ -102,11 +102,13 @@ jobs:
         uses: anchore/go-make/.github/actions/setup@cf465259f4c9f0b0b0bcb35164ede11f7dc6d9f6 # v0.9.6
 
       # the binny-free version of `make download-test-fixture-cache` (keep the oras version in sync with .binny.yaml)
+      # extract with windows' own bsdtar: git for windows dropped unzip in 2.56.1.windows.2
+      # (https://github.com/git-for-windows/git/issues/6585), and git bash's `tar` is GNU tar, which can't read zips
       - name: Download test fixture cache
         shell: bash
         run: |
           curl -sSfL https://github.com/oras-project/oras/releases/download/v1.3.4/oras_1.3.4_windows_amd64.zip -o "$RUNNER_TEMP/oras.zip"
-          unzip -q "$RUNNER_TEMP/oras.zip" oras.exe -d "$RUNNER_TEMP"
+          /c/Windows/System32/tar.exe -xf "$RUNNER_TEMP/oras.zip" -C "$RUNNER_TEMP" oras.exe
           "$RUNNER_TEMP/oras.exe" pull ghcr.io/anchore/oss-cache/syft-test-fixture-cache:v2
 
       - name: Run unit tests
