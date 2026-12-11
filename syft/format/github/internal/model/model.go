@@ -175,8 +175,10 @@ func dependencyName(p pkg.Package) string {
 		log.Debugf("Invalid PURL for package: '%s' PURL: '%s' (%w)", p.Name, p.PURL, err)
 		return ""
 	}
-	// don't use qualifiers for this
-	purl.Qualifiers = nil
+	// OCI references use qualifiers to distinguish repositories and tags.
+	if purl.Type != packageurl.TypeOCI {
+		purl.Qualifiers = nil
+	}
 	return purl.ToString()
 }
 
