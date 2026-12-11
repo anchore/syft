@@ -30,11 +30,9 @@ import (
 //
 //nolint:funlen
 func CreateSBOM(ctx context.Context, src source.Source, cfg *CreateSBOMConfig) (*sbom.SBOM, error) {
-	if cfg == nil {
-		cfg = DefaultCreateSBOMConfig()
-	}
-	if err := cfg.validate(); err != nil {
-		return nil, fmt.Errorf("invalid configuration: %w", err)
+	cfg, err := checkedConfig(cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	srcMetadata := src.Describe()

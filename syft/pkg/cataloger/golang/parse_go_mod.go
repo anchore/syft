@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/afero"
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
 	"golang.org/x/tools/go/packages"
 
 	"github.com/anchore/syft/internal"
@@ -77,9 +78,9 @@ func (c *goModCataloger) parseGoModFile(ctx context.Context, resolver file.Resol
 	}
 
 	// only use go.mod packages NOT found in source analysis
-	goModPackages := c.createGoModPackages(ctx, resolver, modFile, sourceModules, reader, digests)
-	c.applyReplaceDirectives(ctx, resolver, modFile, sourceModules, goModPackages, reader, digests)
-	c.applyExcludeDirectives(modFile, goModPackages)
+	excluded := excludedRequirePaths(modFile)
+	goModPackages := c.createGoModPackages(ctx, resolver, modFile, sourceModules, excluded, reader, digests)
+	c.applyReplaceDirectives(ctx, resolver, modFile, sourceModules, excluded, goModPackages, reader, digests)
 
 	pkgs = c.assembleResults(catalogedModules, goModPackages)
 
@@ -344,10 +345,13 @@ func (c *goModCataloger) parseModFileContents(reader file.LocationReadCloser) (*
 }
 
 // note this handles the deduplication from source by checking if the mod path exists in the sourceModules map
-func (c *goModCataloger) createGoModPackages(ctx context.Context, resolver file.Resolver, modFile *modfile.File, sourceModules map[string]*packages.Module, reader file.LocationReadCloser, digests map[string]string) map[string]pkg.Package {
+func (c *goModCataloger) createGoModPackages(ctx context.Context, resolver file.Resolver, modFile *modfile.File, sourceModules map[string]*packages.Module, excluded map[string]struct{}, reader file.LocationReadCloser, digests map[string]string) map[string]pkg.Package {
 	goModPackages := make(map[string]pkg.Package)
 
 	for _, m := range modFile.Require {
+		if _, ok := excluded[m.Mod.Path]; ok {
+			continue
+		}
 		if sourceModules == nil || sourceModules[m.Mod.Path] == nil {
 			lics := c.licenseResolver.getLicenses(ctx, resolver, m.Mod.Path, m.Mod.Version)
 			goModPkg := pkg.Package{
@@ -371,9 +375,13 @@ func (c *goModCataloger) createGoModPackages(ctx context.Context, resolver file.
 }
 
 // applyReplaceDirectives processes replace directives from go.mod
-func (c *goModCataloger) applyReplaceDirectives(ctx context.Context, resolver file.Resolver, modFile *modfile.File, sourceModules map[string]*packages.Module, goModPackages map[string]pkg.Package, reader file.LocationReadCloser, digests map[string]string) {
+func (c *goModCataloger) applyReplaceDirectives(ctx context.Context, resolver file.Resolver, modFile *modfile.File, sourceModules map[string]*packages.Module, excluded map[string]struct{}, goModPackages map[string]pkg.Package, reader file.LocationReadCloser, digests map[string]string) {
 	for _, m := range modFile.Replace {
 		if sourceModules != nil && sourceModules[m.Old.Path] != nil {
+			continue
+		}
+		if _, ok := excluded[m.Old.Path]; ok {
+			// the requirement is ignored, so there is nothing to replace
 			continue
 		}
 		lics := c.licenseResolver.getLicenses(ctx, resolver, m.New.Path, m.New.Version)
@@ -401,10 +409,23 @@ func (c *goModCataloger) applyReplaceDirectives(ctx context.Context, resolver fi
 	}
 }
 
-func (c *goModCataloger) applyExcludeDirectives(modFile *modfile.File, goModPackages map[string]pkg.Package) {
+// excludedRequirePaths returns the paths of the required modules whose required version is named by an
+// exclude directive. An exclude applies to a single module version and is matched against require
+// directives only (never against a replacement), and the go toolchain ignores such a requirement.
+// See https://go.dev/ref/mod#go-mod-file-exclude
+func excludedRequirePaths(modFile *modfile.File) map[string]struct{} {
+	excludedVersions := make(map[module.Version]struct{})
 	for _, m := range modFile.Exclude {
-		delete(goModPackages, m.Mod.Path)
+		excludedVersions[m.Mod] = struct{}{}
 	}
+
+	paths := make(map[string]struct{})
+	for _, m := range modFile.Require {
+		if _, ok := excludedVersions[m.Mod]; ok {
+			paths[m.Mod.Path] = struct{}{}
+		}
+	}
+	return paths
 }
 
 func (c *goModCataloger) assembleResults(catalogedPkgs []pkg.Package, goModPackages map[string]pkg.Package) []pkg.Package {

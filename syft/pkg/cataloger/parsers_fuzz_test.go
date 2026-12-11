@@ -26,10 +26,11 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 
 	gosync "github.com/anchore/go-sync"
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/internal/task"
 	"github.com/anchore/syft/internal/unknown"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/pkgtest"
 	"github.com/anchore/syft/syft/sbom"
@@ -264,7 +265,7 @@ func fuzzTargets(tb testing.TB) []fuzzTarget {
 		byName[tsk.Name()] = tsk
 	}
 
-	entries, err := capabilities.Packages()
+	entries, err := internalcaps.Packages()
 	if err != nil {
 		tb.Fatal(err)
 	}

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/pkg/cataloger/binary"
 )
 
@@ -26,7 +26,7 @@ type DiscoveredCataloger struct {
 
 // DiscoveredParser represents a parser function and its detection criteria discovered from source
 type DiscoveredParser struct {
-	ParserFunction  string
+	Function        string
 	Method          capabilities.ArtifactDetectionMethod
 	Criteria        []string
 	MetadataTypes   []string // populated from cataloger-type-uses.json files
@@ -300,9 +300,9 @@ func parseWithParserByCall(callExpr *ast.CallExpr, ctx *parseContext) *Discovere
 	}
 
 	return &DiscoveredParser{
-		ParserFunction: parserFunction,
-		Method:         method,
-		Criteria:       criteria,
+		Function: parserFunction,
+		Method:   method,
+		Criteria: criteria,
 	}
 }
 
