@@ -20,21 +20,38 @@ import (
 
 const catalogerName = "sbom-cataloger"
 
-// NewCataloger returns a new SBOM cataloger object loaded from saved SBOM JSON.
+// NewCataloger returns a cataloger for packages recorded in SBOM documents.
+// It is opt-in (the "sbom" tag) and is not part of the default cataloger set.
+// Globs only choose candidates. parseSBOM still decodes each file, so a matching
+// path whose bytes are not an SBOM does not yield packages.
 func NewCataloger() pkg.Cataloger {
+	// **/*.bom.* and **/*.sbom.* require a name before the dot, so the conventional
+	// basenames bom.json, bom.xml, sbom.json, and sbom.xml are listed on their own.
+	// **/*.cdx.* does not cover *.cyclonedx.* names. *.spdx.json stays covered by
+	// **/*.spdx.*. PEP 770 leaves the basename to the producer and places the
+	// document directly in {distribution}.dist-info/sboms/. The extensions are
+	// specific, rather than **/bom.*, so bom.cdx.json stays with **/*.cdx.* and
+	// bom.txt is left alone.
 	return generic.NewCataloger(catalogerName).
 		WithParserByGlobs(parseSBOM,
 			"**/*.syft.json",
 			"**/*.bom.*",
 			"**/*.bom",
 			"**/bom",
+			"**/bom.json",
+			"**/bom.xml",
 			"**/*.sbom.*",
 			"**/*.sbom",
 			"**/sbom",
+			"**/sbom.json",
+			"**/sbom.xml",
 			"**/*.cdx.*",
 			"**/*.cdx",
+			"**/*.cyclonedx.*",
+			"**/*.cyclonedx",
 			"**/*.spdx.*",
 			"**/*.spdx",
+			"**/*.dist-info/sboms/*",
 		)
 }
 
