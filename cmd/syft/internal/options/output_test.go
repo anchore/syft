@@ -11,6 +11,7 @@ import (
 	"github.com/anchore/syft/syft/format/cyclonedxjson"
 	"github.com/anchore/syft/syft/format/cyclonedxxml"
 	"github.com/anchore/syft/syft/format/github"
+	"github.com/anchore/syft/syft/format/markdowntable"
 	"github.com/anchore/syft/syft/format/spdxjson"
 	"github.com/anchore/syft/syft/format/spdxtagvalue"
 	"github.com/anchore/syft/syft/format/syftjson"
@@ -115,6 +116,16 @@ func Test_EncoderCollection_ByString_IDOnly_Defaults(t *testing.T) {
 		{
 			name: "syft-table",
 			want: table.ID,
+		},
+
+		// Syft Markdown Table
+		{
+			name: "markdown-table",
+			want: markdowntable.ID,
+		},
+		{
+			name: "syft-markdown-table",
+			want: markdowntable.ID,
 		},
 
 		// Syft Text

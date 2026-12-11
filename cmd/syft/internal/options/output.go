@@ -12,6 +12,7 @@ import (
 	"github.com/anchore/syft/syft/format/cyclonedxjson"
 	"github.com/anchore/syft/syft/format/cyclonedxxml"
 	"github.com/anchore/syft/syft/format/github"
+	"github.com/anchore/syft/syft/format/markdowntable"
 	"github.com/anchore/syft/syft/format/purls"
 	"github.com/anchore/syft/syft/format/spdxjson"
 	"github.com/anchore/syft/syft/format/spdxtagvalue"
@@ -126,6 +127,7 @@ func supportedIDs() []sbom.FormatID {
 		syftjson.ID,
 		github.ID,
 		table.ID,
+		markdowntable.ID,
 		text.ID,
 		template.ID,
 		purls.ID,
