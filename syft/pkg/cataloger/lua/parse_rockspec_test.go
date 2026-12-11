@@ -170,6 +170,31 @@ func TestParseRockspec(t *testing.T) {
 				},
 			},
 		},
+		{
+			// boolean values (e.g. deploy.wrap_bin_scripts) must not cause the whole rockspec to be rejected
+			Fixture: "testdata/rockspec/bool-values-1.0-1.rockspec",
+			ExpectedPkg: pkg.Package{
+				Name:     "bar",
+				Version:  "1.0-1",
+				PURL:     "pkg:luarocks/bar@1.0-1",
+				Type:     pkg.LuaRocksPkg,
+				Language: pkg.Lua,
+				Licenses: pkg.NewLicenseSet(
+					pkg.NewLicenseFromLocationsWithContext(ctx, "MIT", file.NewLocation("testdata/rockspec/bool-values-1.0-1.rockspec")),
+				),
+				Metadata: pkg.LuaRocksPackage{
+					Name:        "bar",
+					Version:     "1.0-1",
+					License:     "MIT",
+					Homepage:    "https://github.com/example/bar",
+					Description: "an example rock using boolean values",
+					URL:         "git+https://github.com/example/bar.git",
+					Dependencies: map[string]string{
+						"lua": ">= 5.1",
+					},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
