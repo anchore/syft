@@ -33,6 +33,7 @@ type CreateSBOMConfig struct {
 	Archive            cataloging.ArchiveSearchConfig
 	Parallelism        int
 	CatalogerSelection cataloging.SelectionRequest
+	SBOMit             cataloging.SBOMitConfig
 
 	// audit what tool is being used to generate the SBOM
 	ToolName          string
@@ -53,6 +54,7 @@ func DefaultCreateSBOMConfig() *CreateSBOMConfig {
 		Licenses:             cataloging.DefaultLicenseConfig(),
 		Files:                filecataloging.DefaultConfig(),
 		Archive:              cataloging.DefaultArchiveSearchConfig(),
+		SBOMit:               cataloging.DefaultSBOMitConfig(),
 		Parallelism:          0, // use default: run in parallel based on number of CPUs
 		packageTaskFactories: task.DefaultPackageTaskFactories(),
 
@@ -148,6 +150,12 @@ func (c *CreateSBOMConfig) WithFilesConfig(cfg filecataloging.Config) *CreateSBO
 	return c
 }
 
+// WithSBOMitConfig configures enrichment of the SBOM from in-toto/witness attestations.
+func (c *CreateSBOMConfig) WithSBOMitConfig(cfg cataloging.SBOMitConfig) *CreateSBOMConfig {
+	c.SBOMit = cfg
+	return c
+}
+
 // WithArchiveConfig sets how archives are cataloged: how deep to recurse into nested archives (MaxDepth
 // 0, the default, does not recurse) and how much extracted content the scan may hold at once.
 func (c *CreateSBOMConfig) WithArchiveConfig(cfg cataloging.ArchiveSearchConfig) *CreateSBOMConfig {
@@ -222,19 +230,7 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []s
 	unknownTasks := unknownsTasks(unknowns)
 
 	// combine the user-provided and configured tasks
-	switch {
-	case c.Files.Selection == file.FilesOwnedByPackageSelection && archiveTask != nil:
-		// the archive task describes archives at the root too (java leaves them to it), so the root file
-		// catalogers must run after it to see those packages
-		taskGroups = append(taskGroups, pkgTasks, []task.Task{archiveTask}, fileTasks)
-	case c.Files.Selection == file.FilesOwnedByPackageSelection:
-		// special case: we need the package info when we are cataloging files owned by packages
-		taskGroups = append(taskGroups, pkgTasks, fileTasks)
-	case archiveTask != nil:
-		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...), []task.Task{archiveTask})
-	default:
-		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...))
-	}
+	taskGroups = append(taskGroups, c.catalogingTaskGroups(pkgTasks, fileTasks, archiveTask)...)
 
 	// all scope work must be done after all nodes (files and packages) have been cataloged and before the relationship
 	if len(scopeTasks) > 0 {
@@ -280,6 +276,40 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []s
 		Requested: selectionEvidence.Request,
 		Used:      formatTaskNames(allTasks),
 	}, nil
+}
+
+// catalogingTaskGroups orders the tasks that catalog nodes (packages and files): packages first, then the archive
+// task and the sbomit task when enabled, with file tasks placed after them.
+func (c *CreateSBOMConfig) catalogingTaskGroups(pkgTasks, fileTasks []task.Task, archiveTask task.Task) [][]task.Task {
+	var taskGroups [][]task.Task
+	switch {
+	case c.Files.Selection == file.FilesOwnedByPackageSelection && archiveTask != nil:
+		// the archive task describes archives at the root too (java leaves them to it), so the root file
+		// catalogers must run after it to see those packages
+		taskGroups = append(taskGroups, pkgTasks, []task.Task{archiveTask})
+	case c.Files.Selection == file.FilesOwnedByPackageSelection:
+		// special case: we need the package info when we are cataloging files owned by packages
+		taskGroups = append(taskGroups, pkgTasks)
+	case archiveTask != nil:
+		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...), []task.Task{archiveTask})
+	default:
+		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...))
+	}
+
+	// SBOMit Task should run after all packages have been cataloged, and before file tasks and relationship tasks.
+	// This ensures that any files or packages added by the SBOMit task get proper package metadata and hashes.
+	if c.SBOMit.Enabled {
+		taskGroups = append(taskGroups, []task.Task{task.NewSBOMitTask(task.CatalogingFactoryConfig{
+			RelationshipsConfig:  c.Relationships,
+			DataGenerationConfig: c.DataGeneration,
+			LicenseConfig:        c.Licenses,
+		}, c.SBOMit)})
+	}
+
+	if c.Files.Selection == file.FilesOwnedByPackageSelection {
+		taskGroups = append(taskGroups, fileTasks)
+	}
+	return taskGroups
 }
 
 // fileTasks returns the set of tasks that should be run to catalog files.
@@ -557,6 +587,15 @@ func (c *CreateSBOMConfig) validate() error {
 	}
 	if a := c.Archive; a.MaxDepth != 0 && a.MaxMemoryBytes == 0 && a.MaxDiskBytes == 0 {
 		return fmt.Errorf("invalid configuration: nested archive cataloging is enabled but its memory and disk limits are both 0, leaving nowhere to extract archives")
+	}
+	if c.SBOMit.Enabled {
+		for pkgMgr, kinds := range c.SBOMit.Accept {
+			for _, k := range kinds {
+				if k != cataloging.SBOMitPathEvidence && k != cataloging.SBOMitDownloadEvidence {
+					return fmt.Errorf("invalid configuration: sbomit accept[%q]: unknown evidence kind %q (want %q or %q)", pkgMgr, k, cataloging.SBOMitPathEvidence, cataloging.SBOMitDownloadEvidence)
+				}
+			}
+		}
 	}
 	return nil
 }

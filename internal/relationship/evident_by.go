@@ -18,8 +18,8 @@ func EvidentBy(catalog *pkg.Collection) []artifact.Relationship {
 				From: p,
 				To:   l.Coordinates,
 				Type: artifact.EvidentByRelationship,
-				Data: map[string]string{
-					"kind": kind,
+				Data: artifact.EvidentByMetadata{
+					Kind: kind,
 				},
 			})
 		}

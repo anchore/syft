@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "anchore.io/schema/syft/json/16.1.13/document",
+  "$id": "anchore.io/schema/syft/json/16.1.14/document",
   "$ref": "#/$defs/Document",
   "$defs": {
     "AlpmDbEntry": {
@@ -309,6 +309,78 @@
       },
       "type": "object",
       "description": "AppleAppBundleEntry represents metadata about an Apple application bundle (CFBundle) extracted from Info.plist files."
+    },
+    "AttestationDigest": {
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "description": "Algorithm is the hash algorithm (e.g. \"sha256\")."
+        },
+        "value": {
+          "type": "string",
+          "description": "Value is the hexadecimal digest."
+        }
+      },
+      "type": "object",
+      "required": [
+        "algorithm",
+        "value"
+      ],
+      "description": "AttestationDigest is a digest as an attestation recorded it."
+    },
+    "AttestationObservation": {
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Source is how the package was observed: \"path\" (a file the build touched) or \"network\" (a request the\nbuild made)."
+        },
+        "pkgMgr": {
+          "type": "string",
+          "description": "PkgMgr is the package manager that made the observation (e.g. \"pip\", \"npm\", \"cargo\")."
+        },
+        "artifact": {
+          "type": "boolean",
+          "description": "Artifact is set when the observation is of the package's artifact itself (e.g. the downloaded wheel)."
+        },
+        "location": {
+          "type": "string",
+          "description": "Location is the path as the build recorded it, or the URL for network observations. Paths are from the\nbuild environment and are not expected to resolve within the scanned source."
+        },
+        "digests": {
+          "items": {
+            "$ref": "#/$defs/AttestationDigest"
+          },
+          "type": "array",
+          "description": "Digests are the digests the attestation recorded for the observed file or artifact."
+        }
+      },
+      "type": "object",
+      "required": [
+        "source",
+        "pkgMgr",
+        "location"
+      ],
+      "description": "AttestationObservation is a single observation within an attestation that identifies a package."
+    },
+    "AttestedByMetadata": {
+      "properties": {
+        "artifactDigest": {
+          "$ref": "#/$defs/AttestationDigest",
+          "description": "ArtifactDigest is the digest of the package's artifact (e.g. a wheel or crate), when every artifact the\nattestation observed for the package agrees on it and the ecosystem's registry publishes that value."
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/AttestationObservation"
+          },
+          "type": "array",
+          "description": "Observations is every observation in the attestation that identified the package."
+        }
+      },
+      "type": "object",
+      "required": [
+        "observations"
+      ],
+      "description": "AttestedByMetadata is the payload of an attested-by relationship: what a build attestation observed about the package, and so which version of the package the build actually used."
     },
     "BinarySignature": {
       "properties": {
@@ -1444,6 +1516,19 @@
       ],
       "description": "ErlangRebarLockEntry represents a single package entry from the \"deps\" section within an Erlang rebar.lock file."
     },
+    "EvidentByMetadata": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Kind is the role of the file as evidence: \"primary\" or \"supporting\" (see pkg.EvidenceAnnotationKey)."
+        }
+      },
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "description": "EvidentByMetadata is the payload of an evident-by relationship: the role the file plays in establishing that the package exists."
+    },
     "Executable": {
       "properties": {
         "format": {
@@ -1646,6 +1731,22 @@
         "size"
       ],
       "description": "FileMetadataEntry contains filesystem-level metadata attributes such as permissions, ownership, type, and size for a cataloged file."
+    },
+    "FileOwnershipOverlapMetadata": {
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Files are the paths the parent package claims that the child package was found by."
+        }
+      },
+      "type": "object",
+      "required": [
+        "files"
+      ],
+      "description": "FileOwnershipOverlapMetadata is the payload of an ownership-by-file-overlap relationship."
     },
     "GgufFileHeader": {
       "properties": {
@@ -3971,7 +4072,21 @@
           "description": "Type is the relationship type (e.g., \"contains\", \"dependency-of\", \"ancestor-of\")."
         },
         "metadata": {
-          "description": "Metadata contains additional relationship-specific metadata."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/AttestedByMetadata"
+            },
+            {
+              "$ref": "#/$defs/EvidentByMetadata"
+            },
+            {
+              "$ref": "#/$defs/FileOwnershipOverlapMetadata"
+            }
+          ],
+          "description": "Metadata contains additional relationship-specific metadata. Its shape is determined by the relationship type."
         }
       },
       "type": "object",

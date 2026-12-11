@@ -21,6 +21,10 @@ const (
 
 	// DescribedByRelationship is a proxy for the SPDX 2.2.2 DESCRIBED_BY relationship.
 	DescribedByRelationship RelationshipType = "described-by"
+
+	// AttestedByRelationship is a package-to-file relationship indicating that an in-toto attestation (To) observed a
+	// package (From) during the build. In SPDX, mapped to OTHER with a comment.
+	AttestedByRelationship RelationshipType = "attested-by"
 )
 
 func AllRelationshipTypes() []RelationshipType {
@@ -29,6 +33,7 @@ func AllRelationshipTypes() []RelationshipType {
 		ContainsRelationship,
 		DependencyOfRelationship,
 		DescribedByRelationship,
+		AttestedByRelationship,
 	}
 }
 

@@ -471,19 +471,26 @@ func Test_toSyftRelationship(t *testing.T) {
 			},
 		},
 		{
-			name: "relationship unknown type one warning",
+			name: "relationship unknown type is kept",
 			idMap: map[string]any{
 				"some-child-id":  childPackage,
 				"some-parent-id": parentPackage,
 			},
 			idAliases: map[string]string{},
 			relationships: model.Relationship{
-				Parent: "some-parent-id",
-				Child:  "some-child-id",
-				Type:   "some-unknown-relationship-type",
+				Parent:   "some-parent-id",
+				Child:    "some-child-id",
+				Type:     "some-unknown-relationship-type",
+				Metadata: map[string]any{"some": "value"},
+			},
+			want: &artifact.Relationship{
+				To:   childPackage,
+				From: parentPackage,
+				Type: "some-unknown-relationship-type",
+				Data: map[string]any{"some": "value"},
 			},
 			wantError: errors.New(
-				"unknown relationship type: some-unknown-relationship-type",
+				"unknown relationship type (kept as-is): some-unknown-relationship-type",
 			),
 		},
 		{
