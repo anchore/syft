@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dustin/go-humanize"
@@ -30,6 +32,37 @@ import (
 
 const ArchiveCatalogerTaskName = "archive-cataloger"
 
+// ArchiveCatalogerOption configures optional behavior on NewArchiveCatalogerTask.
+type ArchiveCatalogerOption func(*archiveCataloger)
+
+// WithIncludeRootFiles instructs the archive cataloger to also probe root-level files at depth 0 as
+// non-sniffed archive candidates. Used for single-file sources so extensionless or self-extracting
+// executables with an appended zip payload are discovered without probing every file in a directory
+// or container image.
+func WithIncludeRootFiles() ArchiveCatalogerOption {
+	return func(c *archiveCataloger) {
+		c.includeRootFiles = true
+	}
+}
+
+// WithNestedZipExtensions restricts archive extraction to zip archives at all depths (including
+// depth 0) and further restricts nested expansion at depth > 0 to files whose extension
+// (case-insensitive) is in exts (e.g. ".jar", ".war"). Non-zip formats (such as tar or compressed
+// tar disguised with an allowed extension, symlink, or TOCTOU swap) are refused. An empty map
+// fails closed and expands no nested archives at depth > 0. Used when single-file zip cataloging
+// is auto-enabled at MaxDepth == 0 so direct Java archives inside the zip are cataloged without
+// unexpectedly decompressing unindexed archives (such as .tar.gz) when MaxDepth was not set.
+func WithNestedZipExtensions(exts map[string]struct{}) ArchiveCatalogerOption {
+	return func(c *archiveCataloger) {
+		c.restrictNestedZipExts = true
+		normalized := make(map[string]struct{}, len(exts))
+		for ext := range exts {
+			normalized[strings.ToLower(ext)] = struct{}{}
+		}
+		c.nestedZipExts = normalized
+	}
+}
+
 // NewArchiveCatalogerTask returns a task that extracts every archive it finds, runs the same tasks
 // against the archive's contents as a standalone filesystem, and records
 // CONTAINS relationships from the archive to the packages found directly inside it. It recurses into the archives
@@ -43,15 +76,15 @@ const ArchiveCatalogerTaskName = "archive-cataloger"
 //
 // exclusions are the scan's exclusion patterns, applied inside each archive. Returns nil when archive
 // cataloging is disabled (MaxDepth == 0; negative or beyond archive.MaxDepth means as deep as archive.MaxDepth).
-func NewArchiveCatalogerTask(cfg cataloging.ArchiveSearchConfig, unknowns cataloging.UnknownsConfig, pkgTasks, fileTasks []Task, exclusions []string) Task {
-	return newArchiveCatalogerTask(cfg.MaxDepth, archiveLimits(cfg), unknowns.IncludeUnexpandedArchives, pkgTasks, fileTasks, exclusions)
+func NewArchiveCatalogerTask(cfg cataloging.ArchiveSearchConfig, unknowns cataloging.UnknownsConfig, pkgTasks, fileTasks []Task, exclusions []string, opts ...ArchiveCatalogerOption) Task {
+	return newArchiveCatalogerTask(cfg.MaxDepth, archiveLimits(cfg), unknowns.IncludeUnexpandedArchives, pkgTasks, fileTasks, exclusions, opts...)
 }
 
 func archiveLimits(cfg cataloging.ArchiveSearchConfig) archive.Limits {
 	return archive.Limits{MaxMemoryBytes: cfg.MaxMemoryBytes, MaxDiskBytes: cfg.MaxDiskBytes}
 }
 
-func newArchiveCatalogerTask(maxDepth int, limits archive.Limits, reportUnsupportedUnknowns bool, pkgTasks, fileTasks []Task, exclusions []string) Task {
+func newArchiveCatalogerTask(maxDepth int, limits archive.Limits, reportUnsupportedUnknowns bool, pkgTasks, fileTasks []Task, exclusions []string, opts ...ArchiveCatalogerOption) Task {
 	if maxDepth == 0 {
 		return nil
 	}
@@ -72,6 +105,11 @@ func newArchiveCatalogerTask(maxDepth int, limits archive.Limits, reportUnsuppor
 			limiter:                   archive.NewLimiter(limits),
 			exclusions:                archive.NewExclusions(exclusions),
 			progress:                  bus.StartCatalogerTask(ctx, archiveCatalogerProgressInfo(), -1, ""),
+		}
+		for _, opt := range opts {
+			if opt != nil {
+				opt(c)
+			}
 		}
 		err := c.catalog(ctx, resolver, 0, builder)
 		c.progress.AtomicStage.Set(fmt.Sprintf("%s archives", humanize.Comma(c.progress.Current())))
@@ -106,6 +144,9 @@ func withoutArchiveCataloger(tasks []Task) []Task {
 type archiveCataloger struct {
 	maxDepth                  int
 	reportUnsupportedUnknowns bool
+	includeRootFiles          bool
+	restrictNestedZipExts     bool
+	nestedZipExts             map[string]struct{}
 	pkgTasks                  []Task
 	fileTasks                 []Task
 	limiter                   *archive.Limiter
@@ -140,7 +181,7 @@ func (c *archiveCataloger) logStats() {
 
 // catalog processes every archive in the resolver, recursing into each up to maxDepth.
 func (c *archiveCataloger) catalog(ctx context.Context, resolver file.Resolver, depth int, builder sbomsync.Builder) error {
-	return c.catalogCandidates(ctx, resolver, c.discoverArchives(resolver), depth, builder)
+	return c.catalogCandidates(ctx, resolver, c.discoverArchives(resolver, depth), depth, builder)
 }
 
 func (c *archiveCataloger) catalogCandidates(ctx context.Context, resolver file.Resolver, candidates []archiveCandidate, depth int, builder sbomsync.Builder) error {
@@ -153,6 +194,9 @@ func (c *archiveCataloger) catalogCandidates(ctx context.Context, resolver file.
 		// java's own recursion is off while this task runs, so an archive left here is otherwise lost
 		// without a trace
 		for _, candidate := range candidates {
+			if c.skipDisallowedNested(candidate, depth, builder) {
+				continue
+			}
 			if candidate.sniffedAsArchive {
 				recordArchiveUnknown(builder, candidate.location.Coordinates, "nested archive not cataloged: the nested archive depth limit was reached")
 			}
@@ -164,11 +208,33 @@ func (c *archiveCataloger) catalogCandidates(ctx context.Context, resolver file.
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if c.skipDisallowedNested(candidate, depth, builder) {
+			continue
+		}
 		if err := c.processArchive(ctx, resolver, candidate, depth, builder); err != nil {
 			errs = unknown.Append(errs, candidate.location, err)
 		}
 	}
 	return errs
+}
+
+func (c *archiveCataloger) skipDisallowedNested(candidate archiveCandidate, depth int, builder sbomsync.Builder) bool {
+	if depth == 0 || !c.restrictNestedZipExts || c.allowsNestedExtension(candidate.location) {
+		return false
+	}
+	if candidate.sniffedAsArchive && c.reportUnsupportedUnknowns {
+		recordArchiveUnknown(builder, candidate.location.Coordinates, "nested archive not cataloged: nested archive cataloging is disabled")
+	}
+	return true
+}
+
+func (c *archiveCataloger) allowsNestedExtension(loc file.Location) bool {
+	name := loc.AccessPath
+	if name == "" {
+		name = loc.FullNestedPath()
+	}
+	_, ok := c.nestedZipExts[strings.ToLower(path.Ext(name))]
+	return ok
 }
 
 // processArchive processes the given candidate archive, catching panics
@@ -211,7 +277,21 @@ func (c *archiveCataloger) processArchive(ctx context.Context, parentResolver fi
 	// reached by, so it is stable and joins to the archive's package location by prefix.
 	traversal := &archive.Traversal{Location: location, Parent: archive.TraversalFromContext(ctx)}
 	archivePath := location.FullNestedPath()
-	extracted, err := archive.Extract(ctx, archiveContent, location.Coordinates, c.limiter, c.exclusions)
+	var extractOpts []archive.ExtractOption
+	if c.restrictNestedZipExts {
+		extractOpts = append(extractOpts, archive.WithZipOnly())
+	}
+	extracted, err := archive.Extract(ctx, archiveContent, location.Coordinates, c.limiter, c.exclusions, extractOpts...)
+	if errors.Is(err, archive.ErrNonZipFormat) {
+		if candidate.sniffedAsArchive && c.reportUnsupportedUnknowns {
+			recordArchiveUnknown(builder, location.Coordinates, "nested archive not cataloged: nested archive cataloging is disabled")
+		}
+		return nil
+	}
+	if errors.Is(err, archive.ErrInvalidZipFormat) && !candidate.sniffedAsArchive {
+		log.WithFields("archive", archivePath, "error", err).Trace("non-sniffed candidate is not a valid zip; skipping")
+		return nil
+	}
 	if errors.Is(err, archive.ErrUnsupportedFormat) {
 		if c.reportUnsupportedUnknowns {
 			recordArchiveUnknown(builder, location.Coordinates, "archive not cataloged: "+err.Error())
@@ -221,6 +301,10 @@ func (c *archiveCataloger) processArchive(ctx context.Context, parentResolver fi
 	if errors.Is(err, archive.ErrDiskLimitReached) {
 		// nothing is released while this archive waits, so skip it rather than block the scan
 		recordArchiveUnknown(builder, location.Coordinates, "archive skipped: its content would exceed the disk limit")
+		return nil
+	}
+	if errors.Is(err, archive.ErrBudgetSpent) {
+		recordArchiveUnknown(builder, location.Coordinates, "archive skipped: its content would exceed the decompression budget")
 		return nil
 	}
 	if err != nil {
@@ -264,7 +348,7 @@ func (c *archiveCataloger) processArchive(ctx context.Context, parentResolver fi
 
 	// as at the scan root, nested archives are cataloged before this archive's files, so the packages
 	// describing them (located in this archive) select their files here
-	errs := c.catalogCandidates(ctx, extracted, c.discoverArchives(extracted), depth+1, foundBuilder)
+	errs := c.catalogCandidates(ctx, extracted, c.discoverArchives(extracted, depth+1), depth+1, foundBuilder)
 
 	started = time.Now()
 	runArchiveTasks(ctx, c.fileTasks, extracted, location.Coordinates, foundBuilder)
@@ -369,8 +453,8 @@ type archiveCandidate struct {
 	location file.Location
 
 	// sniffedAsArchive is true when the file's content types it as an archive. Such a file that cannot
-	// be extracted is a broken archive and is reported; a file that is a candidate only by name is
-	// passed over silently.
+	// be extracted is a broken archive and is reported; a file that is a candidate only by name or root
+	// probing is passed over silently if it does not carry a valid appended zip.
 	sniffedAsArchive bool
 }
 
@@ -389,8 +473,10 @@ var zipArchiveGlobs = []string{
 var archiveMIMETypes = slices.Sorted(slices.Values(mimetype.ArchiveMIMETypeSet.List()))
 
 // discoverArchives returns every file worth opening: those whose content is an archive, plus those
-// named like a zip whose tail may still hold one.
-func (c *archiveCataloger) discoverArchives(resolver file.Resolver) []archiveCandidate {
+// named like a zip whose tail may still hold one. When includeRootFiles is enabled at depth 0
+// (single-file sources), root files are also added as non-sniffed candidates so extensionless
+// self-extracting binaries are probed.
+func (c *archiveCataloger) discoverArchives(resolver file.Resolver, depth int) []archiveCandidate {
 	archives, err := resolver.FilesByMIMEType(archiveMIMETypes...)
 	if err != nil {
 		log.WithFields("error", err).Debug("unable to list archive files for recursive cataloging")
@@ -407,15 +493,41 @@ func (c *archiveCataloger) discoverArchives(resolver file.Resolver) []archiveCan
 	namedLikeZips, err := resolver.FilesByGlob(zipArchiveGlobs...)
 	if err != nil {
 		log.WithFields("error", err).Debug("unable to list files that may carry an appended archive")
+	} else {
+		for _, loc := range namedLikeZips {
+			if i, dup := seen[loc.Coordinates]; dup {
+				// a MIME hit is the bare real path; the name it is reached by (a link such as
+				// lib/dep.jar -> ../store/3f9a1c) is what name-based catalogers like java key off
+				if prev := candidates[i].location; prev.AccessPath == "" || prev.AccessPath == prev.FullNestedPath() {
+					candidates[i].location = loc
+				}
+				continue
+			}
+			seen[loc.Coordinates] = len(candidates)
+			candidates = append(candidates, archiveCandidate{location: loc})
+		}
+	}
+
+	if c.includeRootFiles && depth == 0 {
+		candidates = appendUnseenRootFileCandidates(resolver, seen, candidates)
+	}
+	return candidates
+}
+
+func appendUnseenRootFileCandidates(resolver file.Resolver, seen map[file.Coordinates]int, candidates []archiveCandidate) []archiveCandidate {
+	rootFiles, err := resolver.FilesByGlob("**/*")
+	if err != nil {
+		log.WithFields("error", err).Debug("unable to list root files that may carry an appended archive")
 		return candidates
 	}
-	for _, loc := range namedLikeZips {
-		if i, dup := seen[loc.Coordinates]; dup {
-			// a MIME hit is the bare real path; the name it is reached by (a link such as
-			// lib/dep.jar -> ../store/3f9a1c) is what name-based catalogers like java key off
-			if prev := candidates[i].location; prev.AccessPath == "" || prev.AccessPath == prev.FullNestedPath() {
-				candidates[i].location = loc
-			}
+	for _, loc := range rootFiles {
+		// Enforce the root-level invariant without relying on "/*" globs (which fail in
+		// ChrootContext.ToNativeGlob on Windows), so subdirectories are never probed even if a
+		// caller passes WithIncludeRootFiles on a multi-directory resolver.
+		if strings.Contains(strings.TrimPrefix(loc.RealPath, "/"), "/") {
+			continue
+		}
+		if _, dup := seen[loc.Coordinates]; dup {
 			continue
 		}
 		seen[loc.Coordinates] = len(candidates)

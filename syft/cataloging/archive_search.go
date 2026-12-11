@@ -23,7 +23,10 @@ type ArchiveSearchConfig struct {
 	// IncludeUnindexedArchives indicates whether to search within unindexed archive files (e.g., .tar*).
 	IncludeUnindexedArchives bool `yaml:"include-unindexed-archives" json:"include-unindexed-archives" mapstructure:"include-unindexed-archives"`
 
-	// MaxDepth is how many levels of nested archives to catalog: 0 disables it, and no setting goes deeper than 16 levels
+	// MaxDepth is how many levels of nested archives to catalog: 0 disables generic nested archive
+	// cataloging (except single-file sources carrying an unextracted zip payload, which still extract
+	// that zip and direct Java archives within it unless filesource.Config.SkipExtractArchive is set
+	// or both MaxMemoryBytes and MaxDiskBytes are 0), and no setting goes deeper than 16 levels
 	// (negative goes that deep).
 	MaxDepth int `yaml:"max-depth" json:"max-depth" mapstructure:"max-depth"`
 

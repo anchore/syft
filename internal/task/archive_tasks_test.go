@@ -1,6 +1,8 @@
 package task
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha1"
@@ -832,6 +834,408 @@ func Test_archiveCataloger_catalogsAZipBehindALauncherScript(t *testing.T) {
 
 	assert.Equal(t, []string{"/app.jar", "/app.jar:BOOT-INF/lib/inner.jar"}, seen,
 		"the stub must not hide the archive, and the walk must carry on into what it holds")
+}
+
+func Test_archiveCataloger_catalogsAZipBehindALargeExecutableStub(t *testing.T) {
+	// Bazel-style self-extracting executable: an ELF stub well beyond the 64 KiB head scan window
+	// followed by an appended zip.
+	stub := append([]byte("\x7fELF"), make([]byte, 128*1024)...)
+	payload := testutils.Zip(t, map[string][]byte{"nested/marker.txt": []byte("found me")})
+	sfx := append(append([]byte(nil), stub...), payload...)
+
+	t.Run("named like a zip or exe in a directory scan", func(t *testing.T) {
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "bazel.zip"), sfx, 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "bazel.exe"), sfx, 0o600))
+
+		var seen []string
+		fileCounts := map[string]int{}
+		tsk := newTestTask(t, cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1), capturingTask(t, &seen, &fileCounts))
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(newTestSBOM())))
+
+		assert.ElementsMatch(t, []string{"/bazel.exe", "/bazel.zip"}, seen)
+		assert.Equal(t, 1, fileCounts["/bazel.exe"])
+		assert.Equal(t, 1, fileCounts["/bazel.zip"])
+	})
+
+	t.Run("extensionless binary with WithIncludeRootFiles", func(t *testing.T) {
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "bazel-9.3.1-linux-x86_64"), sfx, 0o600))
+
+		var seen []string
+		fileCounts := map[string]int{}
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1),
+			cataloging.UnknownsConfig{},
+			[]Task{capturingTask(t, &seen, &fileCounts)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64"}, seen)
+		assert.Equal(t, 1, fileCounts["/bazel-9.3.1-linux-x86_64"])
+		assert.Empty(t, s.Artifacts.Unknowns)
+	})
+
+	t.Run("non-archive binary with stray EOCD bytes is skipped silently", func(t *testing.T) {
+		rootDir := t.TempDir()
+		notZip := append(append([]byte(nil), stub...), 'P', 'K', 0x05, 0x06)
+		notZip = append(notZip, bytes.Repeat([]byte{0x41}, 64)...)
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "plain-tool"), notZip, 0o600))
+
+		var ran int
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1),
+			cataloging.UnknownsConfig{},
+			[]Task{countingTask(&ran)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+		assert.Zero(t, ran)
+		assert.Empty(t, s.Artifacts.Unknowns)
+	})
+
+	t.Run("non-sniffed corrupt zip candidate is skipped silently", func(t *testing.T) {
+		corrupt := append([]byte(nil), sfx...)
+		cdIdx := bytes.LastIndex(corrupt, []byte{'P', 'K', 0x01, 0x02})
+		require.Greater(t, cdIdx, 0)
+		corrupt[cdIdx+28] = 0xff
+		corrupt[cdIdx+29] = 0xff
+
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "corrupt-sfx"), corrupt, 0o600))
+
+		var ran int
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1),
+			cataloging.UnknownsConfig{},
+			[]Task{countingTask(&ran)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+		assert.Zero(t, ran)
+		assert.Empty(t, s.Artifacts.Unknowns)
+	})
+
+	t.Run("WithIncludeRootFiles does not probe files inside subdirectories", func(t *testing.T) {
+		rootDir := t.TempDir()
+		subDir := filepath.Join(rootDir, "sub")
+		require.NoError(t, os.MkdirAll(subDir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(subDir, "nested-sfx"), sfx, 0o600))
+
+		var seen []string
+		fileCounts := map[string]int{}
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1),
+			cataloging.UnknownsConfig{},
+			[]Task{capturingTask(t, &seen, &fileCounts)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+		assert.Empty(t, seen)
+		assert.Empty(t, s.Artifacts.Unknowns)
+	})
+
+	t.Run("budget exhaustion during acquire records an unknown for non-sniffed candidates", func(t *testing.T) {
+		origFloor := archiveTreeFloorBytes
+		origRatio := archiveTreeRatio
+		archiveTreeFloorBytes = 32
+		archiveTreeRatio = 0
+		t.Cleanup(func() {
+			archiveTreeFloorBytes = origFloor
+			archiveTreeRatio = origRatio
+		})
+
+		launcher := append([]byte("#!/bin/bash\n"), payload...)
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "app.jar"), launcher, 0o600))
+
+		var ran int
+		tsk := newTestTask(t, cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1), countingTask(&ran))
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), streamingDirResolver{dirTestResolver: dirTestResolver{dir: rootDir}}, sbomsync.NewBuilder(s)))
+
+		assert.Zero(t, ran)
+		reasons := s.Artifacts.Unknowns[file.NewCoordinates("/app.jar", "")]
+		require.NotEmpty(t, reasons)
+		assert.Contains(t, reasons[0], "decompression budget")
+	})
+
+	t.Run("WithNestedZipExtensions restricts depth > 0, normalizes case, and reports filtered archives when unknowns enabled", func(t *testing.T) {
+		outerZip := testutils.Zip(t, map[string][]byte{
+			"inner.jar":     testutils.Jar(t, "inner-lib", "1.0.0", nil),
+			"nested.tar.gz": testutils.TarGz(t, map[string]string{"inside.txt": "skip me"}),
+		})
+		outerSFX := append(append([]byte(nil), stub...), outerZip...)
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "tool-sfx"), outerSFX, 0o600))
+
+		var seen []string
+		fileCounts := map[string]int{}
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(2),
+			cataloging.UnknownsConfig{IncludeUnexpandedArchives: true},
+			[]Task{capturingTask(t, &seen, &fileCounts)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+			WithNestedZipExtensions(map[string]struct{}{".JAR": {}}),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+		assert.Equal(t, []string{"/tool-sfx", "/tool-sfx:inner.jar"}, seen)
+		tarCoords := file.Coordinates{RealPath: "/tool-sfx", FullPath: "/tool-sfx!/nested.tar.gz"}
+		require.NotEmpty(t, s.Artifacts.Unknowns[tarCoords])
+		assert.Contains(t, s.Artifacts.Unknowns[tarCoords][0], "nested archive not cataloged")
+	})
+
+	t.Run("WithNestedZipExtensions refuses disguised tar.gz and symlinked tar.gz with .jar extension", func(t *testing.T) {
+		nestedTar := testutils.TarGz(t, map[string]string{"inside.txt": "skip me"})
+		var outerBuf bytes.Buffer
+		zw := zip.NewWriter(&outerBuf)
+		for name, content := range map[string][]byte{
+			"disguised.jar":  nestedTar,
+			"payload.tar.gz": nestedTar,
+		} {
+			w, err := zw.Create(name)
+			require.NoError(t, err)
+			_, err = w.Write(content)
+			require.NoError(t, err)
+		}
+		linkHdr := &zip.FileHeader{Name: "link.jar", Method: zip.Store}
+		linkHdr.SetMode(os.ModeSymlink | 0o777)
+		lw, err := zw.CreateHeader(linkHdr)
+		require.NoError(t, err)
+		_, err = lw.Write([]byte("payload.tar.gz"))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+
+		outerSFX := append(append([]byte(nil), stub...), outerBuf.Bytes()...)
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "tool-sfx"), outerSFX, 0o600))
+
+		for _, includeUnknowns := range []bool{false, true} {
+			var seen []string
+			fileCounts := map[string]int{}
+			tsk := NewArchiveCatalogerTask(
+				cataloging.DefaultArchiveSearchConfig().WithMaxDepth(2),
+				cataloging.UnknownsConfig{IncludeUnexpandedArchives: includeUnknowns},
+				[]Task{capturingTask(t, &seen, &fileCounts)},
+				nil,
+				nil,
+				WithIncludeRootFiles(),
+				WithNestedZipExtensions(map[string]struct{}{".jar": {}}),
+			)
+			require.NotNil(t, tsk)
+
+			s := newTestSBOM()
+			require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+			assert.Equal(t, []string{"/tool-sfx"}, seen, "neither disguised.jar nor link.jar -> payload.tar.gz may be expanded")
+			if includeUnknowns {
+				disguisedCoords := file.Coordinates{RealPath: "/tool-sfx", FullPath: "/tool-sfx!/disguised.jar"}
+				payloadCoords := file.Coordinates{RealPath: "/tool-sfx", FullPath: "/tool-sfx!/payload.tar.gz"}
+				require.NotEmpty(t, s.Artifacts.Unknowns[disguisedCoords])
+				assert.Contains(t, s.Artifacts.Unknowns[disguisedCoords][0], "nested archive cataloging is disabled")
+				require.NotEmpty(t, s.Artifacts.Unknowns[payloadCoords])
+				assert.Contains(t, s.Artifacts.Unknowns[payloadCoords][0], "nested archive cataloging is disabled")
+			} else {
+				assert.Empty(t, s.Artifacts.Unknowns)
+			}
+		}
+	})
+
+	t.Run("WithNestedZipExtensions applies extension and unknowns filtering at depth == maxDepth boundary", func(t *testing.T) {
+		innerJar := testutils.Jar(t, "inner-lib", "1.0.0", map[string][]byte{
+			"deep.tar.gz": testutils.TarGz(t, map[string]string{"inside.txt": "skip me"}),
+			"deep.jar":    testutils.Jar(t, "deep-lib", "2.0.0", nil),
+		})
+		outerZip := testutils.Zip(t, map[string][]byte{"inner.jar": innerJar})
+		outerSFX := append(append([]byte(nil), stub...), outerZip...)
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "tool-sfx"), outerSFX, 0o600))
+
+		tarCoords := file.Coordinates{RealPath: "/tool-sfx", FullPath: "/tool-sfx!/inner.jar!/deep.tar.gz"}
+		jarCoords := file.Coordinates{RealPath: "/tool-sfx", FullPath: "/tool-sfx!/inner.jar!/deep.jar"}
+
+		for _, includeUnknowns := range []bool{false, true} {
+			var seen []string
+			fileCounts := map[string]int{}
+			tsk := NewArchiveCatalogerTask(
+				cataloging.DefaultArchiveSearchConfig().WithMaxDepth(2),
+				cataloging.UnknownsConfig{IncludeUnexpandedArchives: includeUnknowns},
+				[]Task{capturingTask(t, &seen, &fileCounts)},
+				nil,
+				nil,
+				WithIncludeRootFiles(),
+				WithNestedZipExtensions(map[string]struct{}{".jar": {}}),
+			)
+			require.NotNil(t, tsk)
+
+			s := newTestSBOM()
+			require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+			assert.Equal(t, []string{"/tool-sfx", "/tool-sfx:inner.jar"}, seen)
+			require.NotEmpty(t, s.Artifacts.Unknowns[jarCoords])
+			assert.Contains(t, s.Artifacts.Unknowns[jarCoords][0], "depth limit was reached")
+			if includeUnknowns {
+				require.NotEmpty(t, s.Artifacts.Unknowns[tarCoords])
+				assert.Contains(t, s.Artifacts.Unknowns[tarCoords][0], "nested archive cataloging is disabled")
+			} else {
+				assert.Empty(t, s.Artifacts.Unknowns[tarCoords])
+			}
+		}
+	})
+
+	t.Run("WithNestedZipExtensions with empty allowlist fails closed at depth > 0", func(t *testing.T) {
+		outerZip := testutils.Zip(t, map[string][]byte{
+			"inner.jar":     testutils.Jar(t, "inner-lib", "1.0.0", nil),
+			"nested.tar.gz": testutils.TarGz(t, map[string]string{"inside.txt": "skip me"}),
+		})
+		outerSFX := append(append([]byte(nil), stub...), outerZip...)
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "tool-sfx"), outerSFX, 0o600))
+
+		var seen []string
+		fileCounts := map[string]int{}
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(2),
+			cataloging.UnknownsConfig{},
+			[]Task{capturingTask(t, &seen, &fileCounts)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+			WithNestedZipExtensions(map[string]struct{}{}),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+		assert.Equal(t, []string{"/tool-sfx"}, seen)
+	})
+
+	t.Run("WithNestedZipExtensions enforces zip-only at depth 0 and allows nested Java .rar zips", func(t *testing.T) {
+		// Depth 0: a tar.gz and a PK\x03\x04-prefixed USTAR tar must both be refused when zip-only is set.
+		var pkTar bytes.Buffer
+		tw := tar.NewWriter(&pkTar)
+		require.NoError(t, tw.WriteHeader(&tar.Header{Name: "PK\x03\x04entry.txt", Mode: 0o644, Size: 2, Typeflag: tar.TypeReg}))
+		_, err := tw.Write([]byte("hi"))
+		require.NoError(t, err)
+		require.NoError(t, tw.Close())
+
+		for name, body := range map[string][]byte{
+			"swapped.tar.gz": testutils.TarGz(t, map[string]string{"inside.txt": "nope"}),
+			"polyglot.tar":   pkTar.Bytes(),
+		} {
+			rootDir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(rootDir, name), body, 0o600))
+
+			var seen []string
+			fileCounts := map[string]int{}
+			tsk := NewArchiveCatalogerTask(
+				cataloging.DefaultArchiveSearchConfig().WithMaxDepth(2),
+				cataloging.UnknownsConfig{},
+				[]Task{capturingTask(t, &seen, &fileCounts)},
+				nil,
+				nil,
+				WithIncludeRootFiles(),
+				WithNestedZipExtensions(map[string]struct{}{".jar": {}, ".rar": {}}),
+			)
+			require.NotNil(t, tsk)
+
+			s := newTestSBOM()
+			require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+			assert.Empty(t, seen, "non-zip root %s must not be extracted", name)
+		}
+
+		// Depth 1: a nested Java Resource Adapter (.rar zip) and .gz-named zip must be cataloged deterministically.
+		outerZip := testutils.Zip(t, map[string][]byte{
+			"adapter.rar": testutils.Jar(t, "ra-lib", "1.0.0", nil),
+			"app.gz.jar":  testutils.Jar(t, "gz-named-lib", "1.0.0", nil),
+		})
+		outerSFX := append(append([]byte(nil), stub...), outerZip...)
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "tool-sfx"), outerSFX, 0o600))
+
+		var seen []string
+		fileCounts := map[string]int{}
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(2),
+			cataloging.UnknownsConfig{},
+			[]Task{capturingTask(t, &seen, &fileCounts)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+			WithNestedZipExtensions(map[string]struct{}{".jar": {}, ".rar": {}}),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+		assert.ElementsMatch(t, []string{"/tool-sfx", "/tool-sfx:adapter.rar", "/tool-sfx:app.gz.jar"}, seen)
+	})
+
+	t.Run("corrupt non-sniffed SFX failing zip header parsing is skipped silently", func(t *testing.T) {
+		twoEntryZip := testutils.Zip(t, map[string][]byte{
+			"a.txt": []byte("alpha"),
+			"b.txt": []byte("beta"),
+		})
+		firstCD := bytes.Index(twoEntryZip, []byte{'P', 'K', 0x01, 0x02})
+		require.Greater(t, firstCD, 0)
+		secondCD := bytes.Index(twoEntryZip[firstCD+4:], []byte{'P', 'K', 0x01, 0x02})
+		require.Greater(t, secondCD, 0)
+		corruptZip := append([]byte(nil), twoEntryZip...)
+		corruptZip[firstCD+4+secondCD] = 0x00
+
+		corruptSFX := append(append([]byte(nil), stub...), corruptZip...)
+		rootDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(rootDir, "corrupt-sfx"), corruptSFX, 0o600))
+
+		var seen []string
+		fileCounts := map[string]int{}
+		tsk := NewArchiveCatalogerTask(
+			cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1),
+			cataloging.UnknownsConfig{},
+			[]Task{capturingTask(t, &seen, &fileCounts)},
+			nil,
+			nil,
+			WithIncludeRootFiles(),
+		)
+		require.NotNil(t, tsk)
+
+		s := newTestSBOM()
+		require.NoError(t, tsk.Execute(context.Background(), dirTestResolver{dir: rootDir}, sbomsync.NewBuilder(s)))
+
+		assert.Empty(t, seen)
+		assert.Empty(t, s.Artifacts.Unknowns)
+	})
 }
 
 func (d dirTestResolver) FilesByMIMEType(types ...string) ([]file.Location, error) {
