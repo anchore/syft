@@ -21,7 +21,7 @@ func TestApplyParserObservations(t *testing.T) {
 				Name:        "test-cataloger",
 				PackageName: "testpkg",
 				Parsers: []DiscoveredParser{
-					{ParserFunction: "parseTestFile"},
+					{Function: "parseTestFile"},
 				},
 			},
 			index: func() *TestObservationIndex {
@@ -42,7 +42,7 @@ func TestApplyParserObservations(t *testing.T) {
 				Name:        "test-cataloger",
 				PackageName: "testpkg",
 				Parsers: []DiscoveredParser{
-					{ParserFunction: "parseOtherFile"},
+					{Function: "parseOtherFile"},
 				},
 			},
 			index: func() *TestObservationIndex {
@@ -60,8 +60,8 @@ func TestApplyParserObservations(t *testing.T) {
 				Name:        "test-cataloger",
 				PackageName: "testpkg",
 				Parsers: []DiscoveredParser{
-					{ParserFunction: "parseFirst"},
-					{ParserFunction: "parseSecond"},
+					{Function: "parseFirst"},
+					{Function: "parseSecond"},
 				},
 			},
 			index: func() *TestObservationIndex {
@@ -107,7 +107,7 @@ func TestApplySingleParserCatalogerObservations(t *testing.T) {
 			cataloger: DiscoveredCataloger{
 				Name: "single-parser-cataloger",
 				Parsers: []DiscoveredParser{
-					{ParserFunction: "parseSingle"},
+					{Function: "parseSingle"},
 				},
 			},
 			catalogerObs: &TypeObservation{
@@ -124,9 +124,9 @@ func TestApplySingleParserCatalogerObservations(t *testing.T) {
 				Name: "single-parser-cataloger",
 				Parsers: []DiscoveredParser{
 					{
-						ParserFunction: "parseSingle",
-						MetadataTypes:  []string{"pkg.ParserMetadata"},
-						PackageTypes:   []string{"parser-type"},
+						Function:      "parseSingle",
+						MetadataTypes: []string{"pkg.ParserMetadata"},
+						PackageTypes:  []string{"parser-type"},
 					},
 				},
 			},
@@ -143,7 +143,7 @@ func TestApplySingleParserCatalogerObservations(t *testing.T) {
 			cataloger: DiscoveredCataloger{
 				Name: "single-parser-cataloger",
 				Parsers: []DiscoveredParser{
-					{ParserFunction: "parseSingle"},
+					{Function: "parseSingle"},
 				},
 			},
 			catalogerObs:  &TypeObservation{},
@@ -183,8 +183,8 @@ func TestApplyMultiParserCatalogerObservations(t *testing.T) {
 			cataloger: DiscoveredCataloger{
 				Name: "multi-parser-cataloger",
 				Parsers: []DiscoveredParser{
-					{ParserFunction: "parseFirst"},
-					{ParserFunction: "parseSecond"},
+					{Function: "parseFirst"},
+					{Function: "parseSecond"},
 				},
 			},
 			catalogerObs: &TypeObservation{
@@ -201,10 +201,10 @@ func TestApplyMultiParserCatalogerObservations(t *testing.T) {
 				Name: "multi-parser-cataloger",
 				Parsers: []DiscoveredParser{
 					{
-						ParserFunction: "parseFirst",
-						MetadataTypes:  []string{"pkg.FirstMetadata"},
+						Function:      "parseFirst",
+						MetadataTypes: []string{"pkg.FirstMetadata"},
 					},
-					{ParserFunction: "parseSecond"}, // no data
+					{Function: "parseSecond"}, // no data
 				},
 			},
 			catalogerObs: &TypeObservation{
@@ -220,12 +220,12 @@ func TestApplyMultiParserCatalogerObservations(t *testing.T) {
 				Name: "multi-parser-cataloger",
 				Parsers: []DiscoveredParser{
 					{
-						ParserFunction: "parseFirst",
-						MetadataTypes:  []string{"pkg.FirstMetadata"},
+						Function:      "parseFirst",
+						MetadataTypes: []string{"pkg.FirstMetadata"},
 					},
 					{
-						ParserFunction: "parseSecond",
-						MetadataTypes:  []string{"pkg.SecondMetadata"},
+						Function:      "parseSecond",
+						MetadataTypes: []string{"pkg.SecondMetadata"},
 					},
 				},
 			},
@@ -241,8 +241,8 @@ func TestApplyMultiParserCatalogerObservations(t *testing.T) {
 			cataloger: DiscoveredCataloger{
 				Name: "multi-parser-cataloger",
 				Parsers: []DiscoveredParser{
-					{ParserFunction: "parseFirst"},
-					{ParserFunction: "parseSecond"},
+					{Function: "parseFirst"},
+					{Function: "parseSecond"},
 				},
 			},
 			catalogerObs:           &TypeObservation{},

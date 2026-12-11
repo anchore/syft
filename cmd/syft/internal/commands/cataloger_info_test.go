@@ -8,7 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/cmd/syft/internal/options"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 func Test_isDeprecatedCataloger(t *testing.T) {
@@ -231,11 +233,11 @@ func Test_formatCriteria(t *testing.T) {
 	}
 }
 
-func testDocument() *capabilities.Document {
-	return &capabilities.Document{
-		Configs: map[string]capabilities.CatalogerConfigEntry{
+func testDocument() *internalcaps.Document {
+	return &internalcaps.Document{
+		Configs: map[string]internalcaps.CatalogerConfigEntry{
 			"test-config": {
-				Fields: []capabilities.CatalogerConfigFieldEntry{
+				Fields: []internalcaps.CatalogerConfigFieldEntry{
 					{Key: "field1", Description: "test field"},
 				},
 			},
@@ -247,7 +249,7 @@ func Test_catalogerInfoReport(t *testing.T) {
 	tests := []struct {
 		name       string
 		opts       *catalogerInfoOptions
-		doc        *capabilities.Document
+		doc        *internalcaps.Document
 		catalogers []capabilities.CatalogerEntry
 		wantErr    require.ErrorAssertionFunc
 		assertions func(t *testing.T, got string)
@@ -377,5 +379,53 @@ func Test_formatCriteria_wordWrapping(t *testing.T) {
 	// should contain all criteria (joined with ", " and possibly split across lines)
 	for _, c := range longCriteria {
 		assert.Contains(t, got, c)
+	}
+}
+
+func Test_catalogerInfoOptions_catalogers(t *testing.T) {
+	tests := []struct {
+		name        string
+		opts        catalogerInfoOptions
+		contains    []string
+		notContains []string
+	}{
+		{
+			name:     "all by default",
+			opts:     *defaultCatalogerCapsOptions(),
+			contains: []string{"python-package-cataloger", "rpm-db-cataloger"},
+		},
+		{
+			name: "selection expression",
+			opts: catalogerInfoOptions{CatalogerSelection: options.CatalogerSelection{
+				DefaultCatalogers: []string{"all"},
+				SelectCatalogers:  []string{"python"},
+			}},
+			contains:    []string{"python-package-cataloger"},
+			notContains: []string{"rpm-db-cataloger"},
+		},
+		{
+			name:        "names without selection",
+			opts:        catalogerInfoOptions{Names: []string{"rpm-db-cataloger"}},
+			contains:    []string{"rpm-db-cataloger"},
+			notContains: []string{"python-package-cataloger"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			catalogers, err := tt.opts.catalogers()
+			require.NoError(t, err)
+
+			var names []string
+			for _, c := range catalogers {
+				names = append(names, c.Name)
+			}
+			for _, name := range tt.contains {
+				assert.Contains(t, names, name)
+			}
+			for _, name := range tt.notContains {
+				assert.NotContains(t, names, name)
+			}
+		})
 	}
 }

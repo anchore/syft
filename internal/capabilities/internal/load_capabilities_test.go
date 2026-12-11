@@ -17,8 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/packagemetadata"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/pkg"
 	_ "github.com/anchore/syft/syft/pkg/cataloger"
 )
@@ -60,7 +61,7 @@ var observationExceptions = map[string]*strset.Set{
 }
 
 func TestLoadDocument(t *testing.T) {
-	doc, err := capabilities.LoadDocument()
+	doc, err := internalcaps.LoadDocument()
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -82,7 +83,7 @@ func TestLoadDocument(t *testing.T) {
 }
 
 func TestPackages(t *testing.T) {
-	catalogers, err := capabilities.Packages()
+	catalogers, err := internalcaps.Packages()
 	require.NoError(t, err)
 	require.NotNil(t, catalogers)
 
@@ -241,7 +242,7 @@ func TestCapabilityConfigFieldReferences(t *testing.T) {
 									if !validFields[fieldName] {
 										errors = append(errors,
 											fmt.Sprintf("Parser %q/%s capability field %q references config field %q which doesn't exist in config struct %q",
-												cataloger.Name, p.ParserFunction, capField.Name, fieldName, cataloger.Config))
+												cataloger.Name, p.Function, capField.Name, fieldName, cataloger.Config))
 									}
 								}
 							}
@@ -254,7 +255,7 @@ func TestCapabilityConfigFieldReferences(t *testing.T) {
 									if len(condition.When) > 0 {
 										errors = append(errors,
 											fmt.Sprintf("Parser %q/%s capability field %q has conditions but cataloger has no config struct",
-												cataloger.Name, p.ParserFunction, capField.Name))
+												cataloger.Name, p.Function, capField.Name))
 										break
 									}
 								}
@@ -319,7 +320,7 @@ func TestCapabilityFieldNaming(t *testing.T) {
 						if !knownFields.Has(capField.Name) {
 							errors = append(errors,
 								fmt.Sprintf("Parser %q/%s uses unknown capability field %q - may be a typo or new field not in known list",
-									cataloger.Name, parser.ParserFunction, capField.Name))
+									cataloger.Name, parser.Function, capField.Name))
 						}
 					}
 				}
@@ -383,7 +384,7 @@ func TestCapabilityValueTypes(t *testing.T) {
 						if err != nil {
 							errors = append(errors,
 								fmt.Sprintf("Parser %q/%s capability field %q default value: %v",
-									cataloger.Name, parser.ParserFunction, capField.Name, err))
+									cataloger.Name, parser.Function, capField.Name, err))
 						}
 
 						// validate condition value types
@@ -392,7 +393,7 @@ func TestCapabilityValueTypes(t *testing.T) {
 							if err != nil {
 								errors = append(errors,
 									fmt.Sprintf("Parser %q/%s capability field %q condition %d value: %v",
-										cataloger.Name, parser.ParserFunction, capField.Name, i, err))
+										cataloger.Name, parser.Function, capField.Name, i, err))
 							}
 						}
 					}
@@ -509,7 +510,7 @@ func TestMetadataTypesHaveJSONSchemaTypes(t *testing.T) {
 					if len(p.MetadataTypes) != len(p.JSONSchemaTypes) {
 						errors = append(errors,
 							fmt.Sprintf("Parser %q/%s has %d metadata_types but %d json_schema_types (counts must match)",
-								c.Name, p.ParserFunction, len(p.MetadataTypes), len(p.JSONSchemaTypes)))
+								c.Name, p.Function, len(p.MetadataTypes), len(p.JSONSchemaTypes)))
 						continue
 					}
 
@@ -519,7 +520,7 @@ func TestMetadataTypesHaveJSONSchemaTypes(t *testing.T) {
 						if expectedJSONSchemaType == "" {
 							errors = append(errors,
 								fmt.Sprintf("Parser %q/%s metadata_type[%d] %q could not be converted to json_schema_type (not found in packagemetadata registry)",
-									c.Name, p.ParserFunction, i, metadataType))
+									c.Name, p.Function, i, metadataType))
 							continue
 						}
 
@@ -527,7 +528,7 @@ func TestMetadataTypesHaveJSONSchemaTypes(t *testing.T) {
 						if expectedJSONSchemaType != actualJSONSchemaType {
 							errors = append(errors,
 								fmt.Sprintf("Parser %q/%s metadata_type[%d] %q should convert to json_schema_type %q but found %q",
-									c.Name, p.ParserFunction, i, metadataType, expectedJSONSchemaType, actualJSONSchemaType))
+									c.Name, p.Function, i, metadataType, expectedJSONSchemaType, actualJSONSchemaType))
 						}
 					}
 				}
@@ -816,7 +817,7 @@ func TestCapabilityEvidenceFieldReferences(t *testing.T) {
 						for _, evidence := range capField.Evidence {
 							allReferences = append(allReferences, evidenceRef{
 								catalogerName:  cataloger.Name,
-								parserFunction: parser.ParserFunction,
+								parserFunction: parser.Function,
 								capabilityName: capField.Name,
 								evidenceField:  evidence,
 							})
@@ -928,7 +929,7 @@ func TestCatalogersInSync(t *testing.T) {
 	catalogersInBinary := getCatalogerNamesFromBinary(t)
 
 	// load catalogers from embedded YAML
-	catalogerEntries, err := capabilities.Packages()
+	catalogerEntries, err := internalcaps.Packages()
 	require.NoError(t, err)
 
 	yamlCatalogers := strset.New()
@@ -996,7 +997,7 @@ func validateCapabilitiesFilled(t *testing.T, catalogers []capabilities.Cataloge
 
 				for _, p := range c.Parsers {
 
-					t.Run(p.ParserFunction, func(t *testing.T) {
+					t.Run(p.Function, func(t *testing.T) {
 						require.NotEmpty(t, p.Capabilities, "parser must have at least one capability field defined")
 					})
 				}
@@ -1014,7 +1015,7 @@ func TestPackageTypeCoverage(t *testing.T) {
 	checkCompletenessTestsEnabled(t)
 
 	// load catalogers from embedded YAML
-	catalogerEntries, err := capabilities.Packages()
+	catalogerEntries, err := internalcaps.Packages()
 	require.NoError(t, err)
 
 	// collect all package types mentioned in catalogers
@@ -1061,7 +1062,7 @@ func TestMetadataTypeCoverage(t *testing.T) {
 	checkCompletenessTestsEnabled(t)
 
 	// load catalogers from embedded YAML
-	catalogerEntries, err := capabilities.Packages()
+	catalogerEntries, err := internalcaps.Packages()
 	require.NoError(t, err)
 
 	// collect all metadata types mentioned in catalogers
@@ -1113,7 +1114,7 @@ func TestCatalogerStructure(t *testing.T) {
 	checkCompletenessTestsEnabled(t)
 
 	// load catalogers from embedded YAML
-	catalogerEntries, err := capabilities.Packages()
+	catalogerEntries, err := internalcaps.Packages()
 	require.NoError(t, err)
 
 	for _, c := range catalogerEntries {
@@ -1154,7 +1155,7 @@ func TestCatalogerDataQuality(t *testing.T) {
 	checkCompletenessTestsEnabled(t)
 
 	// load catalogers from embedded YAML
-	catalogerEntries, err := capabilities.Packages()
+	catalogerEntries, err := internalcaps.Packages()
 	require.NoError(t, err)
 
 	t.Run("no duplicate cataloger names", func(t *testing.T) {
@@ -1216,10 +1217,10 @@ func TestCatalogerDataQuality(t *testing.T) {
 				var duplicates []string
 
 				for _, p := range c.Parsers {
-					if parserFuncs.Has(p.ParserFunction) {
-						duplicates = append(duplicates, p.ParserFunction)
+					if parserFuncs.Has(p.Function) {
+						duplicates = append(duplicates, p.Function)
 					}
-					parserFuncs.Add(p.ParserFunction)
+					parserFuncs.Add(p.Function)
 				}
 
 				require.Empty(t, duplicates, "Found duplicate parser functions: %v", duplicates)
@@ -1238,7 +1239,7 @@ func TestCatalogersHaveTestObservations(t *testing.T) {
 	require.NoError(t, err)
 
 	// load catalogers from YAML
-	catalogerEntries, err := capabilities.Packages()
+	catalogerEntries, err := internalcaps.Packages()
 	require.NoError(t, err)
 
 	// collect all catalogers and parsers from observations
@@ -1284,7 +1285,7 @@ func TestCatalogersHaveTestObservations(t *testing.T) {
 			if observedParsers[packageName] == nil {
 				observedParsers[packageName] = strset.New()
 			}
-			observedParsers[packageName].Add(cataloger.Parsers[0].ParserFunction)
+			observedParsers[packageName].Add(cataloger.Parsers[0].Function)
 		}
 	}
 
@@ -1313,12 +1314,12 @@ func TestCatalogersHaveTestObservations(t *testing.T) {
 			packageName := extractPackageName(cataloger.Name)
 
 			for _, p := range cataloger.Parsers {
-				parserKey := fmt.Sprintf("%s/%s", cataloger.Name, p.ParserFunction)
+				parserKey := fmt.Sprintf("%s/%s", cataloger.Name, p.Function)
 				// skip if this specific parser has an exception (nil or non-nil)
 				if _, hasException := observationExceptions[parserKey]; hasException {
 					continue
 				}
-				if observedParsers[packageName] == nil || !observedParsers[packageName].Has(p.ParserFunction) {
+				if observedParsers[packageName] == nil || !observedParsers[packageName].Has(p.Function) {
 					missingParsers = append(missingParsers, parserKey)
 				}
 			}
