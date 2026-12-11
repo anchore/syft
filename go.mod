@@ -103,6 +103,8 @@ require (
 	modernc.org/sqlite v1.63.0
 )
 
+require github.com/pierrec/lz4/v4 v4.1.26
+
 require github.com/github/go-spdx/v2 v2.8.0
 
 require (
@@ -265,7 +267,6 @@ require (
 	github.com/pb33f/go-yaml v0.1.0 // indirect
 	github.com/pborman/indent v1.2.1 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
-	github.com/pierrec/lz4/v4 v4.1.26 // indirect
 	github.com/piprate/json-gold v0.7.0 // indirect
 	github.com/pjbgf/sha1cd v0.7.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
