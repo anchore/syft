@@ -27,7 +27,18 @@ type stackPackage struct {
 }
 
 type completedPackage struct {
-	Hackage string `yaml:"hackage"`
+	Hackage    string     `yaml:"hackage"`
+	Name       string     `yaml:"name"`
+	Version    string     `yaml:"version"`
+	Git        string     `yaml:"git"`
+	Archive    string     `yaml:"archive"`
+	Sha256     string     `yaml:"sha256"`
+	PantryTree pantryTree `yaml:"pantry-tree"`
+}
+
+type pantryTree struct {
+	Size   int    `yaml:"size"`
+	Sha256 string `yaml:"sha256"`
 }
 
 type stackSnapshot struct {
@@ -59,22 +70,49 @@ func parseStackLock(_ context.Context, _ file.Resolver, _ *generic.Environment, 
 	}
 
 	for _, pack := range lockFile.Packages {
-		if pack.Completed.Hackage == "" {
-			continue
+		completed := pack.Completed
+		switch {
+		case completed.Hackage != "":
+			pkgName, pkgVersion, pkgHash := parseStackPackageEncoding(completed.Hackage)
+			pkgs = append(
+				pkgs,
+				newPackage(
+					pkgName,
+					pkgVersion,
+					pkg.HackageStackYamlLockEntry{
+						PkgHash:     pkgHash,
+						SnapshotURL: snapshotURL,
+					},
+					reader.Location,
+				),
+			)
+		case completed.Git != "" && completed.Name != "":
+			pkgs = append(
+				pkgs,
+				newPackage(
+					completed.Name,
+					completed.Version,
+					pkg.HackageStackYamlLockEntry{
+						PkgHash:     completed.PantryTree.Sha256,
+						SnapshotURL: snapshotURL,
+					},
+					reader.Location,
+				),
+			)
+		case completed.Archive != "" && completed.Name != "":
+			pkgs = append(
+				pkgs,
+				newPackage(
+					completed.Name,
+					completed.Version,
+					pkg.HackageStackYamlLockEntry{
+						PkgHash:     completed.Sha256,
+						SnapshotURL: snapshotURL,
+					},
+					reader.Location,
+				),
+			)
 		}
-		pkgName, pkgVersion, pkgHash := parseStackPackageEncoding(pack.Completed.Hackage)
-		pkgs = append(
-			pkgs,
-			newPackage(
-				pkgName,
-				pkgVersion,
-				pkg.HackageStackYamlLockEntry{
-					PkgHash:     pkgHash,
-					SnapshotURL: snapshotURL,
-				},
-				reader.Location,
-			),
-		)
 	}
 
 	return pkgs, nil, unknown.IfEmptyf(pkgs, "unable to determine packages")
