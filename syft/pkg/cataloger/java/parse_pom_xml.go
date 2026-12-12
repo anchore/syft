@@ -74,13 +74,14 @@ func (p pomXMLCataloger) Catalog(ctx context.Context, fileResolver file.Resolver
 	}
 
 	// catalog all dependencies
+	excludedScopes := newScopeSet(p.cfg.MavenExcludeScopes)
 	for _, pom := range poms {
 		location := pomLocations[pom] // should always exist
 
 		id := r.ResolveID(ctx, pom)
 		mainPkg := resolved[id]
 
-		newPkgs, newRelationships, newErrs := collectDependencies(ctx, r, resolved, mainPkg, pom, location, p.cfg.ResolveTransitiveDependencies)
+		newPkgs, newRelationships, newErrs := collectDependencies(ctx, r, resolved, mainPkg, pom, location, p.cfg.ResolveTransitiveDependencies, excludedScopes)
 		pkgs = append(pkgs, newPkgs...)
 		relationships = append(relationships, newRelationships...)
 		errs = unknown.Join(errs, newErrs)
@@ -155,7 +156,7 @@ func newPackageFromMavenPom(ctx context.Context, r *maven.Resolver, pom *maven.P
 	return p
 }
 
-func collectDependencies(ctx context.Context, r *maven.Resolver, resolved map[maven.ID]*pkg.Package, parentPkg *pkg.Package, pom *maven.Project, loc file.Location, includeTransitiveDependencies bool) ([]pkg.Package, []artifact.Relationship, error) {
+func collectDependencies(ctx context.Context, r *maven.Resolver, resolved map[maven.ID]*pkg.Package, parentPkg *pkg.Package, pom *maven.Project, loc file.Location, includeTransitiveDependencies bool, excludedScopes scopeSet) ([]pkg.Package, []artifact.Relationship, error) {
 	var errs error
 	var pkgs []pkg.Package
 	var relationships []artifact.Relationship
@@ -163,6 +164,10 @@ func collectDependencies(ctx context.Context, r *maven.Resolver, resolved map[ma
 	pomID := r.ResolveID(ctx, pom)
 	for _, dep := range maven.DirectPomDependencies(pom) {
 		depID := r.ResolveDependencyID(ctx, pom, dep)
+		if scope := dependencyScope(ctx, r, pom, dep); excludedScopes.contains(scope) {
+			log.WithFields("pomLocation", loc, "mavenID", pomID, "dependencyID", depID, "scope", scope).Trace("skipping maven pom dependency with excluded scope")
+			continue
+		}
 		log.WithFields("pomLocation", loc, "mavenID", pomID, "dependencyID", depID).Trace("adding maven pom dependency")
 
 		// we may have a reference to a package pointing to an existing pom on the filesystem, but we don't want to duplicate these entries
@@ -193,7 +198,7 @@ func collectDependencies(ctx context.Context, r *maven.Resolver, resolved map[ma
 					log.WithFields("mavenID", depID, "error", err).Debug("error finding pom")
 				}
 				if depPom != nil {
-					transitivePkgs, transitiveRelationships, transitiveErrs := collectDependencies(ctx, r, resolved, depPkg, depPom, loc, includeTransitiveDependencies)
+					transitivePkgs, transitiveRelationships, transitiveErrs := collectDependencies(ctx, r, resolved, depPkg, depPom, loc, includeTransitiveDependencies, excludedScopes)
 					pkgs = append(pkgs, transitivePkgs...)
 					relationships = append(relationships, transitiveRelationships...)
 					errs = unknown.Join(errs, transitiveErrs)
@@ -212,6 +217,39 @@ func collectDependencies(ctx context.Context, r *maven.Resolver, resolved map[ma
 	}
 
 	return pkgs, relationships, errs
+}
+
+// scopeSet is a set of normalized maven dependency scopes
+type scopeSet map[string]struct{}
+
+// newScopeSet normalizes the configured scopes, dropping blank entries
+func newScopeSet(scopes []string) scopeSet {
+	set := scopeSet{}
+	for _, scope := range scopes {
+		if scope = normalizeScope(scope); scope != "" {
+			set[scope] = struct{}{}
+		}
+	}
+	return set
+}
+
+func (s scopeSet) contains(scope string) bool {
+	_, ok := s[scope]
+	return ok
+}
+
+// normalizeScope makes scopes comparable regardless of case or surrounding whitespace
+func normalizeScope(scope string) string {
+	return strings.ToLower(strings.TrimSpace(scope))
+}
+
+// dependencyScope returns the normalized scope of a dependency, after resolving any property references.
+// a dependency which does not declare a scope is a compile dependency, as this is the maven default.
+func dependencyScope(ctx context.Context, r *maven.Resolver, pom *maven.Project, dep maven.Dependency) string {
+	if scope := normalizeScope(r.ResolveProperty(ctx, pom, dep.Scope)); scope != "" {
+		return scope
+	}
+	return "compile"
 }
 
 func newPomProject(ctx context.Context, r *maven.Resolver, path string, pom *maven.Project) *pkg.JavaPomProject {

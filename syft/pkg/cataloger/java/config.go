@@ -37,6 +37,10 @@ type ArchiveCatalogerConfig struct {
 	// ResolveTransitiveDependencies enables resolving transitive dependencies for java packages found within archives.
 	// app-config: java.resolve-transitive-dependencies
 	ResolveTransitiveDependencies bool `yaml:"resolve-transitive-dependencies" json:"resolve-transitive-dependencies" mapstructure:"resolve-transitive-dependencies"`
+
+	// MavenExcludeScopes lists Maven dependency scopes (e.g. test, provided) to leave out of the results when cataloging pom.xml files. A dependency that declares no scope is treated as compile. When empty, dependencies of every scope are cataloged.
+	// app-config: java.maven-exclude-scopes
+	MavenExcludeScopes []string `yaml:"maven-exclude-scopes" json:"maven-exclude-scopes" mapstructure:"maven-exclude-scopes"`
 }
 
 func DefaultArchiveCatalogerConfig() ArchiveCatalogerConfig {
@@ -81,6 +85,11 @@ func (j ArchiveCatalogerConfig) WithMavenBaseURL(input string) ArchiveCatalogerC
 
 func (j ArchiveCatalogerConfig) WithResolveTransitiveDependencies(resolveTransitiveDependencies bool) ArchiveCatalogerConfig {
 	j.ResolveTransitiveDependencies = resolveTransitiveDependencies
+	return j
+}
+
+func (j ArchiveCatalogerConfig) WithMavenExcludeScopes(scopes []string) ArchiveCatalogerConfig {
+	j.MavenExcludeScopes = scopes
 	return j
 }
 
