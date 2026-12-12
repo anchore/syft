@@ -122,6 +122,14 @@ func Test_PackageCataloger_Binary(t *testing.T) {
 				"stdlib @ go1.23.2 (/run-me) [dependency-of] command-line-arguments @  (/run-me)",
 			},
 		},
+		{
+			name: "binary without module info",
+			// compiled and linked without "go build", so the buildinfo has the Go version only
+			// see the dockerfile for details
+			fixture:      "image-no-modinfo",
+			expectedPkgs: []string{"stdlib @ go1.23.2 (/run-me)"},
+			wantErr:      require.NoError,
+		},
 	}
 
 	for _, test := range tests {
