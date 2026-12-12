@@ -81,6 +81,39 @@ func Test_NewPackageLicenses(t *testing.T) {
 				pkg.NewLicenseWithContext(ctx, "LGPL2.0+"),
 			},
 		},
+		{
+			// R accepts LICENCE as well as LICENSE for the file name
+			"License field with file reference spelled LICENCE",
+			parseData{
+				Package: "Baz",
+				Version: "3",
+				License: "MIT + file LICENCE",
+			},
+			[]pkg.License{
+				pkg.NewLicenseWithContext(ctx, "MIT"),
+			},
+		},
+		{
+			// the License field of the Matrix package, which ships with R
+			"License field with alternative file spelled LICENCE",
+			parseData{
+				Package: "Matrix",
+				Version: "1.7-0",
+				License: "GPL (>= 2) | file LICENCE",
+			},
+			[]pkg.License{
+				pkg.NewLicenseWithContext(ctx, "GPL2+"),
+			},
+		},
+		{
+			"License field with only a file spelled LICENCE",
+			parseData{
+				Package: "Baz",
+				Version: "3",
+				License: "file LICENCE",
+			},
+			[]pkg.License{},
+		},
 	}
 
 	for _, tt := range testCases {
