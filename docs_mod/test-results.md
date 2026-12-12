@@ -15,7 +15,7 @@
 
 **ホスト:** [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) ローカル clone  
 **checkouts:** `~/GitHub/s2j-cozy-brew/build/DerivedData/SourcePackages/checkouts`  
-**syft:** `52dac96b` 上の作業ツリー (誤帰属 license の再試行と `license.Declared` 付与を含む enricher 拡張。**未 push**)
+**syft:** fork `s2j/notice-filesystem-enrichment` @ `50075c49` (enricher 拡張: eligibility、`enrichmentCheckoutDirs`、`license.Declared`)
 
 ```zsh
 cd ~/GitHub/syft
@@ -67,4 +67,4 @@ textual 0.5.0 MIT AND LicenseRef-f4ef1845bfaf7cd68affb6ba7f9f15b2e205712757302ab
 | フラグありで checkout の `LICENSE` から `licenseDeclared` に SPDX が入る | **OK** — `swift-concurrency-extras` 3バージョンとも `MIT`。`textual` は `MIT` を含む (付随 `LicenseRef` あり) |
 | オン／オフで差分がある | **OK** |
 
-**結論:** P1-5は **実質充足** (作業ツリー・未 push)。fork へ commit / push 後に最終採取を推奨。
+**結論:** P1-5は **実質充足** (`50075c49` で記録)。

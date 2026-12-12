@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 最終更新 | 2026-12-12 (仕様同期: roadmap/ADR/upstream + P1-5再採取、未 push) |
+| 最終更新 | 2026-12-12 (`50075c49` push: enricher 拡張 + docs_mod 仕様 / P1-5) |
 | イニシアチブ | Notice filesystem enrichment ([ADR-001](./decisions/001-notice-filesystem-enrichment.md)) |
 | 設計・タスク正本 | [implementation-roadmap.md](./implementation-roadmap.md) |
 | 手動実測ログ | [test-results.md](./test-results.md) |
@@ -53,7 +53,7 @@
 | P1-2: enricher 本体 | はい | はい | `noticeenrichment/` (eligibility / `enrichmentCheckoutDirs` / `Declared` 変換) |
 | P1-3: `CreateSBOM` 呼び出し | はい | 一部 | catalog task 完了直後; フラグ OFF 回帰は未記録 |
 | P1-4: ユニットテスト | はい | はい | `go test` / `golangci-lint` (変更パッケージ) ローカル緑 |
-| P1-5: 結合確認 | はい | はい | Cozy Brew 再採取: `swift-concurrency-extras` 全バージョン `MIT` ([test-results](./test-results.md))。commit / push 待ち |
+| P1-5: 結合確認 | はい | はい | Cozy Brew @ `50075c49`: `swift-concurrency-extras` 全バージョン `MIT` ([test-results](./test-results.md)) |
 | P2-1: copyright 抽出 | いいえ | いいえ | |
 | P2-2: SPDX `copyrightText` | いいえ | いいえ | |
 | P2-3: [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 3件追記 | いいえ | いいえ | テスト = ホスト実測 |
@@ -80,7 +80,7 @@
 * [x] **P1-2** enricher 本体 ([roadmap §補完アルゴリズム](./implementation-roadmap.md#docs_mod_implementation-roadmap-s-h005)) — **テスト:** P1-4
 * [x] **P1-3** `CreateSBOM` から呼び出し — **テスト:** enricher 無効時 no-op (P1-4) ; フル SBOM 回帰は未記録
 * [x] **P1-4** `go test ./syft/pkg/cataloger/noticeenrichment/...` — **記録:** ローカル2026-12-12緑
-* [x] **P1-5** 手動 `syft scan dir:…/checkouts` + `jq` — **記録:** [test-results.md §Cozy Brew P1-5](./test-results.md#docs_mod_test-results-s-cozy-brew-p1-5) (再採取で roadmap 期待を **充足**、未 push)
+* [x] **P1-5** 手動 `syft scan dir:…/checkouts` + `jq` — **記録:** [test-results.md §Cozy Brew P1-5](./test-results.md#docs_mod_test-results-s-cozy-brew-p1-5) (`50075c49`)
 
 ### フェーズ2: Copyright `{@docs_mod_status-p2}` `{@docs_mod_status:s-copyright}`
 

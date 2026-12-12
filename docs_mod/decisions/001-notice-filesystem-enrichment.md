@@ -17,4 +17,4 @@
 
 * app-config / capabilities へのキー登録要否 (fork のみで十分か)
 * `textual` 等の **複合 SPDX** (`MIT AND LicenseRef-…`) を単語一語にそろえる要否 (現状は Syft の license 検出結果をそのまま `Declared` に載せる)
-* [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 受け入れの **固定期待値** — `swift-concurrency-extras` 全バージョン `MIT` / フラグなし `NOASSERTION` は [test-results.md §P1-5](../test-results.md#docs_mod_test-results-s-cozy-brew-p1-5) に記録済み (commit SHA は push 後に追記)
+* [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 受け入れの **固定期待値** — `swift-concurrency-extras` 全バージョン `MIT` / フラグなし `NOASSERTION` は [test-results.md §P1-5](../test-results.md#docs_mod_test-results-s-cozy-brew-p1-5) (`50075c49`)
