@@ -17,7 +17,7 @@
 
 `.vscode/` にビルド用タスクを置くのは **任意** です。NPM Scripts から `build:go` / `lint:go` を呼べば足ります。ショートカットからビルドしたいときだけ `.vscode/tasks.json` を参照してください。本リポジトリでは gitignore 対象のローカル設定として同梱しています。
 
-Go のエディター診断は **拡張機能 `golang.go` が入っているときだけ** `go.*` 設定が有効です。未導入の Cursor / VS Code では「不明な構成設定」になるため、デフォルトの `settings.json` には含めていません。導入後は `.vscode/settings.golang.jsonc.example` を `settings.json` にマージしてください。リント・ビルドの正本は `npm run lint:go` / `npm run build:go` です。
+Go のエディター診断は **拡張機能 `golang.go` が入っているときだけ** `go.*` 設定が有効です。未導入の Cursor / VS Code では「不明な構成設定」になるため、デフォルトの `settings.json` には含めていません。導入後は `.vscode/settings.golang.jsonc.example` を `settings.json` にマージしてください。lint、build の正本は `npm run lint:go` / `npm run build:go` です。
 
 ## Go 本体の lint (fork 実装) `{@docs_mod_readme:s-go-lint-fork}`
 
@@ -43,6 +43,13 @@ npm run build:go
 ../bin/syft version
 ```
 
+[P1-5 受け入れ](./implementation-roadmap.md#docs_mod_implementation-roadmap-s-h010) (Cozy Brew 等の `SourcePackages/checkouts`):
+
+```zsh
+npm run build:go
+npm run accept:p1-5 -- /path/to/SourcePackages/checkouts
+```
+
 ## ドキュメント品質ゲート `{@docs_mod_readme:s-h004}`
 
 ```zsh
@@ -65,7 +72,7 @@ Ack: [sbom-license-copyright-trace.md](https://github.com/stein2nd/s2j-acknowled
 | パス | 内容 |
 | --- | --- |
 | [decisions/](./decisions/) | fork 上の設計決定 (ADR) |
-| [implementation-roadmap.md](./implementation-roadmap.md) | ブランチ、フェーズ、受け入れ |
+| [implementation-roadmap.md](./implementation-roadmap.md) | ブランチ、フェーズ、**補完アルゴリズム**、受け入れ |
 | [status.md](./status.md) | 実装・テスト進捗 (P1/P2、[S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 横断) |
 | [integration/s2j-acknowledgements.md](./integration/s2j-acknowledgements.md) | [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) 連携・検証 |
 | [test-results.md](./test-results.md) | 手動実測ログ (`status.md` と対) |
@@ -74,5 +81,6 @@ Ack: [sbom-license-copyright-trace.md](https://github.com/stein2nd/s2j-acknowled
 ## 運用 `{@docs_mod_readme:s-h007}`
 
 * 実験中の長文は上流 `README.md` ではなくここに書く。
+* Notice enricher の挙動を変えたら [roadmap §補完アルゴリズム](./implementation-roadmap.md#docs_mod_implementation-roadmap-s-h005) と [ADR-001](./decisions/001-notice-filesystem-enrichment.md) を同じ PR で同期する。
 * 上流向け PR にはコードと短い説明のみ。詳細は `upstream-pr/` から抜粋。
 * `docs_mod/**` は上流同期時のコンフリクトを避けるため、Go 本体とは分離する。

@@ -1,6 +1,6 @@
 {
   "name": "@s2j/syft-docs-mod",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "S2J downstream documentation for stein2nd/syft (not distributed with the syft binary).",
   "license": "GPL-3.0-or-later",
@@ -14,7 +14,8 @@
     "lint:go:fix": "make -C .. lint:fix",
     "format:go": "make -C .. format",
     "lint:go:notice": "bash ./scripts/lint-go-notice.sh",
-    "build:go": "bash ./scripts/build-go-syft.sh"
+    "build:go": "bash ./scripts/build-go-syft.sh",
+    "accept:p1-5": "bash ./scripts/run-p15-acceptance.sh"
   },
   "devDependencies": {
     "@s2j/docs-linter": "^1.0.39"

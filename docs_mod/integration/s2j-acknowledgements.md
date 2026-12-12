@@ -8,7 +8,7 @@ fork 側の進捗チェックリスト: [status.md §横断検証](../status.md#
 
 ## 検証の段階 `{@s2j-acknowledgements:s-h002}`
 
-1. fork `syft scan` + `jq` (partial / checkouts)
+1. fork `syft scan` + `jq` — 典型入力は `dir:…/SourcePackages/checkouts` (平坦ツリー; roadmap の `enrichmentCheckoutDirs` が `<name>` / `checkouts/<name>` を試す)
 2. `npx s2j-acknowledgements generate --verbose --keep-intermediate`
 3. ホスト ([S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 等) の Notice 表
 

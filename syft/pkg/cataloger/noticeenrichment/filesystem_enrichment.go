@@ -18,7 +18,7 @@ func ApplyFilesystemEnrichment(ctx context.Context, cfg cataloging.NoticeConfig,
 
 	var replacements []replacement
 	for p := range catalog.Enumerate() {
-		if !p.Licenses.Empty() {
+		if !needsFilesystemLicenseEnrichment(p) {
 			continue
 		}
 		enriched := enrichPackage(ctx, resolver, p)
@@ -45,25 +45,34 @@ type replacement struct {
 }
 
 func enrichPackage(ctx context.Context, resolver file.Resolver, p pkg.Package) pkg.Package {
-	if !p.Licenses.Empty() {
+	if !needsFilesystemLicenseEnrichment(p) {
 		return p
 	}
 
-	p = licenses.RelativeToPackage(ctx, resolver, p)
-	if !p.Licenses.Empty() {
-		return p
+	original := p
+	working := p
+	if !working.Licenses.Empty() {
+		working.Licenses = pkg.NewLicenseSet()
 	}
 
-	for _, dir := range checkoutDirs(p) {
+	for _, dir := range enrichmentCheckoutDirs(working) {
 		found := licenses.FindInDirs(ctx, resolver, dir)
 		if len(found) == 0 {
 			continue
 		}
-		p.Licenses = pkg.NewLicenseSet(found...)
-		return p
+		working.Licenses = asDeclaredLicenseSet(pkg.NewLicenseSet(found...))
+		return working
 	}
 
-	return p
+	if packageLocationsSuggestRelativeLicenseSearch(working) {
+		working = licenses.RelativeToPackage(ctx, resolver, working)
+		if !working.Licenses.Empty() {
+			working.Licenses = asDeclaredLicenseSet(working.Licenses)
+			return working
+		}
+	}
+
+	return original
 }
 
 func licenseSetsEqual(a, b pkg.LicenseSet) bool {

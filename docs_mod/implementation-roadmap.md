@@ -1,6 +1,6 @@
 # Syft fork 実装ロードマップ — Notice filesystem enrichment
 
-**状態:** 進行中 (branch 前の設計固定)  
+**状態:** 進行中 (fork PoC 実装済み・本ファイルをコードと同期)  
 **日付:** 2026-12-12  
 **正本 ADR:** [001-notice-filesystem-enrichment.md](./decisions/001-notice-filesystem-enrichment.md)  
 **[S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) 連携:** [integration/s2j-acknowledgements.md](./integration/s2j-acknowledgements.md)  
@@ -55,10 +55,33 @@ CLI (案):
 
 ## 補完アルゴリズム (フェーズ1) `{@docs_mod_implementation-roadmap:s-h005}`
 
-対象: `p.Licenses.Empty()` のパッケージのみ (既存 cataloger 結果を尊重)。
+**コード正本:** `syft/pkg/cataloger/noticeenrichment/` (`eligibility.go`, `checkouts.go`, `filesystem_enrichment.go`)。
 
-1. **Primary Evidence 横** — 既存 `licenses.RelativeToPackage(ctx, resolver, p)` と同型 (WordPress / JavaScript 等がすでに利用)。
-2. **候補 B: checkouts レイアウト** — いずれかの `p.Locations` のパスが `.../checkouts/<segment>/...` に一致するとき、`<segment>` を SwiftPM チェックアウト名とみなし、`FindInDirs(ctx, resolver, ".../checkouts/<segment>")` を追加試行。`<segment>` は `p.Name` と一致する場合を優先 (不一致時はパス由来のみ)。
+### 対象パッケージ (`needsFilesystemLicenseEnrichment`)
+
+すでに **有効な `license.Declared` と非空の SPDX 表現** がある行は触らない。次のいずれかなら補完を試す。
+
+| 条件 | 意味 |
+| --- | --- |
+| `p.Licenses.Empty()` | cataloger がライセンスを返していない |
+| SPDX `licenseDeclared` が実質 `NOASSERTION` | `Declared` 以外だけ、または `Declared` の SPDX が空 |
+| **誤帰属** | ライセンス証拠パスが、当該パッケージの checkout 直下でもパスに `/<p.Name>/` が現れない (他パッケージの `LICENSE` を拾った疑い) |
+
+SPDX 出力では **`license.Declared` のみ** が `licenseDeclared` に載るため、ファイル由来の補完結果は `asDeclaredLicenseSet` で **`Declared` に変換** する (`internal/licenses` のデフォルトは `Concluded`)。
+
+### 探索順 (`enrichPackage`)
+
+1. **`enrichmentCheckoutDirs(p)`** — 次を **`p.Name` 一致を先頭** にマージし、重複除去。
+   * リゾルバ相対の `<p.Name>` と `checkouts/<p.Name>` (**常に試行**。`dir:…/SourcePackages/checkouts` の平坦スキャンで `Locations` に `checkouts/` がなくても試す)
+   * `p.Locations` から推論した `.../checkouts/<segment>/` (`checkoutDirs`)
+2. 各ディレクトリで `licenses.FindInDirs` — **最初にヒットしたセットで確定** (成功時は元の licenses を捨て置換)。
+3. **RelativeToPackage** — 上記で見つからず、かつ `packageLocationsSuggestRelativeLicenseSearch` が true のときだけ (パッケージ証拠パスに `/<p.Name>/` が含まれる、または `Locations` が空)。**誤帰属疑いのときは Relative を後回し** し、隣接パッケージの LICENSE 誤拾いを抑える。
+4. 補完失敗時は **変更前の `pkg.Package` を返す** (部分的なクリアを残さない)。
+
+### checkouts ヒューリスティック
+
+* `checkoutRootFromLocalPath` がパス中の `checkouts/<segment>` を検出。
+* `enrichmentCheckoutDirs` は SwiftPM の **フラット checkout ツリー** と、`Package.resolved` だけが別パッケージ配下にある SPM ケース向け。
 
 著作権 (フェーズ2): 読み取った LICENSE テキストから `Copyright` 行を抽出。`pkg.Package` に専用メタデータ (例: `pkg.NoticeFilesystemMetadata`) を載せ、`syft/format/common/spdxhelpers/to_format_model.go` の `PackageCopyrightText` が **現状常に `NOASSERTION`** であるため、フラグ ON かつメタデータありのときだけ埋める。
 
@@ -104,10 +127,16 @@ jq -r '.packages[] | select(.name=="swift-concurrency-extras" or .name=="textual
   "\(.name) \(.versionInfo) \(.licenseDeclared)"' out.spdx.json
 ```
 
-期待 (例; ホスト実測で確定):
+期待 ([S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) ローカル checkouts、**再採取後**; 詳細は [test-results.md §P1-5](./test-results.md#docs_mod_test-results-s-cozy-brew-p1-5)):
 
-* フラグ **なし:** 従来どおり `NOASSERTION` または空に近い行が残りうる。
-* フラグ **あり:** checkout に `LICENSE` がある行で `licenseDeclared` に SPDX ID (または既存 Syft の license 表現) が入る。
+| 観点 | 期待 |
+| --- | --- |
+| フラグ **なし** | 対象パッケージは従来どおり `NOASSERTION` (例: `swift-concurrency-extras` 全バージョン、`textual`) |
+| フラグ **あり** | checkout 直下 `LICENSE` から SPDX が `licenseDeclared` に入る。例: `swift-concurrency-extras` **1.3.1 / 1.3.2 / 1.4.3とも `MIT`** |
+| オン／オフ差分 | 少なくとも上記 `swift-concurrency-extras` 行で差分あり |
+| 複合表現 | `textual` は `MIT AND LicenseRef-…` のように **一語 SPDX に限らない** 場合あり (`LICENSE` + 付帯ファイル由来) |
+
+**バージョンごとに1.3.1だけ MIT になる** のは旧実装のバグ相当でしょう (根拠パス差 + checkout ヒント欠落)。現仕様では `enrichmentCheckoutDirs` と探索順でそろえます。
 
 [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) 経路:
 
@@ -117,12 +146,13 @@ jq -r '.packages[] | select(.name=="swift-concurrency-extras" or .name=="textual
 }
 ```
 
-`prepareSpdxFile` / `packageOverrides` は **fill-unknown** のまま、Syft が埋めた行は Feluda 前でも unknown 判定から外れることを確認。
+`prepareSpdxFile` / `packageOverrides` は **fill-unknown** のまま、Syft が埋めた行は Feluda 前でも unknown 判定から外れることを確認しました。
 
 ## リスク・上流との関係 `{@docs_mod_implementation-roadmap:s-h011}`
 
 * **挙動変更はフラグ OFF ではゼロ**: 上流 PR の説明の中心。
-* `checkouts/<name>` ヒューリスティックは SwiftPM 以外のディレクトリ名でも誤爆しうる → フェーズ1は **Licenses が空のときだけ**、かつログを debug にとどめる。
+* `checkouts/<name>` / `<p.Name>` ヒューリスティックは SwiftPM 以外でも誤爆しうる → 対象は **eligibility 通過時のみ** (空、`NOASSERTION` 相当、誤帰属)。すでに妥当な `Declared` は不変。
+* **RelativeToPackage** は証拠パスにパッケージ名がないときは後回し。それでも隣接 LICENSE を拾うリスクは残る (best effort)。
 * Copyright の自動抽出は誤検出がありうる → 別フラグ、Notice 用明記必須。
 
 ## 関連 `{@docs_mod_implementation-roadmap:s-h012}`
