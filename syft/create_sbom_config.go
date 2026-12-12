@@ -29,6 +29,7 @@ type CreateSBOMConfig struct {
 	DataGeneration     cataloging.DataGenerationConfig
 	Packages           pkgcataloging.Config
 	Licenses           cataloging.LicenseConfig
+	Notice             cataloging.NoticeConfig
 	Files              filecataloging.Config
 	Archive            cataloging.ArchiveSearchConfig
 	Parallelism        int
@@ -51,6 +52,7 @@ func DefaultCreateSBOMConfig() *CreateSBOMConfig {
 		DataGeneration:       cataloging.DefaultDataGenerationConfig(),
 		Packages:             pkgcataloging.DefaultConfig(),
 		Licenses:             cataloging.DefaultLicenseConfig(),
+		Notice:               cataloging.DefaultNoticeConfig(),
 		Files:                filecataloging.DefaultConfig(),
 		Archive:              cataloging.DefaultArchiveSearchConfig(),
 		Parallelism:          0, // use default: run in parallel based on number of CPUs
@@ -139,6 +141,12 @@ func (c *CreateSBOMConfig) WithPackagesConfig(cfg pkgcataloging.Config) *CreateS
 // WithLicenseConfig allows for defining any specific license cataloging behavior for syft-implemented catalogers.
 func (c *CreateSBOMConfig) WithLicenseConfig(cfg cataloging.LicenseConfig) *CreateSBOMConfig {
 	c.Licenses = cfg
+	return c
+}
+
+// WithNoticeFilesystemEnrichmentConfig sets optional post-catalog license enrichment (Notice-oriented).
+func (c *CreateSBOMConfig) WithNoticeFilesystemEnrichmentConfig(cfg cataloging.NoticeConfig) *CreateSBOMConfig {
+	c.Notice = cfg
 	return c
 }
 

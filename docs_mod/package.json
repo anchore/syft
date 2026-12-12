@@ -1,0 +1,22 @@
+{
+  "name": "@s2j/syft-docs-mod",
+  "version": "0.0.1",
+  "private": true,
+  "description": "S2J downstream documentation for stein2nd/syft (not distributed with the syft binary).",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint:docs": "s2j-docs-linter ./*.md ./**/*.md",
+    "docs:heading-tags": "python3 ./scripts/apply-heading-tags.py",
+    "lint:go": "make -C .. lint",
+    "lint:go:fix": "make -C .. lint:fix",
+    "format:go": "make -C .. format",
+    "lint:go:notice": "bash ./scripts/lint-go-notice.sh",
+    "build:go": "bash ./scripts/build-go-syft.sh"
+  },
+  "devDependencies": {
+    "@s2j/docs-linter": "^1.0.39"
+  }
+}
