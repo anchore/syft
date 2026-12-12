@@ -212,6 +212,8 @@ func wheelEggRelationships(ctx context.Context, resolver file.Resolver, pkgs []p
 		pkgsBySitePackageAndName[sitePackagesDir][p.Name] = p
 	}
 
+	addSymlinkedSitePackages(ctx, resolver, pkgs, pkgsBySitePackageAndName)
+
 	var sitePackagesDirs []string
 	for site := range pkgsBySitePackageAndName {
 		sitePackagesDirs = append(sitePackagesDirs, site)
@@ -318,4 +320,105 @@ func extractSitePackageDir(p string) string {
 		}
 	}
 	return ""
+}
+
+// addSymlinkedSitePackages indexes packages under any site-packages/dist-packages directory
+// that references their metadata via symlinks (e.g., Nix python.withPackages environments).
+func addSymlinkedSitePackages(
+	ctx context.Context,
+	resolver file.Resolver,
+	pkgs []pkg.Package,
+	pkgsBySitePackageAndName map[string]map[string]pkg.Package,
+) {
+	if len(pkgs) == 0 || resolver == nil {
+		return
+	}
+
+	pkgByPrimaryPath := make(map[string]pkg.Package, len(pkgs))
+	knownMetadataDirs := make(map[string]struct{}, len(pkgs))
+	for _, p := range pkgs {
+		for _, l := range packagePrimaryLocations(p) {
+			clean := strings.TrimLeft(path.Clean(l.LocalPath()), "/")
+			pkgByPrimaryPath[clean] = p
+			if base := path.Base(clean); base == "METADATA" || base == "PKG-INFO" {
+				knownMetadataDirs[path.Dir(clean)] = struct{}{}
+			}
+		}
+	}
+
+	for loc := range resolver.AllLocations(ctx) {
+		p := loc.LocalPath()
+		if !strings.Contains(p, "site-packages") && !strings.Contains(p, "dist-packages") {
+			continue
+		}
+
+		siteDir := extractSitePackageDir(p)
+		if siteDir == "" {
+			continue
+		}
+
+		candidates := metadataLookupCandidates(p, pkgByPrimaryPath, knownMetadataDirs)
+		if len(candidates) == 0 {
+			continue
+		}
+
+		resolvedLocs, err := resolver.FilesByPath(candidates...)
+		if err != nil || len(resolvedLocs) == 0 {
+			continue
+		}
+
+		for _, rl := range resolvedLocs {
+			resolvedKey := strings.TrimLeft(path.Clean(rl.LocalPath()), "/")
+			matchedPkg, ok := pkgByPrimaryPath[resolvedKey]
+			if !ok {
+				continue
+			}
+			if pkgsBySitePackageAndName[siteDir] == nil {
+				pkgsBySitePackageAndName[siteDir] = make(map[string]pkg.Package)
+			}
+			if _, exists := pkgsBySitePackageAndName[siteDir][matchedPkg.Name]; !exists {
+				pkgsBySitePackageAndName[siteDir][matchedPkg.Name] = matchedPkg
+			}
+		}
+	}
+}
+
+func metadataLookupCandidates(
+	p string,
+	pkgByPrimaryPath map[string]pkg.Package,
+	knownMetadataDirs map[string]struct{},
+) []string {
+	clean := strings.TrimLeft(path.Clean(p), "/")
+	base := path.Base(clean)
+	lowerBase := strings.ToLower(base)
+
+	switch {
+	case strings.HasSuffix(lowerBase, ".dist-info"):
+		if _, known := knownMetadataDirs[clean]; known {
+			return nil
+		}
+		return []string{path.Join(p, "METADATA")}
+
+	case strings.HasSuffix(lowerBase, ".egg-info"):
+		if _, known := knownMetadataDirs[clean]; known {
+			return nil
+		}
+		if _, known := pkgByPrimaryPath[clean]; known {
+			return nil
+		}
+		return []string{p, path.Join(p, "PKG-INFO")}
+
+	case base == "METADATA" || base == "PKG-INFO":
+		parentLower := strings.ToLower(path.Base(path.Dir(clean)))
+		if !strings.HasSuffix(parentLower, ".dist-info") && !strings.HasSuffix(parentLower, ".egg-info") {
+			return nil
+		}
+		if _, known := pkgByPrimaryPath[clean]; known {
+			return nil
+		}
+		return []string{p}
+
+	default:
+		return nil
+	}
 }
