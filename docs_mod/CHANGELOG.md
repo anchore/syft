@@ -2,6 +2,8 @@
 
 ## unreleased
 
+## 0.0.3 - 2026-12-13
+
 ### 追加
 
 * **フェーズ2 (Copyright):** `--notice-filesystem-enrichment-copyright` で LICENSE 行頭の著作権行を抽出し `pkg.NoticeFilesystem` 経由で SPDX / CycloneDX / syft-json に出力。
