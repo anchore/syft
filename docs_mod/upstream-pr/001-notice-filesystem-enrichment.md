@@ -21,6 +21,22 @@
 * **Output (PR2):** SPDX JSON and **tag-value** `PackageCopyrightText`; CycloneDX JSON and **XML** `copyright`; **syft-json** `noticeFilesystem`. No extra Syft-only blocks on SPDX/CycloneDX wire formats.
 * **Scope:** SBOM / Notice-oriented, **best-effort** — not a legal compliance guarantee.
 
+## 既存 issue との関係 `{@001-notice-filesystem-enrichment:s-related-issues}`
+
+PR 本文に貼れる英語短文も併記します (2026-12-13時点で fork 専用の議論 issue は未作成)。
+
+| Issue | 関連 | 本 PR との位置付け |
+| --- | --- | --- |
+| [#2861 Capture licenses for all packages](https://github.com/anchore/syft/issues/2861) | **動機は近い** (SPDX に載るライセンスを増やしたい) | **別レイヤー**。エコシステム別 cataloger / リモート取得の umbrella であり、本提案は **catalog 完了後の任意 filesystem パス** (デフォルト off)。#2861のチェックリストを代替しない。関連としてリンクし「Notice / checkout スキャン向けの補助」と説明する。 |
+| [#2765 License not pickedup for binaries…](https://github.com/anchore/syft/issues/2765) | **問題域は似ている** (ディスク上 LICENSE はあるのに SBOM にない) | **直接の修正ではない**。binary cataloger がコンポーネントを切ったあと、`openjdk/legal/.../LICENSE` のようなパスが **パッケージ checkout ヒューリスティックに乗らない** ケースは残り得る。将来の統合はあり得るが、本 PR は **Fixes #2765を謳わない** (主戦場は SPM 平坦 `checkouts` 等の fork 実測)。 |
+| [#5193 `--enrich` concurrent registry requests](https://github.com/anchore/syft/issues/5193) | **無関係** | ネットワーク経由の **enrich** 性能。本機能は **enrich を有効にせず**、既存のローカル `licenses` 探索のみ。コードパス・フラグ・目的が異なる。 |
+
+**Related issues (for PR description, English):**
+
+* **#2861** — Same broad goal (more complete `licenseDeclared`) , but this change is an **opt-in, post-catalog filesystem pass**; it does not replace per-ecosystem cataloger work tracked there.
+* **#2765** — Similar symptom (on-disk LICENSE not reflected on the package) , but **not targeted at binary cataloging**; do not claim Fixes #2765unless follow-up proves eligibility on those paths.
+* **#5193** — **Unrelated** (`--enrich` / registry concurrency vs offline NOTICE file pass) .
+
 ## Test plan `{@001-notice-filesystem-enrichment:s-test-plan}`
 
 ### Automated (fork)
