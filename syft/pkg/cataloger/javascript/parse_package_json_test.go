@@ -403,6 +403,31 @@ func TestParsePackageJSON(t *testing.T) {
 	}
 }
 
+// a package.json saved with a UTF-8 BOM (e.g. by Windows editors) is still read by npm
+func TestParsePackageJSON_ByteOrderMark(t *testing.T) {
+	ctx := context.TODO()
+	fixture := "testdata/pkg-json-bom/package.json"
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "left-pad",
+			Version:   "1.3.0",
+			PURL:      "pkg:npm/left-pad@1.3.0",
+			Locations: file.NewLocationSet(file.NewLocation(fixture)),
+			Type:      pkg.NpmPkg,
+			Language:  pkg.JavaScript,
+			Licenses: pkg.NewLicenseSet(
+				pkg.NewLicenseFromLocationsWithContext(ctx, "WTFPL", file.NewLocation(fixture)),
+			),
+			Metadata: pkg.NpmPackage{
+				Name:    "left-pad",
+				Version: "1.3.0",
+			},
+		},
+	}
+
+	pkgtest.TestFileParser(t, fixture, parsePackageJSON, expectedPkgs, nil)
+}
+
 func Test_corruptPackageJSON(t *testing.T) {
 	pkgtest.NewCatalogTester().
 		FromFile(t, "testdata/corrupt/package.json").

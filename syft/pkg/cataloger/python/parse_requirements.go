@@ -104,7 +104,7 @@ func (rp requirementsParser) parseRequirementsTxt(ctx context.Context, _ file.Re
 	var errs error
 	var packages []pkg.Package
 
-	scanner := internal.NewLineScanner(reader)
+	scanner := internal.NewLineScanner(internal.NewBOMStrippingReader(reader))
 	var lastLine string
 	for scanner.Scan() {
 		line := trimRequirementsTxtLine(scanner.Text())

@@ -641,6 +641,59 @@ func Test_parseVersion(t *testing.T) {
 	}
 }
 
+// requirements.txt files written by Notepad, Visual Studio or `Set-Content -Encoding UTF8` start with a UTF-8 BOM, and
+// Windows PowerShell 5.1 `pip freeze > requirements.txt` writes UTF-16LE with a BOM. pip reads both.
+func TestParseRequirementsTxt_ByteOrderMark(t *testing.T) {
+	tests := []struct {
+		name    string
+		fixture string
+	}{
+		{
+			name:    "UTF-8 BOM",
+			fixture: "testdata/requires-bom/requirements.txt",
+		},
+		{
+			name:    "UTF-16LE BOM",
+			fixture: "testdata/requires-utf16/requirements.txt",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			locations := file.NewLocationSet(file.NewLocation(test.fixture))
+			expectedPkgs := []pkg.Package{
+				{
+					Name:      "flask",
+					Version:   "2.0.0",
+					PURL:      "pkg:pypi/flask@2.0.0",
+					Locations: locations,
+					Language:  pkg.Python,
+					Type:      pkg.PythonPkg,
+					Metadata: pkg.PythonRequirementsEntry{
+						Name:              "flask",
+						VersionConstraint: "==2.0.0",
+					},
+				},
+				{
+					Name:      "requests",
+					Version:   "2.0.0",
+					PURL:      "pkg:pypi/requests@2.0.0",
+					Locations: locations,
+					Language:  pkg.Python,
+					Type:      pkg.PythonPkg,
+					Metadata: pkg.PythonRequirementsEntry{
+						Name:              "requests",
+						VersionConstraint: "==2.0.0",
+					},
+				},
+			}
+
+			rp := newRequirementsParser(DefaultCatalogerConfig())
+			pkgtest.TestFileParser(t, test.fixture, rp.parseRequirementsTxt, expectedPkgs, nil)
+		})
+	}
+}
+
 func Test_corruptRequirementsTxt(t *testing.T) {
 	rp := newRequirementsParser(DefaultCatalogerConfig())
 	pkgtest.NewCatalogTester().

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/anchore/syft/internal"
 	"github.com/anchore/syft/internal/unknown"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
@@ -29,7 +30,7 @@ type composerLock struct {
 // parseComposerLock is a parser function for Composer.lock contents, returning "Default" php packages discovered.
 func parseComposerLock(ctx context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
 	pkgs := make([]pkg.Package, 0)
-	dec := json.NewDecoder(reader)
+	dec := json.NewDecoder(internal.NewBOMStrippingReader(reader))
 
 	for {
 		var lock composerLock

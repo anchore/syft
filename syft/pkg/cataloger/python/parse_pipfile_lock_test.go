@@ -83,6 +83,30 @@ func TestParsePipFileLock(t *testing.T) {
 	pkgtest.TestFileParser(t, fixture, pipfileLockParser.parsePipfileLock, expectedPkgs, expectedRelationships)
 }
 
+// a Pipfile.lock saved with a UTF-8 BOM (e.g. by Windows editors) is still valid for pipenv
+func TestParsePipFileLock_ByteOrderMark(t *testing.T) {
+	fixture := "testdata/pipfile-lock-bom/Pipfile.lock"
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "flask",
+			Version:   "2.0.0",
+			PURL:      "pkg:pypi/flask@2.0.0",
+			Locations: file.NewLocationSet(file.NewLocation(fixture)),
+			Language:  pkg.Python,
+			Type:      pkg.PythonPkg,
+			Metadata: pkg.PythonPipfileLockEntry{
+				Index: "https://pypi.org/simple",
+				Hashes: []string{
+					"sha256:1111111111111111111111111111111111111111111111111111111111111111",
+				},
+			},
+		},
+	}
+
+	pipfileLockParser := newPipfileLockParser(DefaultCatalogerConfig())
+	pkgtest.TestFileParser(t, fixture, pipfileLockParser.parsePipfileLock, expectedPkgs, nil)
+}
+
 func TestParsePipfileLockWithLicenseEnrichment(t *testing.T) {
 	ctx := context.TODO()
 	fixture := "testdata/pypi-remote/Pipfile.lock"

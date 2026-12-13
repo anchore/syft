@@ -116,6 +116,32 @@ func TestParseComposerFileLock(t *testing.T) {
 	pkgtest.TestFileParser(t, fixture, parseComposerLock, expectedPkgs, expectedRelationships)
 }
 
+// a composer.lock saved with a UTF-8 BOM (e.g. by Windows editors) is still read by composer
+func TestParseComposerFileLock_ByteOrderMark(t *testing.T) {
+	ctx := context.Background()
+	fixture := "testdata/composer-lock-bom/composer.lock"
+	locations := file.NewLocationSet(file.NewLocation(fixture))
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "monolog/monolog",
+			Version:   "2.0.0",
+			PURL:      "pkg:composer/monolog/monolog@2.0.0",
+			Locations: locations,
+			Licenses: pkg.NewLicenseSet(
+				pkg.NewLicenseFromLocationsWithContext(ctx, "MIT", file.NewLocation(fixture)),
+			),
+			Language: pkg.PHP,
+			Type:     pkg.PhpComposerPkg,
+			Metadata: pkg.PhpComposerLockEntry{
+				Name:    "monolog/monolog",
+				Version: "2.0.0",
+				Type:    "library",
+			},
+		},
+	}
+	pkgtest.TestFileParser(t, fixture, parseComposerLock, expectedPkgs, nil)
+}
+
 func Test_corruptComposerLock(t *testing.T) {
 	pkgtest.NewCatalogTester().
 		FromFile(t, "testdata/glob-paths/src/composer.lock").

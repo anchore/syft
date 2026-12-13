@@ -1,0 +1,13 @@
+﻿{
+    "packages": [
+        {
+            "name": "monolog/monolog",
+            "version": "2.0.0",
+            "type": "library",
+            "license": [
+                "MIT"
+            ]
+        }
+    ],
+    "packages-dev": []
+}
