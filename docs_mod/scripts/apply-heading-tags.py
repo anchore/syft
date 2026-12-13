@@ -20,7 +20,6 @@ EN_WORDS_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 MANUAL_SUFFIXES = frozenset({"heading-tags", "heading-tags-anchors", "quick-ref"})
 
 TARGETS = [
-    "README.md",
     "status.md",
     "test-results.md",
     "implementation-roadmap.md",

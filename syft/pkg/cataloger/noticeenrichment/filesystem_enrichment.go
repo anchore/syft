@@ -37,6 +37,30 @@ func ApplyFilesystemEnrichment(ctx context.Context, cfg cataloging.NoticeConfig,
 		catalog.Delete(r.oldID)
 		catalog.Add(r.pkg)
 	}
+
+	if cfg.FilesystemEnrichment.Copyright {
+		applyCopyrightReplacements(ctx, resolver, catalog)
+	}
+}
+
+func applyCopyrightReplacements(ctx context.Context, resolver file.Resolver, catalog *pkg.Collection) {
+	var replacements []replacement
+	for p := range catalog.Enumerate() {
+		enriched := enrichCopyright(ctx, resolver, p)
+		if enriched.NoticeFilesystem == nil {
+			continue
+		}
+		if p.NoticeFilesystem != nil && p.NoticeFilesystem.CopyrightText == enriched.NoticeFilesystem.CopyrightText {
+			continue
+		}
+		oldID := p.ID()
+		replacements = append(replacements, replacement{oldID: oldID, pkg: enriched})
+	}
+
+	for _, r := range replacements {
+		catalog.Delete(r.oldID)
+		catalog.Add(r.pkg)
+	}
 }
 
 type replacement struct {

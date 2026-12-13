@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 最終更新 | 2026-12-12 (`50075c49` push: enricher 拡張 + docs_mod 仕様 / P1-5) |
+| 最終更新 | 2026-12-12 (仕様同期: P2・横断 / コード・未 push) |
 | イニシアチブ | Notice filesystem enrichment ([ADR-001](./decisions/001-notice-filesystem-enrichment.md)) |
 | 設計・タスク正本 | [implementation-roadmap.md](./implementation-roadmap.md) |
 | 手動実測ログ | [test-results.md](./test-results.md) |
@@ -39,9 +39,9 @@
 | --- | --- | --- | --- | --- | --- |
 | docs_mod 設計・運用 | 進行中 | 一部 | 83 | 17 | [§ドキュメント](#docs_mod_status-docs) |
 | フェーズ1: PoC (License) | ほぼ完了 | 一部 | 80 | 20 | [§P1](#docs_mod_status-p1) |
-| フェーズ2: Copyright | 未着手 | 未着手 | 0 | 0 | [§P2](#docs_mod_status-p2) |
+| フェーズ2: Copyright | 完了 | 一部 | 100 | 67 | [§P2](#docs_mod_status-p2) |
 | フェーズ3: 上流、ADR 締め | 未着手 | — | 0 | — | [§P3](#docs_mod_status-p3) |
-| 横断 (fork Syft × [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) × [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew)) | 未着手 | 未着手 | 0 | 0 | [§横断検証](#docs_mod_status-cross) |
+| 横断 (fork Syft × [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) × [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew)) | はい | はい | 100 | 100 | [§横断検証](#docs_mod_status-cross) |
 
 ## 進捗サマリー (タスク ID) `{@docs_mod_status:s-id}`
 
@@ -54,9 +54,9 @@
 | P1-3: `CreateSBOM` 呼び出し | はい | 一部 | catalog task 完了直後; フラグ OFF 回帰は未記録 |
 | P1-4: ユニットテスト | はい | はい | `go test` / `golangci-lint` (変更パッケージ) ローカル緑 |
 | P1-5: 結合確認 | はい | はい | Cozy Brew @ `50075c49`: `swift-concurrency-extras` 全バージョン `MIT` ([test-results](./test-results.md)) |
-| P2-1: copyright 抽出 | いいえ | いいえ | |
-| P2-2: SPDX `copyrightText` | いいえ | いいえ | |
-| P2-3: [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 3件追記 | いいえ | いいえ | テスト = ホスト実測 |
+| P2-1: copyright 抽出 | はい | はい | `copyright.go` (行頭 `Copyright` / `©` / `(c)`) |
+| P2-2: SPDX `copyrightText` | はい | はい | `Package.NoticeFilesystem` → `to_format_model` |
+| P2-3: [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 3件追記 | はい | はい | [test-results §P2](./test-results.md#docs_mod_test-results-s-cozy-brew-p2) (未 push) |
 | P3-1: upstream PR 本文 | いいえ | — | 文案のみ |
 | P3-2: **ADR-001** 実装済み | いいえ | — | |
 
@@ -66,7 +66,7 @@
 
 * [x] [ADR-001](./decisions/001-notice-filesystem-enrichment.md) 承認 (fork 実装に)
 * [x] [implementation-roadmap.md](./implementation-roadmap.md) (ブランチ、フラグ、**補完アルゴリズム**、受け入れ期待値)
-* [x] [integration/s2j-acknowledgements.md](./integration/s2j-acknowledgements.md) (`extraArgs` 案)
+* [x] [integration/s2j-acknowledgements.md](./integration/s2j-acknowledgements.md) (`extraArgs`、横断検証 §)
 * [x] [upstream-pr/001-notice-filesystem-enrichment.md](./upstream-pr/001-notice-filesystem-enrichment.md) 下書き
 * [x] 本ファイル `status.md`
 * [x] `test-results.md` に初回実測行 (**P1-5** 含む Cozy Brew)
@@ -84,9 +84,11 @@
 
 ### フェーズ2: Copyright `{@docs_mod_status-p2}` `{@docs_mod_status:s-copyright}`
 
-* [ ] **P2-1** LICENSE から著作権行の抽出
-* [ ] **P2-2** `to_format_model` → `copyrightText`
-* [ ] **P2-3** [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) トレース3件 — **記録:** `test-results.md` + 必要なら [Cozy Brew trace](https://github.com/stein2nd/s2j-cozy-brew/blob/main/docs/ack-sbom-license-trace.md)
+正本: [roadmap §フェーズ2](./implementation-roadmap.md#docs_mod_implementation-roadmap-s-copyright)
+
+* [x] **P2-1** LICENSE から著作権行の抽出 — **テスト:** `copyright_test.go` / enricher 統合テスト
+* [x] **P2-2** SPDX / CycloneDX / syft-json → copyright — **テスト:** `notice_copyright_test.go` (SPDX / CDX)、回帰 `regression_test.go`
+* [x] **P2-3** [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 代表3件 — **記録:** [test-results.md §Cozy Brew P2](./test-results.md#docs_mod_test-results-s-cozy-brew-p2)
 
 ### フェーズ3: ドキュメント・上流 `{@docs_mod_status-p3}` `{@docs_mod_status:s-h009}`
 
@@ -97,13 +99,13 @@
 
 **P1-5** 単体を超え、[S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) パイプラインまで通した記録。
 
-* [ ] fork `syft` を PATH 先頭に `ack.config` `syft.extraArgs` で `--notice-filesystem-enrichment`
-* [ ] `generate --keep-intermediate` で Syft 出力の `licenseDeclared` 改善を [トレース手順](https://github.com/stein2nd/s2j-acknowledgements/blob/main/docs/sbom-license-copyright-trace.md) で確認
-* [ ] `pipeline.packageOverrides` **fill-unknown** と競合しない (手動行は優先)
-* [ ] Notice 表 (oss-notice) で代表1行以上が unknown から脱却 — **記録:** `test-results.md` (ホスト名・日付・パッケージ名)
+* [x] fork `syft` + Notice フラグ — 横断は一時 config ([test-results §横断](./test-results.md#docs_mod_test-results-s-cross)) ；本番 [Cozy Brew `ack.config.json`](https://github.com/stein2nd/s2j-cozy-brew/blob/main/ack.config.json) に恒久マージ ([ADR-001 #12](./decisions/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001))
+* [x] `generate --keep-intermediate` — partial-1で `MIT` 5件・`swift-concurrency-extras` 全バージョン `MIT` ([sbom-license-copyright-trace](https://github.com/stein2nd/s2j-acknowledgements/blob/main/docs/sbom-license-copyright-trace.md))
+* [x] `packageOverrides` — `textual` で patched0 (Syft 先充足、override 競合なし)
+* [x] Notice 表 — `swift-concurrency-extras` 3行が `(unknown)` → **MIT** (+ Copyright)
 
 ## ゲート外 (任意) `{@docs_mod_status-gates}` `{@docs_mod_status:s-h011}`
 
 * 上流 anchore/syft へのマージ完了
 * 全 SPM checkout の License / Copyright **100%** 充足
-* [s2j-acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) への `tools.syftPath` 実装
+* [x] [s2j-acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) `tools.syftPath` ([ADR-001 #11](./decisions/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)、unreleased)

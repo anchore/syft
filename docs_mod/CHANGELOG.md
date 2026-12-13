@@ -2,9 +2,19 @@
 
 ## unreleased
 
+### 追加
+
+* **フェーズ2 (Copyright):** `--notice-filesystem-enrichment-copyright` で LICENSE 行頭の著作権行を抽出し `pkg.NoticeFilesystem` 経由で SPDX / CycloneDX / syft-json に出力。
+* **出力配線:** SPDX **tag-value** `PackageCopyrightText`、CycloneDX **XML** `<copyright>` (`spdxtagvalue` / `cyclonedxxml` テスト含む)。
+* **回帰:** フラグ OFF 時 SPDX 要約ゴールデン (`noticeenrichment/regression_test.go` + `testdata/regression-flag-off-spdx-summaries.json`)。同一テストで tag-value 著作権フィールドも不変を確認。
+* **ADR-001:** 決定 #6–#12 (複合 SPDX 保持、CI 回帰方針、Ack `tools.syftPath` 契約、[S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 本番 `ack.config.json` 恒久マージ)。`s-h006` 解消。
+
 ### 変更
 
-* `implementation-roadmap.md` / ADR-001 / `upstream-pr/001` を enricher 拡張 (eligibility、探索順、`license.Declared`) に同期。
+* `implementation-roadmap.md` / ADR-001 / `upstream-pr/001` / `integration/s2j-acknowledgements.md` をフェーズ2、フォーマット配線、横断、P3下書きに同期。
+* `upstream-pr/001-notice-filesystem-enrichment.md` を現行実装 (License/Copyright 分割、テスト一覧、手動証跡) に更新。
+* P2-3: [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 手動を `test-results.md` § P2に記録。`status.md` フェーズ2完了。
+* 横断検証を `test-results.md` §横断に記録 (本番 `ack.config.json` 恒久化は ADR #12、ホスト側反映)。
 
 ## 0.0.2 - 2026-12-12
 
