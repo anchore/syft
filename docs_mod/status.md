@@ -105,9 +105,10 @@
 
 #### anchore/syft 上の PR (P3-1) `{@docs_mod_status:s-anchore-syft-pr-p3-1}`
 
-* [ ] **P3-1a** anchore **PR1** — head `s2j/notice-filesystem-enrichment`、[タイトル案 PR1](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)
-* [ ] **P3-1b** anchore **PR2** — 同 head。冒頭 [PR2 伝言](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-pr2-intro)(`anchore/syft#NNNN` は PR1実番号)
-* [ ] **P3-1c** マージ順 PR1→ PR2。PR1マージ後に PR2を rebase → CI → マージ
+* [ ] **P3-1a** anchore **PR1License** — head `s2j/notice-filesystem-enrichment`、[タイトル案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)
+* [ ] **P3-1b** License PR の番号 **`NNNN` 確定後** — [PR2 伝言](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-pr2-intro)を置換し文案用意 — まだ Copyright PR は anchore に作らない
+* [ ] **P3-1c** **License PR マージ後**に anchore に **Copyright PR** を同 head で作成 — [提出手順](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008-submit)
+* [ ] **P3-1d** マージ順 PR1→ PR2。PR2を rebase → CI → マージ
 * [ ] 各 PR 本文: upstream 文案の該当節のみ + Related issues
 * [ ] **デフォルト off**、後方互換を各 PR で明示 (回帰テスト参照)
 * [ ] **CI green** (PR ごと)
