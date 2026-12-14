@@ -6,10 +6,12 @@ RUN dnf update -y; \
 RUN mkdir -p /usr/local/bin/elftests/elfbinwithnestedlib
 RUN mkdir -p /usr/local/bin/elftests/elfbinwithsisterlib
 RUN mkdir -p /usr/local/bin/elftests/elfbinwithcorrupt
+RUN mkdir -p /usr/local/bin/elftests/elfbinbun
 
 COPY ./elfbinwithnestedlib /usr/local/bin/elftests/elfbinwithnestedlib
 COPY ./elfbinwithsisterlib /usr/local/bin/elftests/elfbinwithsisterlib
 COPY ./elfbinwithcorrupt /usr/local/bin/elftests/elfbinwithcorrupt
+COPY ./elfbinbun /usr/local/bin/elftests/elfbinbun
 
 ENV LD_LIBRARY_PATH=/usr/local/bin/elftests/elfbinwithnestedlib/bin/lib
 
@@ -19,6 +21,8 @@ RUN make
 WORKDIR /usr/local/bin/elftests/elfbinwithsisterlib
 RUN make
 WORKDIR /usr/local/bin/elftests/elfbinwithcorrupt
+RUN make
+WORKDIR /usr/local/bin/elftests/elfbinbun
 RUN make
 
 # let's make the test image smaller, since we only require the built binaries and supporting libraries
