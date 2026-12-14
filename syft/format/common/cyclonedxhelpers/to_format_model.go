@@ -197,15 +197,19 @@ func formatCPE(cpeString string) string {
 	return c.String()
 }
 
-// NewBomDescriptor returns a new BomDescriptor tailored for the current time and "syft" tool details.
+// toBomDescriptor returns a new BomDescriptor tailored for the current time and tool details.
 func toBomDescriptor(name, version string, srcMetadata source.Description) *cyclonedx.Metadata {
+	author := ""
+	if name == "" || strings.EqualFold(name, "syft") {
+		author = "anchore"
+	}
 	return &cyclonedx.Metadata{
 		Timestamp: time.Now().Format(time.RFC3339),
 		Tools: &cyclonedx.ToolsChoice{
 			Components: &[]cyclonedx.Component{
 				{
 					Type:    cyclonedx.ComponentTypeApplication,
-					Author:  "anchore",
+					Author:  author,
 					Name:    name,
 					Version: version,
 				},
