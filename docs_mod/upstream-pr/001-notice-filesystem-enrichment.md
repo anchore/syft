@@ -92,8 +92,9 @@ anchore/syft に **notice filesystem enrichment 専用の issue は未作成** (
 #### anchore/syft 上の PR
 
 * [ ] **P3-1a** **PR1** — base `anchore/syft` `main`、head `stein2nd/syft:s2j/notice-filesystem-enrichment`、タイトル・本文は [タイトル案](#001-notice-filesystem-enrichment-s-h001) の PR1行
-* [ ] **P3-1b** **PR2** — 同じ head ブランチ — [提出手順](#001-notice-filesystem-enrichment-s-h008-submit)の GitHub 制約参照。冒頭は [PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro) — `#NNNN` は License PR の実番号
-* [ ] **P3-1c** **マージ順 PR1→ PR2** — PR2文案どおり maintainer に伝える。PR1マージ後に PR2を rebase / CI 再確認
+* [ ] **P3-1b** License PR の **anchore 番号 `NNNN` 確定後**に [PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)を置換し文案を用意 — まだ Copyright PR は anchore に作らない
+* [ ] **P3-1c** **PR1マージ後**、同 head で **PR2** を anchore に作成 ([提出手順](#001-notice-filesystem-enrichment-s-h008-submit))
+* [ ] **P3-1d** **マージ順 PR1→ PR2** — PR2文案どおり maintainer に伝える。PR2は rebase / CI 再確認のうえマージ
 * [ ] 各 PR 本文: 上表の節だけ貼る + Related issues
 * [ ] **デフォルト off**・後方互換を各 PR で明示 (回帰テスト参照)
 * [ ] **CI green** (anchore の全必須チェック、PR ごと)
@@ -124,18 +125,19 @@ fork 上は **フェーズ1とフェーズ2を同一ブランチ** に載せ済�
 
 **依存:** PR2Copyright は PR1License のフック・設定・`noticeenrichment` に依存。**マージ順は PR1→ PR2**([PR2 冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)で伝言)。
 
+**決定 — PR2のタイミング:** **License PR の anchore 番号 `NNNN` が取れてから** PR2に進む。`anchore/syft#NNNN` を [PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)に入れた文案を用意する。**GitHub 上で PR2を作成するのは PR1マージ後** (同一 head ブランチは、PR1オープン中に2本目の cross-repo PR を同時に開けないため)。
+
 | 段階 | 作業 |
 | --- | --- |
 | 1 | `git fetch upstream` — `anchore/syft` `main` を最新化 |
 | 2 | `s2j/notice-filesystem-enrichment` を `upstream/main` に **rebase** または merge し、`origin` に push |
-| 3 | anchore に **PR1** を開く — base `anchore/syft:main`、head `stein2nd/syft:s2j/notice-filesystem-enrichment`。本文は PR1行 + License 節 |
-| 4 | **License PR の実番号 `NNNN` を確認**し、[PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)の `anchore/syft#NNNN` を置換 |
-| 5 | anchore に **PR2** を開く — 同じ head ブランチ、タイトル・本文は PR2行 + 冒頭伝言 + Copyright 節 |
-| 6 | **PR1マージ後** — PR2を `upstream/main` に rebase、CI 再確認のうえ **PR2をマージ** |
+| 3 | anchore に **PR1 (License)** を開く — base `anchore/syft:main`、head `stein2nd/syft:s2j/notice-filesystem-enrichment`。本文は PR1行 + License 節 |
+| 4 | **License PR の番号 `NNNN` を控える** — [PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)を置換し、Copyright 側のタイトル・節を下書き — まだ anchore に PR2は作らない |
+| 5 | **PR1マージ後** — 必要なら同ブランチを `upstream/main` に rebase して push |
+| 6 | anchore に **PR2 (Copyright)** を開く — 同 head、本文は PR2行 + 冒頭伝言 + Copyright 節 |
+| 7 | PR2を rebase / CI 再確認のうえ **PR2をマージ** |
 
-**GitHub 制約:** 同一 head ref で **オープン中の cross-repo PR は1本まで**。PR1がオープン中に PR2を **同じブランチ名**で開けない場合は、(A) PR1作成直後に PR2を **Draft** で用意できるよう、**同一先端コミットを指す ref だけ**追加 push (例: `git push origin s2j/notice-filesystem-enrichment:refs/heads/s2j/notice-fs-enrichment-pr2`) — **コード内容は統合ブランチと同一**、diff 分割ではない — または (B) 第一本目の PR 番号確定後に Copyright 側 PR を開く — レビューコメントは並行可。
-
-* **提出順:** PR1→ PR2を開く → **マージは PR1→ PR2**。
+* **提出・マージ順:** PR1作成 → 番号確定、PR2文案準備 → **PR1マージ** → PR2作成 → **PR2マージ**。
 * **フラグ契約:** `copyright` は `enabled` なしでは動かない。`enabled=false` かつ `copyright=true` だけの構成でも SPDX 要約と tag-value `PackageCopyrightText` は **不変** (回帰テスト済み、[ADR #8–#10](../decisions/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001))。
 * **CI 境界:** Cozy Brew 全文 SBOM ゴールデンは **CI に載せない** — 固定フィクスチャ + SPDX 要約 JSON + tag-value 比較のみ ([roadmap §フェーズ2](../implementation-roadmap.md#docs_mod_implementation-roadmap-s-copyright))。
 * **含めない:** fork の `docs_mod/` (本ファイル、ADR、ホスト手順)。Ack **v0.5.1+** / Cozy Brew / focus 課題8は **エコシステム検証** — PR コードには入れず、本文では `notice.filesystem-enrichment.*` と `syft.extraArgs` の例にとどめる ([Test plan § Manual — Ack](#001-notice-filesystem-enrichment-s-manual-ack))。
