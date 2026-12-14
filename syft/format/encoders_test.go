@@ -35,6 +35,7 @@ func expectedDefaultEncoders() *strset.Set {
 	// note: template is not expected in the default encoders
 	expected.Add("syft-json@" + internal.JSONSchemaVersion) // TODO: support multiple versions
 	expected.Add("syft-table@")                             // no version
+	expected.Add("syft-markdown-table@")                    // no version
 	expected.Add("syft-text@")                              // no version
 	expected.Add("github-json@")                            // no version
 	expected.Add("purls@")                                  // no version
@@ -107,6 +108,7 @@ func TestEncodersConfig_Encoders(t *testing.T) {
 				// note: template is not expected in the default encoders
 				expected.Add("syft-json@" + internal.JSONSchemaVersion) // TODO: support multiple versions
 				expected.Add("syft-table@")                             // no version
+				expected.Add("syft-markdown-table@")                    // no version
 				expected.Add("syft-text@")                              // no version
 				expected.Add("github-json@")                            // no version
 				expected.Add("purls@")                                  // no version
