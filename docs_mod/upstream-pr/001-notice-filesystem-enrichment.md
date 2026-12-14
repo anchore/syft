@@ -4,16 +4,26 @@
 **対象:** [anchore/syft](https://github.com/anchore/syft)  
 **fork 正本:** [ADR-001](../decisions/001-notice-filesystem-enrichment.md)、[test-results.md](../test-results.md)
 
-## タイトル (案) `{@001-notice-filesystem-enrichment:s-h001}`
+## タイトル (案)
 
-**決定 (2026-12-14):** anchore/syft には [分割案](#001-notice-filesystem-enrichment-s-h008)どおり **二分割 PR**(**1— License →2— Copyright**)。fork の開発ブランチ `s2j/notice-filesystem-enrichment` は統合のまま。上流向けは提出用ブランチで diff を切る。
+**決定 (2026-12-14):** anchore/syft には [分割案](#001-notice-filesystem-enrichment-s-h008)どおり **二分割 PR**(説明上 **1— License →2— Copyright**)。**head ブランチは fork の `s2j/notice-filesystem-enrichment` のみ**(`s2j/upstream-*` など提出専用ブランチは切らない)。`upstream/main` に rebase 済みを push して提出する。
 
-| 順番 | タイトル案 (英語) | 本文から貼る節 |
+| 順番 | タイトル案 (英語) | 本文 |
 | --- | --- | --- |
-| **PR1— License** | `feat: optional post-catalog license enrichment from filesystem (Notice-oriented)` | [Summary](#001-notice-filesystem-enrichment-s-summary) の **License (PR1)** 行のみ + [Test plan](#001-notice-filesystem-enrichment-s-test-plan) の License / flags-off 回帰 |
-| **PR2— Copyright** | `feat: populate SPDX/CycloneDX copyright from NOTICE files (post-catalog opt-in)` | Summary の **Copyright (PR2)**・**Output (PR2)** 行 + Test plan の Copyright ・フォーマット配線 (**PR1マージ後**にベースを更新) |
+| **PR1— License** | `feat: optional post-catalog license enrichment from filesystem (Notice-oriented)` | [Summary](#001-notice-filesystem-enrichment-s-summary) の **License (PR1)** 行 + [Test plan](#001-notice-filesystem-enrichment-s-test-plan) の License / flags-off 回帰 |
+| **PR2— Copyright** | `feat: populate SPDX/CycloneDX copyright from NOTICE files (post-catalog opt-in)` | [PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)(`anchore/syft#NNNN` は PR1の実番号) + Summary の Copyright / Output + Test plan の Copyright、フォーマット |
 
-**Related (両 PR 共通):** [#2861](https://github.com/anchore/syft/issues/2861) 等はリンクのみ — **Fixes #2765** は付けない ([既存 issue](#001-notice-filesystem-enrichment-s-issue))。PR2の説明に **Depends on / follows PR1** を一文入れる。
+**Related (両 PR 共通):** [#2861](https://github.com/anchore/syft/issues/2861) 等はリンクのみ — **Fixes #2765** は付けない ([既存 issue](#001-notice-filesystem-enrichment-s-issue))。
+
+### PR2本文冒頭 (英語)
+
+License 側 PR を anchore に出し **実 PR 番号 `NNNN` が付いてから**、Copyright 側 PR 説明の先頭に貼る — 下の `NNNN` を置換。
+
+```markdown
+> **Note:** This PR is **part 2 of 2** and depends on anchore/syft#NNNN (license / post-catalog filesystem enrichment). PR2 builds on that code (post-catalog hook, `NoticeConfig`, and `noticeenrichment`). **We recommend merging PR1 before PR2.**
+```
+
+**日本語・メンテナンス向け短い注記・任意:** 本 PR は二部構成の後半です。anchore/syft#NNNN の License 部分に依存するため、**マージ順は License PR のあと Copyright PR を推奨**します。
 
 ## Summary (英語ブロック案)
 
@@ -73,16 +83,17 @@ anchore/syft に **notice filesystem enrichment 専用の issue は未作成** (
 #### fork 提出前 (stein2nd/syft)
 
 * [x] PR 下書き (Summary / Test plan / issue / 分割) を fork **0.0.4** と focus 課題8の受け入れと同期
-* [x] 機械テスト: `noticeenrichment` 回帰 (flags off + tag-value) ・著作権ユニット・各エンコーダ ([Automated](#001-notice-filesystem-enrichment-s-automated-fork))
+* [x] 機械テスト: `noticeenrichment` 回帰 (flags off + tag-value)、著作権ユニット、各エンコーダ ([Automated](#001-notice-filesystem-enrichment-s-automated-fork))
 * [ ] `anchore/syft` の最新 `main` に rebase (または merge) し、コンフリクト解消
 * [ ] PR diff に **`docs_mod/**`・ホスト専用設定が含まれていない**こと ([upstream-pr/README](./README.md))
-* [ ] 提出用ブランチを [分割案 § 提出手順](#001-notice-filesystem-enrichment-s-h008-submit)どおり切る — 先 License、次 Copyright
-* [x] 提出方針: **二分割**。先に License、のち Copyright — 単一 PR は不採用 ([分割案](#001-notice-filesystem-enrichment-s-h008))
+* [x] 提出方針: **二分割**、head は **`s2j/notice-filesystem-enrichment` のみ** ([分割案](#001-notice-filesystem-enrichment-s-h008))
+* [ ] `s2j/notice-filesystem-enrichment` を `upstream/main` に rebase して push ([提出手順](#001-notice-filesystem-enrichment-s-h008-submit))
 
 #### anchore/syft 上の PR
 
-* [ ] **P3-1a** PR **1** 作成 — ベース `anchore/syft` `main`、タイトルは [タイトル案 PR1](#001-notice-filesystem-enrichment-s-h001)
-* [ ] **P3-1b** PR **2** 作成 — ベースは **PR1マージ後の** `main`(または PR1ブランチ)、タイトルは表の PR2
+* [ ] **P3-1a** **PR1** — base `anchore/syft` `main`、head `stein2nd/syft:s2j/notice-filesystem-enrichment`、タイトル・本文は [タイトル案](#001-notice-filesystem-enrichment-s-h001) の PR1行
+* [ ] **P3-1b** **PR2** — 同じ head ブランチ — [提出手順](#001-notice-filesystem-enrichment-s-h008-submit)の GitHub 制約参照。冒頭は [PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro) — `#NNNN` は License PR の実番号
+* [ ] **P3-1c** **マージ順 PR1→ PR2** — PR2文案どおり maintainer に伝える。PR1マージ後に PR2を rebase / CI 再確認
 * [ ] 各 PR 本文: 上表の節だけ貼る + Related issues
 * [ ] **デフォルト off**・後方互換を各 PR で明示 (回帰テスト参照)
 * [ ] **CI green** (anchore の全必須チェック、PR ごと)
@@ -98,7 +109,7 @@ anchore/syft に **notice filesystem enrichment 専用の issue は未作成** (
 * [ ] anchore 提出後に [status.md §P3](../status.md#docs_mod_status-p3) の **P3-1** を完了として更新
 * [ ] [status §P3](../status.md#docs_mod_status-p3) の ADR 状態更新 (実装済み fork ラベル) — **上流マージとは別ゲート** ([status ゲート外](../status.md#docs_mod_status-gates))
 
-## 分割案 `{@001-notice-filesystem-enrichment:s-h008}`
+## 分割案
 
 fork 上は **フェーズ1とフェーズ2を同一ブランチ** に載せ済み ([CHANGELOG 0.0.4](../CHANGELOG.md))。**anchore 提出は二分割 PR に固定**(下表 **1→2**、単一 PR は使わない)。
 
@@ -107,17 +118,24 @@ fork 上は **フェーズ1とフェーズ2を同一ブランチ** に載せ済�
 | **1— License** | `NoticeFilesystemEnrichmentConfig` + CLI **`--notice-filesystem-enrichment` のみ** — `copyright` キーと第2フラグは **著作権 PR まで入れない**; post-catalog フック; eligibility / checkouts / **license 置換のみ**; **flags-off** 回帰は `licenseDeclared` 中心。著作権フィールド比較は **PR2** で拡張 | `notice_filesystem_enrichment.go`, `create_sbom.go`, `noticeenrichment/{eligibility,checkouts,filesystem_enrichment}.go` — 著作権分岐なし, テストから copyright 系除外, `notice.go` — enabled のみ, `regression_test.go` |
 | **2— Copyright** | **`--notice-filesystem-enrichment-copyright`** + `copyright` 設定; `copyright.go` + `applyCopyrightReplacements`; `NoticeFilesystem` モデルと各エンコーダ配線; regression に tag-value / `copyrightText` を追加 | `copyright.go`, `copyright_test.go`, `filesystem_enrichment.go` — copyright 分岐, `notice_filesystem.go`, `format/**/notice_copyright*`, syft-json, `regression_test.go` 拡張 |
 
-### 提出手順 (fork) `{@001-notice-filesystem-enrichment:s-h008-submit}`
+### 提出手順 (fork)
 
-1. `git fetch upstream` — `anchore/syft` `main` を最新化。
-2. **PR1用ブランチ**(案: `s2j/upstream-notice-fs-license`) を `upstream/main` から作成し、上表 **1— License** のパスのみ cherry-pick / 手動適用 (`docs_mod/**` は含めない)。
-3. anchore に **PR1** を開く。本文は [タイトル案](#001-notice-filesystem-enrichment-s-h001) の PR1行 + License 節のみ。
-4. **PR1マージ後**、**PR2用ブランチ**(案: `s2j/upstream-notice-fs-copyright`) を更新した `upstream/main` から作成し、表 **2— Copyright** の差分のみ。
-5. anchore に **PR2** を開く。PR1へのリンクと Depends を明記。
+**方針:** コード正本・提出 **head** は [`s2j/notice-filesystem-enrichment`](https://github.com/stein2nd/syft/tree/s2j/notice-filesystem-enrichment) のみ。説明上は [分割案](#001-notice-filesystem-enrichment-s-h008)の2本。`docs_mod/**` は anchore PR に含めない — [README](./README.md) どおり。
 
-統合ブランチ `s2j/notice-filesystem-enrichment` は S2J 検証用として維持し、上流 PR の diff 正本は上記提出用ブランチとする。
+**依存:** PR2Copyright は PR1License のフック・設定・`noticeenrichment` に依存。**マージ順は PR1→ PR2**([PR2 冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)で伝言)。
 
-* **順序:** **PR1 (License) をマージしてから PR2 (Copyright)**。PR2は PR1の config / フック上に載る。
+| 段階 | 作業 |
+| --- | --- |
+| 1 | `git fetch upstream` — `anchore/syft` `main` を最新化 |
+| 2 | `s2j/notice-filesystem-enrichment` を `upstream/main` に **rebase** または merge し、`origin` に push |
+| 3 | anchore に **PR1** を開く — base `anchore/syft:main`、head `stein2nd/syft:s2j/notice-filesystem-enrichment`。本文は PR1行 + License 節 |
+| 4 | **License PR の実番号 `NNNN` を確認**し、[PR2 本文冒頭](#001-notice-filesystem-enrichment-s-pr2-intro)の `anchore/syft#NNNN` を置換 |
+| 5 | anchore に **PR2** を開く — 同じ head ブランチ、タイトル・本文は PR2行 + 冒頭伝言 + Copyright 節 |
+| 6 | **PR1マージ後** — PR2を `upstream/main` に rebase、CI 再確認のうえ **PR2をマージ** |
+
+**GitHub 制約:** 同一 head ref で **オープン中の cross-repo PR は1本まで**。PR1がオープン中に PR2を **同じブランチ名**で開けない場合は、(A) PR1作成直後に PR2を **Draft** で用意できるよう、**同一先端コミットを指す ref だけ**追加 push (例: `git push origin s2j/notice-filesystem-enrichment:refs/heads/s2j/notice-fs-enrichment-pr2`) — **コード内容は統合ブランチと同一**、diff 分割ではない — または (B) 第一本目の PR 番号確定後に Copyright 側 PR を開く — レビューコメントは並行可。
+
+* **提出順:** PR1→ PR2を開く → **マージは PR1→ PR2**。
 * **フラグ契約:** `copyright` は `enabled` なしでは動かない。`enabled=false` かつ `copyright=true` だけの構成でも SPDX 要約と tag-value `PackageCopyrightText` は **不変** (回帰テスト済み、[ADR #8–#10](../decisions/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001))。
 * **CI 境界:** Cozy Brew 全文 SBOM ゴールデンは **CI に載せない** — 固定フィクスチャ + SPDX 要約 JSON + tag-value 比較のみ ([roadmap §フェーズ2](../implementation-roadmap.md#docs_mod_implementation-roadmap-s-copyright))。
 * **含めない:** fork の `docs_mod/` (本ファイル、ADR、ホスト手順)。Ack **v0.5.1+** / Cozy Brew / focus 課題8は **エコシステム検証** — PR コードには入れず、本文では `notice.filesystem-enrichment.*` と `syft.extraArgs` の例にとどめる ([Test plan § Manual — Ack](#001-notice-filesystem-enrichment-s-manual-ack))。
