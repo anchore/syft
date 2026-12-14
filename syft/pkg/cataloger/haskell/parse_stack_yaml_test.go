@@ -122,6 +122,64 @@ func TestParseStackYaml(t *testing.T) {
 
 }
 
+func TestParseStackYamlGitDeps(t *testing.T) {
+	fixture := "testdata/stack-github.yaml"
+	locationSet := file.NewLocationSet(file.NewLocation(fixture))
+
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "HTTP",
+			Version:   "4000.3.16",
+			PURL:      "pkg:hackage/HTTP@4000.3.16",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlEntry{
+				PkgHash: "",
+			},
+		},
+		{
+			Name:      "text-builder",
+			Version:   "0.6.7",
+			PURL:      "pkg:hackage/text-builder@0.6.7",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlEntry{
+				PkgHash: "efbb3e06107e9c8d1cfe85c963938ca9f375a74379af03da3173be4ef5c37bcf",
+			},
+		},
+		{
+			Name:      "postgresql-libpq",
+			Version:   "33ff97db570b5b432255f5f24a68db51453f6eb8",
+			PURL:      "pkg:hackage/postgresql-libpq@33ff97db570b5b432255f5f24a68db51453f6eb8",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlEntry{
+				PkgHash: "",
+			},
+		},
+		{
+			Name:      "kore",
+			Version:   "a5847301404583e16d55cd4d051b8e605d704fbc",
+			PURL:      "pkg:hackage/kore@a5847301404583e16d55cd4d051b8e605d704fbc",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlEntry{
+				PkgHash: "",
+			},
+		},
+	}
+
+	// TODO: relationships are not under test yet
+	var expectedRelationships []artifact.Relationship
+
+	pkgtest.TestFileParser(t, fixture, parseStackYaml, expectedPkgs, expectedRelationships)
+
+}
+
 func Test_corruptStackYaml(t *testing.T) {
 	pkgtest.NewCatalogTester().
 		FromFile(t, "testdata/corrupt/stack.yaml").

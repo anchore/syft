@@ -1,0 +1,13 @@
+resolver: lts-19.14
+packages:
+  - .
+extra-deps:
+  - HTTP-4000.3.16
+  - text-builder-0.6.7@sha256:efbb3e06107e9c8d1cfe85c963938ca9f375a74379af03da3173be4ef5c37bcf,2364
+  - git: https://github.com/PostgREST/postgresql-libpq.git
+    commit: 33ff97db570b5b432255f5f24a68db51453f6eb8
+  - github: runtimeverification/haskell-backend
+    commit: a5847301404583e16d55cd4d051b8e605d704fbc
+    subdir: kore
+  - archive: https://example.com/some-package-1.2.3.tar.gz
+    sha256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
