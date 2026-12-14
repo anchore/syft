@@ -114,7 +114,7 @@ SPDX 出力では **`license.Declared` のみ** が `licenseDeclared` に載る�
 ライセンス置換ループの **後** に全パッケージに独立パス (eligibility は使わない)。
 
 1. すでに `NoticeFilesystem.CopyrightText` が非空ならスキップ。
-2. 各 `pkg.License.Contents` から `extractCopyrightLines` (行頭 `Copyright` / `©` / `(c)` のみ。MIT 定型句の “ above copyright notice ” は **含めない**)。
+2. 各 `pkg.License.Contents` から `extractCopyrightLines` — 行頭が `Copyright` (大文字始まり) / `©` / `(c)` のみ。GPL 本文の `copyright on the Program…` は **含めない**。複数行は **`; `** で1フィールドに連結。
 3. まだ空なら `enrichmentCheckoutDirs` + `licenses.FindInDirs` で LICENSE を読み、同抽出。
 4. 非空なら `p.NoticeFilesystem = &NoticeFilesystemMetadata{CopyrightText: …}`。`NoticeFilesystem` は ID ハッシュに含めないため、カタログは `oldID` のまま差し替え。
 

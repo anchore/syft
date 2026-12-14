@@ -1,6 +1,6 @@
 {
   "name": "@s2j/syft-docs-mod",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "S2J downstream documentation for stein2nd/syft (not distributed with the syft binary).",
   "license": "GPL-3.0-or-later",

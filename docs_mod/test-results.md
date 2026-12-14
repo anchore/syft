@@ -153,3 +153,21 @@ npx s2j-acknowledgements generate \
 | `textual` 0.5.0 | override で MIT 化の事例 | **MIT AND LicenseRef-…** + Copyright (Syft 補完; override は patch 不要) |
 
 **結論:** [status §横断](./status.md#docs_mod_status-cross) 4項目を **ホスト実測で充足** (記録正本は [roadmap §横断](./implementation-roadmap.md#docs_mod_implementation-roadmap-s-cross))。
+
+### Cozy Brew — **focus #8** Notice 表 (2026-12-14) `{@docs_mod_test-results:s-cozy-brew-focus-notice}`
+
+**ホスト:** [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) v1.2.0 (build **8**)  
+**Ack:** `@s2j/acknowledgements` **v0.5.1** (`collapseSpdxCopyrightTextForNoticeTables`)  
+**Syft:** fork `tools.syftPath` + 両 Notice フラグ ([0.0.4](../CHANGELOG.md) copyright 厳格化 + `; ` 連結)
+
+**正本:** [Cozy Brew ack-sbom-license-trace § focus #8 再生成](https://github.com/stein2nd/s2j-cozy-brew/blob/main/docs/ack-sbom-license-trace.md#ack-051--notice-表-focus-8-再生成-2026-12-14-ack-sbom-license-trace-s-ack-051-focus8)、[Ack test-results `Cozy Brew-focus8-notice-copyright-051`](https://github.com/stein2nd/s2j-acknowledgements/blob/main/docs/test-results.md)
+
+| 観点 | 結果 |
+| --- | --- |
+| Components 物理行数 | **24行 = 24パッケージ** (Copyright 列による **Markdown 表分裂なし**) |
+| `swiftui-math` | MIT + Copyright **1セル** (`; ` 区切り、3件) |
+| `textual` | 複合 SPDX + Copyright (期待どおり) |
+| `s2j-*` GPL | **1行/パッケージ** だがセル内容は FSF + GPL プレースホルダ (文言整理は fork / `packageOverrides` 次) |
+| Ack verbose | `copyright collapsed 0 row(s)` (fork 側ですでに1行化) |
+
+**結論:** fork + Ack **v0.5.1** で **表分裂問題は解消**。GPL `s2j-*` の Copyright **文言** と `textual` → **MIT** 一語は未着手 (案 C)。

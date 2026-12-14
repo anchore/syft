@@ -48,7 +48,7 @@ func copyrightTextFromLicenseSet(s pkg.LicenseSet) string {
 		seen[chunk] = struct{}{}
 		parts = append(parts, chunk)
 	}
-	return strings.Join(parts, "\n")
+	return strings.Join(parts, copyrightNoticeSeparator)
 }
 
 func copyrightTextFromCheckoutDirs(ctx context.Context, resolver file.Resolver, p pkg.Package) string {
@@ -79,19 +79,32 @@ func extractCopyrightLines(text string) string {
 		seen[trimmed] = struct{}{}
 		out = append(out, trimmed)
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, copyrightNoticeSeparator)
 }
 
+// copyrightNoticeSeparator joins multiple notices for one SPDX field (Markdown table friendly).
+const copyrightNoticeSeparator = "; "
+
 func looksLikeCopyrightLine(s string) bool {
-	lower := strings.ToLower(s)
-	if strings.HasPrefix(lower, "copyright") {
-		return true
-	}
 	if strings.HasPrefix(s, "©") {
 		return true
 	}
+	lower := strings.ToLower(s)
 	if strings.HasPrefix(lower, "(c)") {
 		return true
 	}
-	return false
+	// Title-case "Copyright" only — rejects GPL boilerplate like "copyright on the Program".
+	if !strings.HasPrefix(s, "Copyright") {
+		return false
+	}
+	rest := strings.TrimPrefix(s, "Copyright")
+	if rest == "" {
+		return false
+	}
+	switch rest[0] {
+	case ' ', '(', '©', ':':
+		return true
+	default:
+		return false
+	}
 }

@@ -27,7 +27,6 @@ TARGETS = [
     "decisions/README.md",
     "integration/s2j-acknowledgements.md",
     "upstream-pr/README.md",
-    "upstream-pr/001-notice-filesystem-enrichment.md",
 ]
 
 def doc_id_for(path: Path) -> str:

@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 最終更新 | 2026-12-12 (仕様同期: P2・横断 / コード・未 push) |
+| 最終更新 | 2026-12-14 |
 | イニシアチブ | Notice filesystem enrichment ([ADR-001](./decisions/001-notice-filesystem-enrichment.md)) |
 | 設計・タスク正本 | [implementation-roadmap.md](./implementation-roadmap.md) |
 | 手動実測ログ | [test-results.md](./test-results.md) |
@@ -40,7 +40,7 @@
 | docs_mod 設計・運用 | 進行中 | 一部 | 83 | 17 | [§ドキュメント](#docs_mod_status-docs) |
 | フェーズ1: PoC (License) | ほぼ完了 | 一部 | 80 | 20 | [§P1](#docs_mod_status-p1) |
 | フェーズ2: Copyright | 完了 | 一部 | 100 | 67 | [§P2](#docs_mod_status-p2) |
-| フェーズ3: 上流、ADR 締め | 未着手 | — | 0 | — | [§P3](#docs_mod_status-p3) |
+| フェーズ3: 上流、ADR 締め | 進行中 | — | 13 | — | [§P3](#docs_mod_status-p3) |
 | 横断 (fork Syft × [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) × [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew)) | はい | はい | 100 | 100 | [§横断検証](#docs_mod_status-cross) |
 
 ## 進捗サマリー (タスク ID) `{@docs_mod_status:s-id}`
@@ -57,8 +57,8 @@
 | P2-1: copyright 抽出 | はい | はい | `copyright.go` (行頭 `Copyright` / `©` / `(c)`) |
 | P2-2: SPDX `copyrightText` | はい | はい | `Package.NoticeFilesystem` → `to_format_model` |
 | P2-3: [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 3件追記 | はい | はい | [test-results §P2](./test-results.md#docs_mod_test-results-s-cozy-brew-p2) (未 push) |
-| P3-1: upstream PR 本文 | いいえ | — | 文案のみ |
-| P3-2: **ADR-001** 実装済み | いいえ | — | |
+| P3-1: anchore に PR 提出 | いいえ | — | 下書きと fork 準備は [§P3](#docs_mod_status-p3) |
+| P3-2: ADR 実装済み (fork) ラベル | いいえ | — | 上流マージとは別 ([§ゲート外](#docs_mod_status-gates)) |
 
 ## 100% 完了条件チェックリスト `{@docs_mod_status:s100}`
 
@@ -67,7 +67,7 @@
 * [x] [ADR-001](./decisions/001-notice-filesystem-enrichment.md) 承認 (fork 実装に)
 * [x] [implementation-roadmap.md](./implementation-roadmap.md) (ブランチ、フラグ、**補完アルゴリズム**、受け入れ期待値)
 * [x] [integration/s2j-acknowledgements.md](./integration/s2j-acknowledgements.md) (`extraArgs`、横断検証 §)
-* [x] [upstream-pr/001-notice-filesystem-enrichment.md](./upstream-pr/001-notice-filesystem-enrichment.md) 下書き
+* [x] [upstream-pr/001-notice-filesystem-enrichment.md](./upstream-pr/001-notice-filesystem-enrichment.md) 下書き (fork **v0.0.4**、focus 課題8、四段 checklist)
 * [x] 本ファイル `status.md`
 * [x] `test-results.md` に初回実測行 (**P1-5** 含む Cozy Brew)
 * [x] `npm run lint:docs` / `docs:heading-tags` が通る運用 ([README](./README.md))
@@ -92,8 +92,34 @@
 
 ### フェーズ3: ドキュメント・上流 `{@docs_mod_status-p3}` `{@docs_mod_status:s-h009}`
 
-* [ ] **P3-1** anchore/syft に PR 提出 (fork 内 PR 先行可)
-* [ ] **P3-2** ADR-001状態「実装済み (fork)」
+詳細・英語文案: [upstream-pr/001](./upstream-pr/001-notice-filesystem-enrichment.md)。チェックリストは同ファイル [§ Upstream PR checklist](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-upstream-pr-checklist) と **同型の4段** (完了は両方でそろえる)。
+
+#### fork 提出前 (stein2nd/syft) `{@docs_mod_status:s-p3-fork-prep}`
+
+* [x] PR 下書き (Summary / Test plan / issue / 分割 / タイトル) を fork **0.0.4** と focus 課題8の受け入れと同期
+* [x] 機械テスト: `noticeenrichment` 回帰 (flags off + tag-value) ・著作権ユニット・各エンコーダ ([upstream § Automated](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-automated-fork))
+* [ ] `anchore/syft` の最新 `main` に rebase (または merge) し、コンフリクト解消
+* [ ] PR diff に **`docs_mod/**`・ホスト専用設定が含まれていない**こと ([upstream-pr/README](./upstream-pr/README.md))
+* [ ] 分割提出時: ライセンス用ブランチ / 著作権用ブランチのコミット範囲を [upstream § 分割案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008)どおりに整理
+
+#### anchore/syft 上の PR (P3-1) `{@docs_mod_status:s-p3-anchore-pr}`
+
+* [ ] PR 作成 — ベース `anchore/syft`、タイトルは [upstream § タイトル案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)
+* [ ] 本文: 英語 Summary + Test plan + Related issues (専用 issue なしでも可)
+* [ ] **デフォルト off**・既存ユーザーへの後方互換を明示 (回帰テスト参照)
+* [ ] **単一 PR vs 二分割** (License → Copyright) の maintainer 合意
+* [ ] **CI green** (anchore の全必須チェック)
+* [ ] マージ後: fork を上流に追従
+
+#### ドキュメント (maintainer 判断) `{@docs_mod_status:s-p3-upstream-docs}`
+
+* [ ] `notice.filesystem-enrichment.enabled` / `.copyright` を Syft 公式の **app-config** と **capabilities** 一覧に載せるか ([ADR 未決 §設定](./decisions/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h005)) — CLI ヘルプと PR 本文だけで足りるかを PR で確認
+* [ ] ユーザー向け短い例 (`syft scan … --notice-filesystem-enrichment`) を wiki / docs に寄せるか (要否はレビュー時)
+
+#### docs_mod / ADR (上流 PR には含めない) (P3-2) `{@docs_mod_status:s-p3-docs-mod}`
+
+* [ ] anchore 提出後: 本節の **P3-1** ブロックを完了として記録し、[upstream § checklist](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-upstream-pr-checklist) と同期
+* [ ] [ADR-001](./decisions/001-notice-filesystem-enrichment.md) の状態を「実装済み (fork)」に遷移 — **上流マージとは別ゲート** ([§ゲート外](#docs_mod_status-gates))
 
 ### 横断検証 (fork × [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) × [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew)) `{@docs_mod_status-cross}` `{@docs_mod_status:s-h010}`
 
