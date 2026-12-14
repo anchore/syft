@@ -52,6 +52,9 @@
       "github.com/cloudflare/circl": [
         "cpe:2.3:a:cloudflare:circl:*:*:*:*:*:go:*:*"
       ],
+      "github.com/coder/coder/v2": [
+        "cpe:2.3:a:coder:coder:*:*:*:*:*:go:*:*"
+      ],
       "github.com/containers/podman": [
         "cpe:2.3:a:podman_project:podman:*:*:*:*:*:*:*:*"
       ],
@@ -180,6 +183,9 @@
       ],
       "github.com/open-telemetry/opentelemetry-collector-contrib": [
         "cpe:2.3:a:opentelemetry:opentelemetry_collector_contrib:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/openlit/openlit/sdk/go": [
+        "cpe:2.3:a:openlit:openlit_software_development_kit:*:*:*:*:*:go:*:*"
       ],
       "github.com/pocketbase/pocketbase": [
         "cpe:2.3:a:pocketbase:pocketbase:*:*:*:*:*:go:*:*"
@@ -2444,7 +2450,8 @@
         "cpe:2.3:a:linuxfoundation:backstage\\/plugin-auth-backend:*:*:*:*:*:node.js:*:*"
       ],
       "@backstage/plugin-catalog-backend": [
-        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-catalog-backend-module-unprocessed:*:*:*:*:*:node.js:*:*"
+        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-catalog-backend-module-unprocessed:*:*:*:*:*:node.js:*:*",
+        "cpe:2.3:a:linuxfoundation:backstage_plugin-catalog-backend:*:*:*:*:*:node.js:*:*"
       ],
       "@backstage/plugin-catalog-unprocessed-entities": [
         "cpe:2.3:a:linuxfoundation:backstage\\/plugin-catalog-unprocessed-entities:*:*:*:*:*:node.js:*:*"
@@ -2881,6 +2888,9 @@
       "accesslog": [
         "cpe:2.3:a:accesslog_project:accesslog:*:*:*:*:*:node.js:*:*"
       ],
+      "acorn": [
+        "cpe:2.3:a:acornjs:acorn:*:*:*:*:*:node.js:*:*"
+      ],
       "adamvr-geoip-lite": [
         "cpe:2.3:a:adamvr-geoip-lite_project:adamvr-geoip-lite:*:*:*:*:*:node.js:*:*"
       ],
@@ -3011,6 +3021,9 @@
       "auth0-lock": [
         "cpe:2.3:a:auth0:lock:*:*:*:*:*:node.js:*:*"
       ],
+      "autoprefixer": [
+        "cpe:2.3:a:evilmartians:autoprefixer:*:*:*:*:*:node.js:*:*"
+      ],
       "aws-lambda-multipart-parser": [
         "cpe:2.3:a:aws-lambda-multipart-parser_project:aws-lambda-multipart-parser:*:*:*:*:*:node.js:*:*"
       ],
@@ -3128,6 +3141,9 @@
       ],
       "buns": [
         "cpe:2.3:a:buns_project:buns:*:*:*:*:*:node.js:*:*"
+      ],
+      "bunyan": [
+        "cpe:2.3:a:trentm:bunyan:*:*:*:*:*:node.js:*:*"
       ],
       "buttercms": [
         "cpe:2.3:a:buttercms:buttercms:*:*:*:*:*:node.js:*:*"
@@ -3572,6 +3588,9 @@
       ],
       "dot-prop": [
         "cpe:2.3:a:dot-prop_project:dot-prop:*:*:*:*:*:node.js:*:*"
+      ],
+      "dotenv": [
+        "cpe:2.3:a:dotenvx:dotenv:*:*:*:*:*:node.js:*:*"
       ],
       "dottie": [
         "cpe:2.3:a:dottie_project:dottie:*:*:*:*:*:node.js:*:*"
@@ -4102,6 +4121,9 @@
       ],
       "hello.js": [
         "cpe:2.3:a:hello.js_project:hello.js:*:*:*:*:*:node.js:*:*"
+      ],
+      "helmet": [
+        "cpe:2.3:a:helmetjs:helmet:*:*:*:*:*:node.js:*:*"
       ],
       "herbivore": [
         "cpe:2.3:a:herbivore_project:herbivore:*:*:*:*:*:node.js:*:*"
@@ -4792,6 +4814,9 @@
       "mfrserver": [
         "cpe:2.3:a:mfrserver_project:mfrserver:*:*:*:*:*:node.js:*:*"
       ],
+      "mhy": [
+        "cpe:2.3:a:wintercounter:mhy:*:*:*:*:*:node.js:*:*"
+      ],
       "micromatch": [
         "cpe:2.3:a:jonschlinkert:micromatch:*:*:*:*:*:node.js:*:*"
       ],
@@ -5009,6 +5034,9 @@
       ],
       "no-case": [
         "cpe:2.3:a:no-case_project:no-case:*:*:*:*:*:node.js:*:*"
+      ],
+      "nock": [
+        "cpe:2.3:a:nock:nock:*:*:*:*:*:node.js:*:*"
       ],
       "node-air-sdk": [
         "cpe:2.3:a:node-air-sdk_project:node-air-sdk:*:*:*:*:*:node.js:*:*"
@@ -5679,6 +5707,9 @@
       "rwsdk": [
         "cpe:2.3:a:redwoodjs:redwoodsdk:*:*:*:*:*:*:*:*"
       ],
+      "rxjs": [
+        "cpe:2.3:a:reactivex:rxjs:*:*:*:*:*:node.js:*:*"
+      ],
       "s3-uploader": [
         "cpe:2.3:a:s3-uploader_project:s3-uploader:*:*:*:*:*:node.js:*:*"
       ],
@@ -6042,6 +6073,9 @@
       "summit": [
         "cpe:2.3:a:summit_project:summit:*:*:*:*:*:node.js:*:*"
       ],
+      "suneditor": [
+        "cpe:2.3:a:suneditor:suneditor:*:*:*:*:*:node.js:*:*"
+      ],
       "superagent": [
         "cpe:2.3:a:superagent_project:superagent:*:*:*:*:*:node.js:*:*"
       ],
@@ -6339,6 +6373,9 @@
       "vmd": [
         "cpe:2.3:a:vmd_project:vmd:*:*:*:*:*:node.js:*:*"
       ],
+      "vue-i18n": [
+        "cpe:2.3:a:intlify:vue-i18n:*:*:*:*:*:node.js:*:*"
+      ],
       "vuelidate": [
         "cpe:2.3:a:vuelidate_project:vuelidate:*:*:*:*:*:*:*:*",
         "cpe:2.3:a:vuelidate_project:vuelidate:*:*:*:*:*:node.js:*:*"
@@ -6436,6 +6473,9 @@
       "windows-seleniumjar-mirror": [
         "cpe:2.3:a:windows-seleniumjar-mirror_project:windows-seleniumjar-mirror:*:*:*:*:*:node.js:*:*"
       ],
+      "winston": [
+        "cpe:2.3:a:winstonjs:winston:*:*:*:*:*:node.js:*:*"
+      ],
       "wintiwebdev": [
         "cpe:2.3:a:wintiwebdev_project:wintiwebdev:*:*:*:*:*:node.js:*:*"
       ],
@@ -6478,6 +6518,9 @@
       ],
       "yaml": [
         "cpe:2.3:a:eemeli:yaml:*:*:*:*:*:node.js:*:*"
+      ],
+      "yargs": [
+        "cpe:2.3:a:yargs:yargs:*:*:*:*:*:node.js:*:*"
       ],
       "yargs-parser": [
         "cpe:2.3:a:yargs:yargs-parser:*:*:*:*:*:node.js:*:*"
@@ -6692,6 +6735,21 @@
       ],
       "azure-core": [
         "cpe:2.3:a:microsoft:azure_core_shared_client_library:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-administration": [
+        "cpe:2.3:a:microsoft:azure_key_vault_administration:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-certificates": [
+        "cpe:2.3:a:microsoft:azure_key_vault_certificates:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-keys": [
+        "cpe:2.3:a:microsoft:azure_key_vault_keys:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-secrets": [
+        "cpe:2.3:a:microsoft:azure_key_vault_secrets:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-securitydomain": [
+        "cpe:2.3:a:microsoft:azure_key_vault_security_domain:*:*:*:*:*:python:*:*"
       ],
       "b2sdk": [
         "cpe:2.3:a:backblaze:b2-sdk-python:*:*:*:*:*:*:*:*"
@@ -7427,6 +7485,9 @@
       "activesupport": [
         "cpe:2.3:a:activesupport_project:activesupport:*:*:*:*:*:ruby:*:*"
       ],
+      "addressable": [
+        "cpe:2.3:a:addressable_project:addressable:*:*:*:*:*:ruby:*:*"
+      ],
       "arvados": [
         "cpe:2.3:a:arvados:arvados:*:*:*:*:*:ruby:*:*"
       ],
@@ -8019,6 +8080,15 @@
       ],
       "axum-core": [
         "cpe:2.3:a:axum-core_project:axum-core:*:*:*:*:*:rust:*:*"
+      ],
+      "azure_security_keyvault_certificates": [
+        "cpe:2.3:a:microsoft:azure_key_vault_certificates:*:*:*:*:*:rust:*:*"
+      ],
+      "azure_security_keyvault_keys": [
+        "cpe:2.3:a:microsoft:azure_key_vault_keys:*:*:*:*:*:rust:*:*"
+      ],
+      "azure_security_keyvault_secrets": [
+        "cpe:2.3:a:microsoft:azure_key_vault_secrets:*:*:*:*:*:rust:*:*"
       ],
       "bam": [
         "cpe:2.3:a:bam_project:bam:*:*:*:*:*:rust:*:*"
@@ -22133,6 +22203,9 @@
       ],
       "wp-concours": [
         "cpe:2.3:a:olyos:wp-concours:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-connect": [
+        "cpe:2.3:a:smyx:wp-connect:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-consultant": [
         "cpe:2.3:a:wp_consultant_project:wp_consultant:*:*:-:*:-:wordpress:*:*"
