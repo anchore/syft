@@ -194,6 +194,40 @@ func TestCacheManager_LoadAllProducts(t *testing.T) {
 		assert.Equal(t, "2024-11-05T10:00:00.000Z", cpeNames["product2-id"])
 	})
 
+	t.Run("monthly file wins over initial.json when lastModified is equal", func(t *testing.T) {
+		tieDir := t.TempDir()
+		tieCache := &CacheManager{cacheDir: tieDir}
+
+		// NVD can add references to a record without changing lastModified
+		lastModified := "2025-09-17T12:59:03.230"
+
+		err := tieCache.SaveProductsToMonthlyFile("initial.json", []NVDProduct{
+			{CPE: NVDProductDetails{
+				CPEName:      "cpe:2.3:a:ijl:orjson:3.10.8:*:*:*:*:python:*:*",
+				CPENameID:    "orjson-id",
+				LastModified: lastModified,
+			}},
+		})
+		require.NoError(t, err)
+
+		refs := []NVDRef{{Ref: "https://pypi.org/project/orjson/#history", Type: "Version"}}
+		err = tieCache.SaveProductsToMonthlyFile("2025-09.json", []NVDProduct{
+			{CPE: NVDProductDetails{
+				CPEName:      "cpe:2.3:a:ijl:orjson:3.10.8:*:*:*:*:python:*:*",
+				CPENameID:    "orjson-id",
+				LastModified: lastModified,
+				Refs:         refs,
+			}},
+		})
+		require.NoError(t, err)
+
+		allProducts, err := tieCache.LoadAllProducts()
+		require.NoError(t, err)
+
+		require.Len(t, allProducts, 1)
+		assert.Equal(t, refs, allProducts[0].CPE.Refs)
+	})
+
 	t.Run("empty directory", func(t *testing.T) {
 		emptyDir := t.TempDir()
 		emptyCache := &CacheManager{cacheDir: emptyDir}
