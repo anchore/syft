@@ -57,7 +57,7 @@
 | P2-1: copyright 抽出 | はい | はい | `copyright.go` (行頭 `Copyright` / `©` / `(c)`) |
 | P2-2: SPDX `copyrightText` | はい | はい | `Package.NoticeFilesystem` → `to_format_model` |
 | P2-3: [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew) 3件追記 | はい | はい | [test-results §P2](./test-results.md#docs_mod_test-results-s-cozy-brew-p2) (未 push) |
-| P3-1: anchore に PR 提出 | いいえ | — | 下書きと fork 準備は [§P3](#docs_mod_status-p3) |
+| P3-1: anchore に PR (License → Copyright) | いいえ | — | 方針: 二分割を確定。[§P3](#docs_mod_status-p3) |
 | P3-2: ADR 実装済み (fork) ラベル | いいえ | — | 上流マージとは別 ([§ゲート外](#docs_mod_status-gates)) |
 
 ## 100% 完了条件チェックリスト `{@docs_mod_status:s100}`
@@ -100,16 +100,17 @@
 * [x] 機械テスト: `noticeenrichment` 回帰 (flags off + tag-value) ・著作権ユニット・各エンコーダ ([upstream § Automated](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-automated-fork))
 * [ ] `anchore/syft` の最新 `main` に rebase (または merge) し、コンフリクト解消
 * [ ] PR diff に **`docs_mod/**`・ホスト専用設定が含まれていない**こと ([upstream-pr/README](./upstream-pr/README.md))
-* [ ] 分割提出時: ライセンス用ブランチ / 著作権用ブランチのコミット範囲を [upstream § 分割案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008)どおりに整理
+* [ ] 提出用ブランチ (`s2j/upstream-notice-fs-license` → `…-copyright`) を [upstream § 提出手順](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008-submit)どおり切る
+* [x] 提出方針: **二分割 PR**。License から Copyright。単一 PR は不採用 ([upstream § 分割案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008))
 
 #### anchore/syft 上の PR (P3-1) `{@docs_mod_status:s-p3-anchore-pr}`
 
-* [ ] PR 作成 — ベース `anchore/syft`、タイトルは [upstream § タイトル案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)
-* [ ] 本文: 英語 Summary + Test plan + Related issues (専用 issue なしでも可)
-* [ ] **デフォルト off**・既存ユーザーへの後方互換を明示 (回帰テスト参照)
-* [ ] **単一 PR vs 二分割** (License → Copyright) の maintainer 合意
-* [ ] **CI green** (anchore の全必須チェック)
-* [ ] マージ後: fork を上流に追従
+* [ ] **P3-1a** anchore に **PR1 (License)** — ベース `anchore/syft` `main`、[タイトル案 PR1](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)
+* [ ] **P3-1b** anchore に **PR2 (Copyright)** — PR1マージ後の `main`、表の PR2タイトル
+* [ ] 各 PR 本文: upstream 文案の該当節のみ + Related issues
+* [ ] **デフォルト off**・後方互換を各 PR で明示 (回帰テスト参照)
+* [ ] **CI green** (PR ごと)
+* [ ] PR2マージ後: fork を上流に追従
 
 #### ドキュメント (maintainer 判断) `{@docs_mod_status:s-p3-upstream-docs}`
 
