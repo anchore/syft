@@ -94,35 +94,36 @@
 
 詳細・英語文案: [upstream-pr/001](./upstream-pr/001-notice-filesystem-enrichment.md)。チェックリストは同ファイル [§ Upstream PR checklist](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-upstream-pr-checklist) と **同型の4段** (完了は両方でそろえる)。
 
-#### fork 提出前 (stein2nd/syft) `{@docs_mod_status:s-p3-fork-prep}`
+#### fork 提出前 (stein2nd/syft) `{@docs_mod_status:s-fork-stein2nd-syft}`
 
 * [x] PR 下書き (Summary / Test plan / issue / 分割 / タイトル) を fork **0.0.4** と focus 課題8の受け入れと同期
-* [x] 機械テスト: `noticeenrichment` 回帰 (flags off + tag-value) ・著作権ユニット・各エンコーダ ([upstream § Automated](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-automated-fork))
+* [x] 機械テスト: `noticeenrichment` 回帰 (flags off + tag-value)、著作権ユニット、各エンコーダ ([upstream § Automated](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-automated-fork))
 * [ ] `anchore/syft` の最新 `main` に rebase (または merge) し、コンフリクト解消
 * [ ] PR diff に **`docs_mod/**`・ホスト専用設定が含まれていない**こと ([upstream-pr/README](./upstream-pr/README.md))
-* [ ] 提出用ブランチ (`s2j/upstream-notice-fs-license` → `…-copyright`) を [upstream § 提出手順](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008-submit)どおり切る
-* [x] 提出方針: **二分割 PR**。License から Copyright。単一 PR は不採用 ([upstream § 分割案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008))
+* [ ] `s2j/notice-filesystem-enrichment` を `upstream/main` に rebase して push ([upstream § 提出手順](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008-submit))
+* [x] 提出方針: **二分割 PR**、head は統合ブランチのみ。マージ順 PR1→ PR2 ([upstream § 分割案](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h008))
 
-#### anchore/syft 上の PR (P3-1) `{@docs_mod_status:s-p3-anchore-pr}`
+#### anchore/syft 上の PR (P3-1) `{@docs_mod_status:s-anchore-syft-pr-p3-1}`
 
-* [ ] **P3-1a** anchore に **PR1 (License)** — ベース `anchore/syft` `main`、[タイトル案 PR1](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)
-* [ ] **P3-1b** anchore に **PR2 (Copyright)** — PR1マージ後の `main`、表の PR2タイトル
+* [ ] **P3-1a** anchore **PR1** — head `s2j/notice-filesystem-enrichment`、[タイトル案 PR1](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h001)
+* [ ] **P3-1b** anchore **PR2** — 同 head。冒頭 [PR2 伝言](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-pr2-intro)(`anchore/syft#NNNN` は PR1実番号)
+* [ ] **P3-1c** マージ順 PR1→ PR2。PR1マージ後に PR2を rebase → CI → マージ
 * [ ] 各 PR 本文: upstream 文案の該当節のみ + Related issues
-* [ ] **デフォルト off**・後方互換を各 PR で明示 (回帰テスト参照)
+* [ ] **デフォルト off**、後方互換を各 PR で明示 (回帰テスト参照)
 * [ ] **CI green** (PR ごと)
 * [ ] PR2マージ後: fork を上流に追従
 
-#### ドキュメント (maintainer 判断) `{@docs_mod_status:s-p3-upstream-docs}`
+#### ドキュメント (maintainer 判断) `{@docs_mod_status:s-maintainer}`
 
 * [ ] `notice.filesystem-enrichment.enabled` / `.copyright` を Syft 公式の **app-config** と **capabilities** 一覧に載せるか ([ADR 未決 §設定](./decisions/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-h005)) — CLI ヘルプと PR 本文だけで足りるかを PR で確認
 * [ ] ユーザー向け短い例 (`syft scan … --notice-filesystem-enrichment`) を wiki / docs に寄せるか (要否はレビュー時)
 
-#### docs_mod / ADR (上流 PR には含めない) (P3-2) `{@docs_mod_status:s-p3-docs-mod}`
+#### docs_mod / ADR (上流 PR には含めない) (P3-2) `{@docs_mod_status:s-docsmod-adr-pr-p3-2}`
 
 * [ ] anchore 提出後: 本節の **P3-1** ブロックを完了として記録し、[upstream § checklist](./upstream-pr/001-notice-filesystem-enrichment.md#001-notice-filesystem-enrichment-s-upstream-pr-checklist) と同期
 * [ ] [ADR-001](./decisions/001-notice-filesystem-enrichment.md) の状態を「実装済み (fork)」に遷移 — **上流マージとは別ゲート** ([§ゲート外](#docs_mod_status-gates))
 
-### 横断検証 (fork × [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) × [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew)) `{@docs_mod_status-cross}` `{@docs_mod_status:s-h010}`
+### 横断検証 (fork × [S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) × [S2J Cozy Brew](https://github.com/stein2nd/s2j-cozy-brew)) `{@docs_mod_status-cross}` `{@docs_mod_status:s-h014}`
 
 **P1-5** 単体を超え、[S2J Acknowledgements](https://github.com/stein2nd/s2j-acknowledgements) パイプラインまで通した記録。
 
@@ -131,7 +132,7 @@
 * [x] `packageOverrides` — `textual` で patched0 (Syft 先充足、override 競合なし)
 * [x] Notice 表 — `swift-concurrency-extras` 3行が `(unknown)` → **MIT** (+ Copyright)
 
-## ゲート外 (任意) `{@docs_mod_status-gates}` `{@docs_mod_status:s-h011}`
+## ゲート外 (任意) `{@docs_mod_status-gates}` `{@docs_mod_status:s-h015}`
 
 * 上流 anchore/syft へのマージ完了
 * 全 SPM checkout の License / Copyright **100%** 充足
