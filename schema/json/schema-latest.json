@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "anchore.io/schema/syft/json/16.1.13/document",
+  "$id": "anchore.io/schema/syft/json/16.1.14/document",
   "$ref": "#/$defs/Document",
   "$defs": {
     "AlpmDbEntry": {
@@ -3604,6 +3604,13 @@
     },
     "PythonPdmLockEntry": {
       "properties": {
+        "digests": {
+          "items": {
+            "$ref": "#/$defs/Digest"
+          },
+          "type": "array",
+          "description": "Digests are the package archive hashes recorded in the dependency file."
+        },
         "summary": {
           "type": "string",
           "description": "Summary provides a description of the package"
@@ -3681,6 +3688,13 @@
     },
     "PythonPipRequirementsEntry": {
       "properties": {
+        "digests": {
+          "items": {
+            "$ref": "#/$defs/Digest"
+          },
+          "type": "array",
+          "description": "Digests are the package archive hashes recorded in the dependency file."
+        },
         "name": {
           "type": "string",
           "description": "Name is the package name from the requirements file."
@@ -3714,6 +3728,13 @@
     },
     "PythonPipfileLockEntry": {
       "properties": {
+        "digests": {
+          "items": {
+            "$ref": "#/$defs/Digest"
+          },
+          "type": "array",
+          "description": "Digests are the package archive hashes recorded in the dependency file."
+        },
         "hashes": {
           "items": {
             "type": "string"
@@ -3769,6 +3790,13 @@
     },
     "PythonPoetryLockEntry": {
       "properties": {
+        "digests": {
+          "items": {
+            "$ref": "#/$defs/Digest"
+          },
+          "type": "array",
+          "description": "Digests are the package archive hashes recorded in the dependency file."
+        },
         "index": {
           "type": "string",
           "description": "Index is the package repository name where the package should be fetched from."
@@ -3847,6 +3875,13 @@
     },
     "PythonUvLockEntry": {
       "properties": {
+        "digests": {
+          "items": {
+            "$ref": "#/$defs/Digest"
+          },
+          "type": "array",
+          "description": "Digests are the package archive hashes recorded in the dependency file."
+        },
         "index": {
           "type": "string",
           "description": "Index is the package repository name where the package should be fetched from."

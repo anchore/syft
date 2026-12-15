@@ -24,9 +24,17 @@ type poetryPackageSource struct {
 
 type poetryPackages struct {
 	Packages []poetryPackage `toml:"package"`
+	Metadata struct {
+		Files map[string][]poetryPackageFile `toml:"files"`
+	} `toml:"metadata"`
+}
+
+type poetryPackageFile struct {
+	Hash string `toml:"hash"`
 }
 
 type poetryPackage struct {
+	Files                 []poetryPackageFile       `toml:"files"`
 	Name                  string                    `toml:"name"`
 	Version               string                    `toml:"version"`
 	Category              string                    `toml:"category"`
@@ -102,6 +110,9 @@ func (plp poetryLockParser) poetryLockPackages(ctx context.Context, reader file.
 
 	var pkgs []pkg.Package
 	for _, p := range metadata.Packages {
+		if len(p.Files) == 0 {
+			p.Files = metadata.Metadata.Files[p.Name]
+		}
 		pkgs = append(
 			pkgs,
 			newPackageForIndexWithMetadata(
@@ -118,8 +129,13 @@ func (plp poetryLockParser) poetryLockPackages(ctx context.Context, reader file.
 }
 
 func newPythonPoetryLockEntry(p poetryPackage) pkg.PythonPoetryLockEntry {
+	var hashes []string
+	for _, f := range p.Files {
+		hashes = append(hashes, f.Hash)
+	}
 	return pkg.PythonPoetryLockEntry{
 		Index:        extractIndex(p),
+		Digests:      parseDigests(hashes),
 		Dependencies: extractPoetryDependencies(p),
 		Extras:       extractPoetryExtras(p),
 	}
