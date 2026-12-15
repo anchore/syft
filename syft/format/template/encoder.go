@@ -50,18 +50,32 @@ func NewFormatEncoder(cfg EncoderConfig) (sbom.FormatEncoder, error) {
 
 		return 0
 	}
-	// Checks if a field is defined
-	f["hasField"] = func(obj any, field string) bool {
-		t := reflect.TypeOf(obj)
-		_, ok := t.FieldByName(field)
-		return ok
-	}
+	f["hasField"] = hasField
 
 	return encoder{
 		cfg: cfg,
 		// These are custom functions available to template authors.
 		funcMap: f,
 	}, nil
+}
+
+func hasField(obj any, field string) bool {
+	v := reflect.Indirect(reflect.ValueOf(obj))
+	switch v.Kind() {
+	case reflect.Struct:
+		_, ok := v.Type().FieldByName(field)
+		return ok
+	case reflect.Map:
+		keyType := v.Type().Key()
+		if keyType.Kind() != reflect.String {
+			return false
+		}
+		key := reflect.ValueOf(field).Convert(keyType)
+		// MapIndex returns an invalid value only when the key is absent.
+		return v.MapIndex(key).IsValid()
+	default:
+		return false
+	}
 }
 
 func DefaultEncoderConfig() EncoderConfig {
