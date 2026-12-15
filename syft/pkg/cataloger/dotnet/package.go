@@ -406,8 +406,10 @@ func extractVersionFromResourcesValue(version string) string {
 	return out
 }
 
-// preferShorterMajorMinorMatch returns productVersion when it shares major.minor
-// with fileversion and has fewer segments "" otherwise
+// preferShorterMajorMinorMatch returns productVersion when fileVersion is a
+// 4-segment Microsoft CI build stamp corresponding to productVersion (either
+// matching major.minor directly, or using the Azure .NET SDK convention
+// major.(minor*100).(patch*100+yy).mmdd), and "" otherwise.
 func preferShorterMajorMinorMatch(productVersion, fileVersion string) string {
 	semanticProductVersion, err := version.NewVersion(productVersion)
 	if err != nil || semanticProductVersion == nil {
@@ -422,10 +424,21 @@ func preferShorterMajorMinorMatch(productVersion, fileVersion string) string {
 	if len(productSegments) < 2 || len(fileSegments) < 2 {
 		return ""
 	}
-	if productSegments[0] != fileSegments[0] || productSegments[1] != fileSegments[1] {
+	if len(productSegments) >= len(fileSegments) {
 		return ""
 	}
-	if len(productSegments) >= len(fileSegments) {
+	if productSegments[0] != fileSegments[0] {
+		return ""
+	}
+	sameMinor := productSegments[1] == fileSegments[1]
+	// Azure .NET SDK assemblies encode FileVersion as major.(minor*100).(patch*100+yy).mmdd
+	// (e.g. ProductVersion 1.11.3+sha -> FileVersion 1.1100.324.25704).
+	azureScaledMinor := productSegments[1] > 0 &&
+		fileSegments[1] == productSegments[1]*100 &&
+		len(productSegments) >= 3 &&
+		len(fileSegments) >= 4 &&
+		fileSegments[2]/100 == productSegments[2]
+	if !sameMinor && !azureScaledMinor {
 		return ""
 	}
 	// 1.0.7+sha -> 1.0.7
