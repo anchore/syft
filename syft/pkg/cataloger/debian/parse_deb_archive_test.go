@@ -12,10 +12,10 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/blakesmith/ar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/anchore/ar"
 	intFile "github.com/anchore/syft/internal/file"
 	"github.com/anchore/syft/internal/testutils"
 	"github.com/anchore/syft/internal/unknown"
@@ -231,6 +231,37 @@ func buildDeb(t *testing.T, controlTar, dataTar []byte) []byte {
 	}
 
 	return buf.Bytes()
+}
+
+func Test_parseDebArchive_rejectsNonArInput(t *testing.T) {
+	// the "!<arch>\n" magic check lives in ar.NewReader; this guards that non-ar input (including the
+	// older gzipped-tar .ipk framing) is rejected up front rather than parsed as garbage member headers.
+	var gzTar bytes.Buffer
+	gz := gzip.NewWriter(&gzTar)
+	_, err := gz.Write(createTestTarWithControlFiles(t))
+	require.NoError(t, err)
+	require.NoError(t, gz.Close())
+
+	tests := []struct {
+		name  string
+		input []byte
+	}{
+		{name: "empty", input: nil},
+		{name: "shorter than the magic", input: []byte("!<ar")},
+		{name: "not ar", input: []byte("this is definitely not an ar archive")},
+		{name: "gzipped tar ipk framing", input: gzTar.Bytes()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pkgs, _, err := parseDebArchive(context.Background(), nil, &generic.Environment{},
+				file.LocationReadCloser{
+					Location:   file.NewVirtualLocation("/test.deb", "/test.deb"),
+					ReadCloser: io.NopCloser(bytes.NewReader(tt.input)),
+				})
+			require.ErrorIs(t, err, ar.ErrBadMagicHeader)
+			assert.Empty(t, pkgs)
+		})
+	}
 }
 
 func Test_parseDebArchive_surfacesPartialParseAsUnknown(t *testing.T) {
