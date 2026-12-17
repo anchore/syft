@@ -157,21 +157,44 @@ func GetDirectoryExclusionFunctions(root string, exclusions []string) ([]fileres
 	// the given patterns are the source's configuration (see source.PathExcluder), so they are not rewritten in place
 	rooted := make([]string, 0, len(exclusions))
 	var errors []string
+	hasNegation := false
 	for _, exclusion := range exclusions {
+		// a leading "!" re-includes paths matched by an earlier pattern, the rest is validated as usual
+		negation := ""
+		if rest, negated := strings.CutPrefix(exclusion, "!"); negated {
+			negation = "!"
+			exclusion = rest
+			hasNegation = true
+		}
 		// check exclusions for supported paths, these are all relative to the "scan root"
 		if strings.HasPrefix(exclusion, "./") || strings.HasPrefix(exclusion, "*/") || strings.HasPrefix(exclusion, "**/") {
 			exclusion = strings.TrimPrefix(exclusion, "./")
 			// a trailing slash signals a directory but is otherwise discarded by doublestar.Match,
 			// causing the pattern to silently match nothing (see issue #4839)
 			exclusion = strings.TrimSuffix(exclusion, "/")
-			rooted = append(rooted, root+exclusion)
+			rooted = append(rooted, negation+root+exclusion)
 		} else {
-			errors = append(errors, exclusion)
+			errors = append(errors, negation+exclusion)
 		}
 	}
 
 	if errors != nil {
 		return nil, fmt.Errorf("invalid exclusion pattern(s): '%s' (must start with one of: './', '*/', or '**/')", strings.Join(errors, "', '"))
+	}
+
+	if hasNegation {
+		return []fileresolver.PathIndexVisitor{
+			func(_, path string, info os.FileInfo, _ error) error {
+				if !excludedLastMatchWins(rooted, filepath.ToSlash(path)) {
+					return nil
+				}
+				// a negation may re-include something below a directory, so it can't be pruned
+				if info != nil && info.IsDir() {
+					return nil
+				}
+				return fileresolver.ErrSkipPath
+			},
+		}, nil
 	}
 
 	return []fileresolver.PathIndexVisitor{
@@ -193,6 +216,24 @@ func GetDirectoryExclusionFunctions(root string, exclusions []string) ([]fileres
 			return nil
 		},
 	}, nil
+}
+
+// excludedLastMatchWins reports whether the path is excluded by the patterns, where the last matching pattern
+// decides and a leading "!" re-includes. Each pattern also covers its subpaths since directories are not pruned.
+func excludedLastMatchWins(patterns []string, path string) bool {
+	for i := len(patterns) - 1; i >= 0; i-- {
+		pattern, negated := strings.CutPrefix(patterns[i], "!")
+		for _, p := range []string{pattern, pattern + "/**"} {
+			matches, err := doublestar.Match(p, path)
+			if err != nil {
+				return false
+			}
+			if matches {
+				return !negated
+			}
+		}
+	}
+	return false
 }
 
 // deriveIDFromDirectory generates an artifact ID from the given directory config. If an alias is provided, then
