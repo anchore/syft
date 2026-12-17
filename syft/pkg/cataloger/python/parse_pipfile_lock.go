@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/anchore/syft/internal"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
@@ -54,7 +55,7 @@ func newPipfileLockParser(cfg CatalogerConfig) pipfileLockParser {
 // parsePipfileLock is a parser function for Pipfile.lock contents, returning "Default" python packages discovered.
 func (plp pipfileLockParser) parsePipfileLock(ctx context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
 	pkgs := make([]pkg.Package, 0)
-	dec := json.NewDecoder(reader)
+	dec := json.NewDecoder(internal.NewBOMStrippingReader(reader))
 
 	for {
 		var lock pipfileLock

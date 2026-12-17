@@ -475,6 +475,34 @@ func TestParsePackageLockLicenseWithArray(t *testing.T) {
 	pkgtest.TestFileParser(t, fixture, adapter.parsePackageLock, expectedPkgs, expectedRelationships)
 }
 
+// a package-lock.json saved with a UTF-8 BOM (e.g. by Windows editors) is still read by npm
+func TestParsePackageLock_ByteOrderMark(t *testing.T) {
+	fixture := "testdata/pkg-lock-bom/package-lock.json"
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "app",
+			Version:   "1.0.0",
+			PURL:      "pkg:npm/app@1.0.0",
+			Locations: file.NewLocationSet(file.NewLocation(fixture)),
+			Language:  pkg.JavaScript,
+			Type:      pkg.NpmPkg,
+			Metadata:  pkg.NpmPackageLockEntry{},
+		},
+		{
+			Name:      "left-pad",
+			Version:   "1.3.0",
+			PURL:      "pkg:npm/left-pad@1.3.0",
+			Locations: file.NewLocationSet(file.NewLocation(fixture)),
+			Language:  pkg.JavaScript,
+			Type:      pkg.NpmPkg,
+			Metadata:  pkg.NpmPackageLockEntry{Resolved: "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz", Integrity: "sha512-AAAA"},
+		},
+	}
+
+	adapter := newGenericPackageLockAdapter(CatalogerConfig{})
+	pkgtest.TestFileParser(t, fixture, adapter.parsePackageLock, expectedPkgs, nil)
+}
+
 func Test_corruptPackageLock(t *testing.T) {
 	gap := newGenericPackageLockAdapter(DefaultCatalogerConfig())
 	pkgtest.NewCatalogTester().

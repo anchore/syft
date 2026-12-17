@@ -61,7 +61,7 @@ var authorPattern = regexp.MustCompile(`^\s*(?P<name>[^<(]*)(\s+<(?P<email>.*)>)
 // parsePackageJSON parses a package.json and returns the discovered JavaScript packages.
 func parsePackageJSON(ctx context.Context, resolver file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
 	var pkgs []pkg.Package
-	dec := json.NewDecoder(reader)
+	dec := json.NewDecoder(internal.NewBOMStrippingReader(reader))
 
 	for {
 		var p packageJSON

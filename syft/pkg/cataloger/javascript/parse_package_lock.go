@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/anchore/syft/internal"
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/internal/unknown"
 	"github.com/anchore/syft/syft/artifact"
@@ -68,7 +69,7 @@ func (a genericPackageLockAdapter) parsePackageLock(ctx context.Context, resolve
 	}
 
 	var pkgs []pkg.Package
-	dec := json.NewDecoder(reader)
+	dec := json.NewDecoder(internal.NewBOMStrippingReader(reader))
 
 	var lock packageLock
 	for {

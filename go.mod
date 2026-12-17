@@ -105,7 +105,10 @@ require (
 
 require github.com/pierrec/lz4/v4 v4.1.26
 
-require github.com/github/go-spdx/v2 v2.8.0
+require (
+	github.com/github/go-spdx/v2 v2.8.0
+	golang.org/x/text v0.44.0
+)
 
 require (
 	cel.dev/expr v0.25.3 // indirect
@@ -334,7 +337,6 @@ require (
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/xerrors v0.0.0-20231012003039-104605ab7028 // indirect
 	gonum.org/v1/gonum v0.17.0 // indirect
 	google.golang.org/api v0.299.0 // indirect
