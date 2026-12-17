@@ -336,7 +336,7 @@
         },
         "pkgMgr": {
           "type": "string",
-          "description": "PkgMgr is the package manager that made the observation (e.g. \"pip\", \"npm\", \"cargo\")."
+          "description": "PkgMgr is the package manager for which the observation was made (e.g. \"pip\", \"npm\", \"cargo\")."
         },
         "artifact": {
           "type": "boolean",
@@ -366,21 +366,21 @@
       "properties": {
         "artifactDigest": {
           "$ref": "#/$defs/AttestationDigest",
-          "description": "ArtifactDigest is the digest of the package's artifact (e.g. a wheel or crate), when every artifact the\nattestation observed for the package agrees on it and the ecosystem's registry publishes that value."
+          "description": "ArtifactDigest is the digest of the package's artifact (e.g. a wheel or crate)"
         },
         "observations": {
           "items": {
             "$ref": "#/$defs/AttestationObservation"
           },
           "type": "array",
-          "description": "Observations is every observation in the attestation that identified the package."
+          "description": "Observations are every SBOMit observation in the attestation that identifies a package."
         }
       },
       "type": "object",
       "required": [
         "observations"
       ],
-      "description": "AttestedByMetadata is the payload of an attested-by relationship: what a build attestation observed about the package, and so which version of the package the build actually used."
+      "description": "AttestedByMetadata is the payload of an attested-by relationship"
     },
     "BinarySignature": {
       "properties": {
@@ -792,7 +792,7 @@
         },
         "layerID": {
           "type": "string",
-          "description": "FileSystemID is an ID representing an entire filesystem. For container images, this is a layer digest. For directories or a root filesystem, this is blank. A file inside an archive carries the FileSystemID of the filesystem the archive was found in."
+          "description": "FileSystemID is an ID representing an entire filesystem. For container images, this is a layer digest. For directories or a root filesystem, this is blank. For a file outside the scan target, this is ExternalFileSystemID. A file inside an archive carries the FileSystemID of the filesystem the archive was found in."
         },
         "fullPath": {
           "type": "string",
@@ -1527,7 +1527,7 @@
       "required": [
         "kind"
       ],
-      "description": "EvidentByMetadata is the payload of an evident-by relationship: the role the file plays in establishing that the package exists."
+      "description": "EvidentByMetadata is the payload of an evident-by relationship"
     },
     "Executable": {
       "properties": {
@@ -2678,7 +2678,7 @@
         },
         "layerID": {
           "type": "string",
-          "description": "FileSystemID is an ID representing an entire filesystem. For container images, this is a layer digest. For directories or a root filesystem, this is blank. A file inside an archive carries the FileSystemID of the filesystem the archive was found in."
+          "description": "FileSystemID is an ID representing an entire filesystem. For container images, this is a layer digest. For directories or a root filesystem, this is blank. For a file outside the scan target, this is ExternalFileSystemID. A file inside an archive carries the FileSystemID of the filesystem the archive was found in."
         },
         "fullPath": {
           "type": "string",
@@ -4086,7 +4086,7 @@
               "$ref": "#/$defs/FileOwnershipOverlapMetadata"
             }
           ],
-          "description": "Metadata contains additional relationship-specific metadata. Its shape is determined by the relationship type."
+          "description": "Metadata contains additional relationship-specific metadata, the shape is determined by the relationship type."
         }
       },
       "type": "object",
