@@ -303,6 +303,7 @@ func (c *CreateSBOMConfig) catalogingTaskGroups(pkgTasks, fileTasks []task.Task,
 			RelationshipsConfig:  c.Relationships,
 			DataGenerationConfig: c.DataGeneration,
 			LicenseConfig:        c.Licenses,
+			FilesConfig:          c.Files,
 		}, c.SBOMit)})
 	}
 

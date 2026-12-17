@@ -3,6 +3,7 @@
 package task
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"github.com/sbomit/sbomit/pkg/resolve"
 
 	"github.com/anchore/syft/internal"
+	intFile "github.com/anchore/syft/internal/file"
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/artifact"
@@ -35,7 +37,7 @@ var attestationGlobs = []string{
 }
 
 func NewSBOMitTask(factoryCfg CatalogingFactoryConfig, cfg cataloging.SBOMitConfig) Task {
-	fn := func(_ context.Context, resolver file.Resolver, builder sbomsync.Builder) error {
+	fn := func(ctx context.Context, resolver file.Resolver, builder sbomsync.Builder) error {
 		attestations, err := findAttestations(resolver, cfg.Attestations)
 		if err != nil {
 			return err
@@ -70,6 +72,10 @@ func NewSBOMitTask(factoryCfg CatalogingFactoryConfig, cfg cataloging.SBOMitConf
 			}
 			resolvedAny = true
 
+			if loc.FileSystemID == file.ExternalFileSystemID {
+				// the file digest cataloger only reads the scan target, so an external attestation is digested here
+				a.addDigests(ctx, loc, data)
+			}
 			a.reconcile(loc, result)
 		}
 
@@ -144,6 +150,23 @@ func (r *attestationReconciler) reconcile(loc file.Location, result *resolve.Res
 	}
 }
 
+// addDigests records the digests of an attestation's contents with the configured file hashers, as the file digest
+// cataloger would for a file in the scan target.
+func (r *attestationReconciler) addDigests(ctx context.Context, loc file.Location, data []byte) {
+	files := r.factoryCfg.FilesConfig
+	if files.Selection == file.NoFilesSelection || len(files.Hashers) == 0 {
+		return
+	}
+	digests, err := intFile.NewDigestsFromFile(ctx, io.NopCloser(bytes.NewReader(data)), files.Hashers)
+	if err != nil {
+		log.WithFields("path", loc.RealPath, "error", err).Warn("sbomit: unable to digest attestation")
+		return
+	}
+	r.accessor.WriteToSBOM(func(s *sbom.SBOM) {
+		mergeInto(&s.Artifacts.FileDigests, map[file.Coordinates][]file.Digest{loc.Coordinates: digests})
+	})
+}
+
 // attestationInput is an attestation to resolve and where it came from.
 type attestationInput struct {
 	location file.Location
@@ -211,9 +234,7 @@ func findAttestations(resolver file.Resolver, paths []string) ([]attestationInpu
 			return nil, err
 		}
 		inputs = append(inputs, attestationInput{
-			// TODO: this should be mapped as an "external" file (does not exist in scan target), currently stored as
-			// an unhashed path.
-			location: file.NewLocation(p),
+			location: file.NewExternalLocation(p),
 			read: func() ([]byte, error) {
 				f, err := os.Open(abs)
 				if err != nil {

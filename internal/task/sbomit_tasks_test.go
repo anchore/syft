@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"crypto"
 	"os"
 	"slices"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
+	"github.com/anchore/syft/syft/cataloging/filecataloging"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/sbom"
@@ -221,7 +223,7 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 	require.NoError(t, os.WriteFile(build, []byte(sbomitTestAttestation), 0o600))
 	require.NoError(t, os.WriteFile(host, []byte(sbomitTestAttestation), 0o600))
 	resolver := file.NewMockResolverForPaths(other, build)
-	// a host attestation is recorded at the path it was named by (see the "external files" TODO in findAttestations)
+	// a host attestation is recorded at the path it was named by, as an external file
 
 	run := func(t *testing.T, attestations ...string) (*sbom.SBOM, error) {
 		t.Helper()
@@ -232,11 +234,12 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 		cfg.Attestations = attestations
 		return s, NewSBOMitTask(CatalogingFactoryConfig{}, cfg).Execute(context.Background(), resolver, sbomsync.NewBuilder(s))
 	}
-	attestedBy := func(s *sbom.SBOM) map[string]bool {
-		paths := make(map[string]bool)
+	// the attesting files, by path, with the filesystem each is from
+	attestedBy := func(s *sbom.SBOM) map[string]string {
+		paths := make(map[string]string)
 		for _, r := range s.Relationships {
 			if c, ok := r.To.(file.Coordinates); ok && r.Type == artifact.AttestedByRelationship {
-				paths[c.RealPath] = true
+				paths[c.RealPath] = c.FileSystemID
 			}
 		}
 		return paths
@@ -245,12 +248,12 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 	for _, tt := range []struct {
 		name         string
 		attestations []string
-		want         map[string]bool
+		want         map[string]string
 	}{
-		{name: "an in-tree path", attestations: []string{build}, want: map[string]bool{build: true}},
-		{name: "an in-tree glob", attestations: []string{"backend/*.attestation.json"}, want: map[string]bool{build: true}},
-		{name: "a host path", attestations: []string{host}, want: map[string]bool{host: true}},
-		{name: "an in-tree path and a host path", attestations: []string{build, host}, want: map[string]bool{build: true, host: true}},
+		{name: "an in-tree path", attestations: []string{build}, want: map[string]string{build: ""}},
+		{name: "an in-tree glob", attestations: []string{"backend/*.attestation.json"}, want: map[string]string{build: ""}},
+		{name: "a host path", attestations: []string{host}, want: map[string]string{host: file.ExternalFileSystemID}},
+		{name: "an in-tree path and a host path", attestations: []string{build, host}, want: map[string]string{build: "", host: file.ExternalFileSystemID}},
 	} {
 		t.Run("naming "+tt.name+" uses only what it names", func(t *testing.T) {
 			s, err := run(t, tt.attestations...)
@@ -260,6 +263,33 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 			assert.Equal(t, tt.want, attestedBy(s), "exactly the named attestations attest packages")
 		})
 	}
+
+	t.Run("a host attestation is digested with the configured hashers; in-tree ones are left to the file digest cataloger", func(t *testing.T) {
+		digestsOf := func(t *testing.T, files filecataloging.Config) map[file.Coordinates][]string {
+			t.Helper()
+			s := &sbom.SBOM{Artifacts: sbom.Artifacts{Packages: pkg.NewCollection()}}
+			cfg := enabledSBOMit(true)
+			cfg.Attestations = []string{build, host}
+			factoryCfg := CatalogingFactoryConfig{FilesConfig: files}
+			require.NoError(t, NewSBOMitTask(factoryCfg, cfg).Execute(context.Background(), resolver, sbomsync.NewBuilder(s)))
+			algorithms := make(map[file.Coordinates][]string)
+			for c, digests := range s.Artifacts.FileDigests {
+				for _, d := range digests {
+					algorithms[c] = append(algorithms[c], d.Algorithm)
+				}
+			}
+			return algorithms
+		}
+		hostCoordinates := file.NewCoordinates(host, file.ExternalFileSystemID)
+		owned := func(hashers ...crypto.Hash) filecataloging.Config {
+			return filecataloging.Config{Selection: file.FilesOwnedByPackageSelection, Hashers: hashers}
+		}
+
+		assert.Equal(t, map[file.Coordinates][]string{hostCoordinates: {"sha1", "sha256"}}, digestsOf(t, owned(crypto.SHA1, crypto.SHA256)))
+		assert.Equal(t, map[file.Coordinates][]string{hostCoordinates: {"sha1"}}, digestsOf(t, owned(crypto.SHA1)))
+		assert.Empty(t, digestsOf(t, owned()), "no hashers configured")
+		assert.Empty(t, digestsOf(t, filecataloging.Config{Selection: file.NoFilesSelection, Hashers: []crypto.Hash{crypto.SHA256}}), "no files selected")
+	})
 
 	t.Run("a named attestation found nowhere fails the task, even beside one that is found", func(t *testing.T) {
 		s, err := run(t, build, "ci/missing.attestation.json")
