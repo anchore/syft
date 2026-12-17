@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	intFile "github.com/anchore/syft/internal/file"
+	"github.com/anchore/syft/internal/testutils"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 )
@@ -483,4 +485,99 @@ func Test_parseMtree_malformedInput(t *testing.T) {
 
 		require.ErrorContains(t, err, "token too long")
 	})
+}
+
+// Test_parseMtree_lineCapBoundsHeap pins the measurement that maxMtreeLines exists for. The byte cap
+// alone does not bound this path: go-mtree keeps an entry per line, so a listing well inside 64MB of
+// bytes still costs multiples of its own size in heap. Asserting the error would keep passing if the
+// line cap were removed, because the byte cap would still reject a large enough input eventually.
+func Test_parseMtree_lineCapBoundsHeap(t *testing.T) {
+	// the property is linear in the cap, so it is measured at a small cap and scaled to the shipped
+	// one. Running it at 300k lines means an uncapped parse costing ~16GB, which under -race is most
+	// of a CI minute for a test with no concurrency in it.
+	const (
+		lineCap     = 4096
+		payloadSize = 64 * lineCap
+	)
+
+	// newline-only lines are the worst case: minimum bytes per entry, so the most entries per byte
+	spec := bytes.Repeat([]byte{'\n'}, payloadSize)
+
+	unbounded := testutils.MeasureAlloc(t, func() {
+		// the same listing with the line cap lifted, to prove the fixture is really a bomb
+		_, err := parseMtreeWithLimits(gzipOf(t, spec), maxMtreeSize, payloadSize+1)
+		t.Logf("unbounded parse err: %v", err)
+	})
+	require.Greater(t, unbounded, uint64(payloadSize),
+		"fixture did not actually cost more than its own size; it is no longer a bomb")
+
+	boundedAt := func(limit int) uint64 {
+		gz := gzipOf(t, spec)
+		return testutils.MeasureAlloc(t, func() {
+			_, err := parseMtreeWithLimits(gz, maxMtreeSize, limit)
+			require.ErrorIs(t, err, errTooManyMtreeLines)
+		})
+	}
+	bounded := boundedAt(lineCap)
+
+	// the marginal cost between two caps, so fixed setup (gzip reader, parser) does not get scaled
+	perLine := (boundedAt(2*lineCap) - bounded) / lineCap
+	atShippedCap := perLine * maxMtreeLines
+	t.Logf("unbounded allocated %d bytes, bounded allocated %d bytes (%d per line, ~%d at the shipped cap)",
+		unbounded, bounded, perLine, atShippedCap)
+
+	assert.Less(t, bounded, unbounded/10,
+		"the line cap has to stop the parse before it builds an entry per line")
+
+	// measured at ~238MB for the shipped 300k lines, so the cap is doing its job, but note what it
+	// actually buys: that is still a few hundred MB, per concurrent cataloger. The budget is set to
+	// catch the cap being raised by an order of magnitude, not to pin the exact figure.
+	assert.Less(t, atShippedCap, uint64(512*intFile.MB),
+		"the shipped line cap allows more heap than budgeted")
+}
+
+// Test_parseMtree_sizeCapBoundsHeap is the byte-cap counterpart to the line-cap budget above.
+// Test_parseMtree_boundsDecompressedSize already covers the cap behaviorally, but with a spec small
+// enough that buffering the whole listing would pass anyway. This one expands well past the cap, so a
+// bound checked after the read instead of during it shows up as heap.
+//
+// The line length matters: go-mtree runs its own bufio.Scanner, which refuses a token past 64KB, so a
+// single enormous line fails as "token too long" before the byte cap is ever consulted. Lines have to
+// be ordinary for the byte cap to be the thing under test, and there have to be few enough of them
+// that the line cap does not fire first.
+func Test_parseMtree_sizeCapBoundsHeap(t *testing.T) {
+	// same reasoning as the line cap: measured at a small byte cap, since the shipped 64MB cap means
+	// gzipping and parsing ~200MB of fixture, which is slow under -race and proves nothing more.
+	const (
+		sizeCap  = intFile.MB
+		lineLen  = 1024
+		numLines = 2 * sizeCap / lineLen // twice the cap, and far under the line cap
+	)
+
+	var raw bytes.Buffer
+	line := append(bytes.Repeat([]byte{'a'}, lineLen-1), '\n')
+	for range numLines {
+		raw.Write(line)
+	}
+	require.Greater(t, int64(raw.Len()), int64(sizeCap), "fixture must exceed the byte cap")
+	require.Less(t, numLines, maxMtreeLines, "and must not trip the line cap first")
+
+	unbounded := testutils.MeasureAlloc(t, func() {
+		// the same listing with the byte cap lifted past it, to prove the fixture is really a bomb
+		_, err := parseMtreeWithLimits(gzipOf(t, raw.Bytes()), int64(raw.Len())*2, maxMtreeLines)
+		t.Logf("unbounded parse err: %v", err)
+	})
+	require.Greater(t, unbounded, uint64(raw.Len()),
+		"fixture did not actually cost more than its own size; it is no longer a bomb")
+
+	bounded := testutils.MeasureAlloc(t, func() {
+		_, err := parseMtreeWithLimits(gzipOf(t, raw.Bytes()), sizeCap, maxMtreeLines)
+		require.ErrorIs(t, err, errMtreeTooLarge)
+	})
+
+	t.Logf("unbounded allocated %d bytes, bounded allocated %d bytes", unbounded, bounded)
+
+	// the old budget was 512MB against the 64MB cap, so 8x the cap
+	assert.Less(t, bounded, uint64(8*sizeCap),
+		"the size cap has to stop the read at the cap, not after the member is drained")
 }

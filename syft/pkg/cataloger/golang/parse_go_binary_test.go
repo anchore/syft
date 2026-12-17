@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/anchore/syft/internal/testutils"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/internal/fileresolver"
@@ -30,6 +31,8 @@ import (
 
 // make will run the default make target for the given test fixture path
 func runMakeTarget(t *testing.T, fixtureName string) {
+	// the fixture binaries are built inside linux containers
+	testutils.SkipWithoutLinuxContainers(t)
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
 	fixtureDir := filepath.Join(cwd, "testdata/", fixtureName)
@@ -160,10 +163,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 		PURL:     "pkg:golang/github.com/anchore/syft",
 		Locations: file.NewLocationSet(
 			file.NewLocationFromCoordinates(
-				file.Coordinates{
-					RealPath:     "/a-path",
-					FileSystemID: "layer-id",
-				},
+				file.NewCoordinates("/a-path", "layer-id"),
 			).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 		),
 		Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -206,10 +206,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{},
@@ -251,10 +248,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -289,10 +283,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -363,10 +354,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/anchore/syft@v0.0.0-20221014195457-41bc6bb41035",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -430,10 +418,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/anchore/syft@v0.79.0",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -495,10 +480,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/anchore/syft@v0.79.0",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -552,10 +534,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/anchore/syft@v0.79.0",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -609,10 +588,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/anchore/syft@v0.79.0",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -667,10 +643,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/anchore/syft@v0.0.0-20221014195457-41bc6bb41035",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -739,10 +712,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -760,10 +730,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -817,10 +784,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -837,10 +801,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -892,10 +853,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -913,10 +871,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					Type:     pkg.GoModulePkg,
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -968,10 +923,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/anchore/syft@v1.0.0-somethingelse%2Bincompatible",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -1027,10 +979,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 				PURL:     "pkg:golang/github.com/anchore/syft",
 				Locations: file.NewLocationSet(
 					file.NewLocationFromCoordinates(
-						file.Coordinates{
-							RealPath:     "/a-path",
-							FileSystemID: "layer-id",
-						},
+						file.NewCoordinates("/a-path", "layer-id"),
 					).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 				),
 				Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -1079,10 +1028,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/kuskoman/something-else@v1.2.3",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -1099,10 +1045,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 					PURL:     "pkg:golang/github.com/kuskoman/logstash-exporter@v1.7.0",
 					Locations: file.NewLocationSet(
 						file.NewLocationFromCoordinates(
-							file.Coordinates{
-								RealPath:     "/a-path",
-								FileSystemID: "layer-id",
-							},
+							file.NewCoordinates("/a-path", "layer-id"),
 						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 					),
 					Metadata: pkg.GolangBinaryBuildinfoEntry{
@@ -1140,10 +1083,7 @@ func TestBuildGoPkgInfo(t *testing.T) {
 				p.SetID()
 			}
 			location := file.NewLocationFromCoordinates(
-				file.Coordinates{
-					RealPath:     "/a-path",
-					FileSystemID: "layer-id",
-				},
+				file.NewCoordinates("/a-path", "layer-id"),
 			)
 
 			if test.cfg == nil {
@@ -1345,6 +1285,20 @@ func Test_extractVersionFromLDFlags(t *testing.T) {
 			wantMajorVersion: "2",
 			wantFullVersion:  "v2.4.5",
 		},
+		{
+			name:             "pre-release version with dot-separated identifiers",
+			mainModule:       "github.com/foo/bar",
+			ldflags:          `	build	-ldflags="-s -w -X 'github.com/foo/bar/version.gitVersion=v1.28.0-rc.1' -X github.com/foo/bar/version.gitCommit=abc123"`,
+			wantMajorVersion: "1",
+			wantFullVersion:  "v1.28.0-rc.1",
+		},
+		{
+			name:             "pre-release version with multiple dot-separated identifiers",
+			mainModule:       "github.com/foo/bar",
+			ldflags:          `	build	-ldflags="-X main.version=2.0.0-beta.2.1"`,
+			wantMajorVersion: "2",
+			wantFullVersion:  "v2.0.0-beta.2.1",
+		},
 		///////////////////////////////////////////////////////////////////
 		// don't know how to handle these... yet
 		//{
@@ -1430,7 +1384,7 @@ func (alwaysErrorReader) Read(_ []byte) (int, error) {
 }
 
 func Test_buildGoPkgInfo_symbolScope(t *testing.T) {
-	location := file.NewLocationFromCoordinates(file.Coordinates{RealPath: "/a-path", FileSystemID: "layer-id"})
+	location := file.NewLocationFromCoordinates(file.NewCoordinates("/a-path", "layer-id"))
 
 	// the symbols a binary would carry once scanFile has extracted them: one main-package symbol, two
 	// dependency symbols from distinct packages within the same module (so the per-package keying of the
@@ -1612,7 +1566,7 @@ var (
 // symbols more than once. This happens in production for universal/fat Mach-O binaries: scanFile yields
 // one build info per architecture and each is recorded under the same location coordinates.
 func Test_recordStdlibSymbols_merge(t *testing.T) {
-	coord := file.Coordinates{RealPath: "/a-path", FileSystemID: "layer-id"}
+	coord := file.NewCoordinates("/a-path", "layer-id")
 	c := newGoBinaryCataloger(CatalogerConfig{})
 
 	c.recordStdlibSymbols(coord, map[string][]string{
@@ -1635,7 +1589,7 @@ func Test_recordStdlibSymbols_merge(t *testing.T) {
 // Test_stdlibSymbolsFor_isolation asserts the returned map is a deep copy: mutating it (or its slices)
 // must not corrupt the cataloger's guarded internal state.
 func Test_stdlibSymbolsFor_isolation(t *testing.T) {
-	coord := file.Coordinates{RealPath: "/a-path", FileSystemID: "layer-id"}
+	coord := file.NewCoordinates("/a-path", "layer-id")
 	c := newGoBinaryCataloger(CatalogerConfig{})
 	c.recordStdlibSymbols(coord, map[string][]string{"net/http": {"Get"}})
 

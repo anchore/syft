@@ -3,9 +3,12 @@ package task
 import (
 	"context"
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/anchore/syft/internal/archive"
 	"github.com/anchore/syft/internal/bus"
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/internal/relationship"
@@ -20,56 +23,101 @@ import (
 	cpeutils "github.com/anchore/syft/syft/pkg/cataloger/common/cpe"
 )
 
-func newPackageTaskFactory(catalogerFactory func(CatalogingFactoryConfig) pkg.Cataloger, tags ...string) factory {
-	return func(cfg CatalogingFactoryConfig) Task {
-		return NewPackageTask(cfg, catalogerFactory(cfg), tags...)
+// PackageFactory describes a package cataloger task and creates its cataloger.
+type PackageFactory interface {
+	Factory
+	PackageCataloger(CatalogingFactoryConfig) pkg.Cataloger
+}
+
+type packageFactory struct {
+	name             string
+	tags             []string
+	catalogerFactory func(CatalogingFactoryConfig) pkg.Cataloger
+}
+
+func newPackageTaskFactory(name string, catalogerFactory func(CatalogingFactoryConfig) pkg.Cataloger, tags ...string) packageFactory {
+	return packageFactory{
+		name:             name,
+		tags:             slices.Clone(tags),
+		catalogerFactory: catalogerFactory,
 	}
 }
 
-func newSimplePackageTaskFactory(catalogerFactory func() pkg.Cataloger, tags ...string) factory {
-	return func(cfg CatalogingFactoryConfig) Task {
-		return NewPackageTask(cfg, catalogerFactory(), tags...)
-	}
+func newSimplePackageTaskFactory(name string, catalogerFactory func() pkg.Cataloger, tags ...string) packageFactory {
+	return newPackageTaskFactory(name, func(CatalogingFactoryConfig) pkg.Cataloger {
+		return catalogerFactory()
+	}, tags...)
 }
 
-// NewPackageTask creates a Task function for a generic pkg.Cataloger, honoring the common configuration options.
-func NewPackageTask(cfg CatalogingFactoryConfig, c pkg.Cataloger, tags ...string) Task {
+func (f packageFactory) Name() string {
+	return f.name
+}
+
+func (f packageFactory) Selectors() []string {
+	return selectors(f.name, append(slices.Clone(f.tags), pkgcataloging.PackageTag)...)
+}
+
+// PackageCataloger returns the selectable (but not yet constructed) package cataloger for the given config.
+func (f packageFactory) PackageCataloger(cfg CatalogingFactoryConfig) pkg.Cataloger {
+	return builtinPackageCataloger(LazyPackageCataloger(f.name, func() pkg.Cataloger {
+		return f.catalogerFactory(cfg)
+	}), f.tags...)
+}
+
+func (f packageFactory) Task(cfg CatalogingFactoryConfig) Task {
+	return NewPackageTask(cfg, f.PackageCataloger(cfg))
+}
+
+// NewPackageTask creates the scan Task for a package cataloger: progress reporting plus catalogPackages, with results
+// added to the SBOM. The cataloger is not constructed until the task first runs, and is reused when the task runs
+// again (e.g. once per nested archive).
+func NewPackageTask(cfg CatalogingFactoryConfig, cataloger pkg.Cataloger) Task {
+	name := cataloger.Name()
+	cataloger = constructOnce(cataloger)
+
 	fn := func(ctx context.Context, resolver file.Resolver, sbom sbomsync.Builder) error {
-		catalogerName := c.Name()
-		log.WithFields("name", catalogerName).Trace("starting package cataloger")
+		log.WithFields("name", name).Trace("starting package cataloger")
 
 		info := monitor.GenericTask{
 			Title: monitor.Title{
-				Default: prettyName(catalogerName),
+				Default: prettyName(name),
 			},
-			ID:            catalogerName,
+			ID:            name,
 			ParentID:      monitor.PackageCatalogingTaskID,
 			Context:       "",
 			HideOnSuccess: true,
 		}
 
-		t := bus.StartCatalogerTask(info, -1, "")
+		t := bus.StartCatalogerTask(ctx, info, -1, "")
 
-		pkgs, relationships, err := c.Catalog(ctx, resolver)
-
-		log.WithFields("cataloger", catalogerName).Debugf("discovered %d packages", len(pkgs))
-
-		pkgs, relationships = finalizePkgCatalogerResults(cfg, resolver, catalogerName, pkgs, relationships)
-
-		pkgs, relationships = applyCompliance(cfg.ComplianceConfig, pkgs, relationships)
+		pkgs, relationships, err := catalogPackages(ctx, cfg, resolver, cataloger)
 
 		sbom.AddPackages(pkgs...)
 		sbom.AddRelationships(relationships...)
 		t.Add(int64(len(pkgs)))
 
 		t.SetCompleted()
-		log.WithFields("name", catalogerName).Trace("package cataloger completed")
+		log.WithFields("name", name).Trace("package cataloger completed")
 
 		return err
 	}
-	tags = append(tags, pkgcataloging.PackageTag)
 
-	return NewTask(c.Name(), fn, tags...)
+	return NewTask(name, fn, packageCatalogerTags(cataloger)...)
+}
+
+// catalogPackages runs the package cataloger, then applies the post-processing every package cataloger gets during a
+// scan (FoundBy, CPE generation, license content rules, file ownership, compliance, etc).
+func catalogPackages(ctx context.Context, cfg CatalogingFactoryConfig, resolver file.Resolver, c pkg.Cataloger) ([]pkg.Package, []artifact.Relationship, error) {
+	catalogerName := c.Name()
+	pkgs, relationships, err := c.Catalog(ctx, resolver)
+
+	log.WithFields("cataloger", catalogerName).Debugf("discovered %d packages", len(pkgs))
+
+	pkgs, relationships = finalizePkgCatalogerResults(cfg, resolver, catalogerName, pkgs, relationships)
+
+	pkgs, relationships = applyCompliance(cfg.ComplianceConfig, pkgs, relationships)
+
+	return pkgs, relationships, err
 }
 
 func finalizePkgCatalogerResults(cfg CatalogingFactoryConfig, resolver file.PathResolver, catalogerName string, pkgs []pkg.Package, relationships []artifact.Relationship) ([]pkg.Package, []artifact.Relationship) {
@@ -167,7 +215,7 @@ func applyComplianceRules(p *pkg.Package, cfg cataloging.ComplianceConfig) (bool
 		loc := "unknown"
 		locs := p.Locations.ToSlice()
 		if len(locs) > 0 {
-			loc = locs[0].Path()
+			loc = locs[0].FullNestedPath()
 		}
 		switch action {
 		case cataloging.ComplianceActionDrop:
@@ -236,10 +284,10 @@ func packageFileOwnershipRelationships(p pkg.Package, resolver file.PathResolver
 
 	locations := map[artifact.ID]file.Location{}
 
-	for _, path := range fileOwner.OwnedFiles() {
-		pathRefs, err := resolver.FilesByPath(path)
+	for _, ownedPath := range fileOwner.OwnedFiles() {
+		pathRefs, err := resolver.FilesByPath(ownedPath)
 		if err != nil {
-			return nil, fmt.Errorf("unable to find path for path=%q: %w", path, err)
+			return nil, fmt.Errorf("unable to find path for path=%q: %w", ownedPath, err)
 		}
 
 		if len(pathRefs) == 0 {
@@ -250,8 +298,13 @@ func packageFileOwnershipRelationships(p pkg.Package, resolver file.PathResolver
 		}
 
 		for _, ref := range pathRefs {
+			// an archive looks a relative path up from its root, but an owned path may be relative to
+			// anything (a python RECORD is relative to site-packages), so only an absolute one owns a file in one
+			if archive.ContainerPath(ref.Coordinates) != "" && !path.IsAbs(ownedPath) {
+				continue
+			}
 			if oldRef, ok := locations[ref.ID()]; ok {
-				log.Debugf("found path duplicate of %s", oldRef.RealPath)
+				log.Debugf("found path duplicate of %s", oldRef.FullNestedPath())
 			}
 			locations[ref.ID()] = ref
 		}

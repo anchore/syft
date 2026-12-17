@@ -202,7 +202,7 @@ func applyParserObservations(cataloger *DiscoveredCataloger, index *TestObservat
 
 	// apply parser-level observations by matching package name + parser function
 	for i, parser := range cataloger.Parsers {
-		if obs := index.getParserObservations(cataloger.PackageName, parser.ParserFunction); obs != nil {
+		if obs := index.getParserObservations(cataloger.PackageName, parser.Function); obs != nil {
 			if len(obs.MetadataTypes) > 0 {
 				cataloger.Parsers[i].MetadataTypes = obs.MetadataTypes
 				cataloger.Parsers[i].JSONSchemaTypes = obs.JSONSchemaTypes

@@ -8,8 +8,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/capabilities/internal"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/pkg/cataloger/binary"
 )
 
@@ -41,95 +42,95 @@ func TestCapabilitiesAreUpToDate(t *testing.T) {
 func TestMergeConfigSections(t *testing.T) {
 	tests := []struct {
 		name               string
-		existingDoc        *capabilities.Document
-		newConfigs         map[string]capabilities.CatalogerConfigEntry
-		newAppConfigs      []capabilities.ApplicationConfigField
-		expectedConfigs    map[string]capabilities.CatalogerConfigEntry
-		expectedAppConfigs []capabilities.ApplicationConfigField
+		existingDoc        *internalcaps.Document
+		newConfigs         map[string]internalcaps.CatalogerConfigEntry
+		newAppConfigs      []internalcaps.ApplicationConfigField
+		expectedConfigs    map[string]internalcaps.CatalogerConfigEntry
+		expectedAppConfigs []internalcaps.ApplicationConfigField
 		description        string
 	}{
 		{
 			name:        "new configs replace existing configs",
 			description: "configs and app-config are AUTO-GENERATED, so new data should completely replace old",
-			existingDoc: &capabilities.Document{
-				Configs: map[string]capabilities.CatalogerConfigEntry{
+			existingDoc: &internalcaps.Document{
+				Configs: map[string]internalcaps.CatalogerConfigEntry{
 					"golang.OldConfig": {
-						Fields: []capabilities.CatalogerConfigFieldEntry{
+						Fields: []internalcaps.CatalogerConfigFieldEntry{
 							{Key: "OldField", Description: "old field"},
 						},
 					},
 				},
-				ApplicationConfig: []capabilities.ApplicationConfigField{
+				ApplicationConfig: []internalcaps.ApplicationConfigField{
 					{Key: "golang.old-config", Description: "old config"},
 				},
 				Catalogers: []capabilities.CatalogerEntry{},
 			},
-			newConfigs: map[string]capabilities.CatalogerConfigEntry{
+			newConfigs: map[string]internalcaps.CatalogerConfigEntry{
 				"golang.CatalogerConfig": {
-					Fields: []capabilities.CatalogerConfigFieldEntry{
+					Fields: []internalcaps.CatalogerConfigFieldEntry{
 						{Key: "SearchLocalModCacheLicenses", Description: "search local mod cache", AppKey: "golang.search-local-mod-cache-licenses"},
 					},
 				},
 			},
-			newAppConfigs: []capabilities.ApplicationConfigField{
+			newAppConfigs: []internalcaps.ApplicationConfigField{
 				{Key: "golang.search-local-mod-cache-licenses", Description: "Search licenses in local mod cache", DefaultValue: false},
 			},
-			expectedConfigs: map[string]capabilities.CatalogerConfigEntry{
+			expectedConfigs: map[string]internalcaps.CatalogerConfigEntry{
 				"golang.CatalogerConfig": {
-					Fields: []capabilities.CatalogerConfigFieldEntry{
+					Fields: []internalcaps.CatalogerConfigFieldEntry{
 						{Key: "SearchLocalModCacheLicenses", Description: "search local mod cache", AppKey: "golang.search-local-mod-cache-licenses"},
 					},
 				},
 			},
-			expectedAppConfigs: []capabilities.ApplicationConfigField{
+			expectedAppConfigs: []internalcaps.ApplicationConfigField{
 				{Key: "golang.search-local-mod-cache-licenses", Description: "Search licenses in local mod cache", DefaultValue: false},
 			},
 		},
 		{
 			name:        "empty new configs clears existing configs",
 			description: "if no configs are discovered, the sections should be empty (not nil)",
-			existingDoc: &capabilities.Document{
-				Configs: map[string]capabilities.CatalogerConfigEntry{
+			existingDoc: &internalcaps.Document{
+				Configs: map[string]internalcaps.CatalogerConfigEntry{
 					"golang.OldConfig": {
-						Fields: []capabilities.CatalogerConfigFieldEntry{
+						Fields: []internalcaps.CatalogerConfigFieldEntry{
 							{Key: "OldField", Description: "old field"},
 						},
 					},
 				},
-				ApplicationConfig: []capabilities.ApplicationConfigField{
+				ApplicationConfig: []internalcaps.ApplicationConfigField{
 					{Key: "golang.old-config", Description: "old config"},
 				},
 				Catalogers: []capabilities.CatalogerEntry{},
 			},
-			newConfigs:         map[string]capabilities.CatalogerConfigEntry{},
-			newAppConfigs:      []capabilities.ApplicationConfigField{},
-			expectedConfigs:    map[string]capabilities.CatalogerConfigEntry{},
-			expectedAppConfigs: []capabilities.ApplicationConfigField{},
+			newConfigs:         map[string]internalcaps.CatalogerConfigEntry{},
+			newAppConfigs:      []internalcaps.ApplicationConfigField{},
+			expectedConfigs:    map[string]internalcaps.CatalogerConfigEntry{},
+			expectedAppConfigs: []internalcaps.ApplicationConfigField{},
 		},
 		{
 			name:        "nil existing configs are replaced with new configs",
 			description: "first-time generation should populate configs",
-			existingDoc: &capabilities.Document{
+			existingDoc: &internalcaps.Document{
 				Catalogers: []capabilities.CatalogerEntry{},
 			},
-			newConfigs: map[string]capabilities.CatalogerConfigEntry{
+			newConfigs: map[string]internalcaps.CatalogerConfigEntry{
 				"python.CatalogerConfig": {
-					Fields: []capabilities.CatalogerConfigFieldEntry{
+					Fields: []internalcaps.CatalogerConfigFieldEntry{
 						{Key: "GuessUnpinnedRequirements", Description: "guess unpinned reqs", AppKey: "python.guess-unpinned-requirements"},
 					},
 				},
 			},
-			newAppConfigs: []capabilities.ApplicationConfigField{
+			newAppConfigs: []internalcaps.ApplicationConfigField{
 				{Key: "python.guess-unpinned-requirements", Description: "Guess unpinned requirements", DefaultValue: false},
 			},
-			expectedConfigs: map[string]capabilities.CatalogerConfigEntry{
+			expectedConfigs: map[string]internalcaps.CatalogerConfigEntry{
 				"python.CatalogerConfig": {
-					Fields: []capabilities.CatalogerConfigFieldEntry{
+					Fields: []internalcaps.CatalogerConfigFieldEntry{
 						{Key: "GuessUnpinnedRequirements", Description: "guess unpinned reqs", AppKey: "python.guess-unpinned-requirements"},
 					},
 				},
 			},
-			expectedAppConfigs: []capabilities.ApplicationConfigField{
+			expectedAppConfigs: []internalcaps.ApplicationConfigField{
 				{Key: "python.guess-unpinned-requirements", Description: "Guess unpinned requirements", DefaultValue: false},
 			},
 		},
@@ -143,7 +144,7 @@ func TestMergeConfigSections(t *testing.T) {
 				map[string][]string{},
 				map[string][]string{},
 				[]binary.Classifier{},
-				[]capabilities.CatalogerInfo{},
+				[]internalcaps.CatalogerInfo{},
 				tt.existingDoc,
 				tt.newConfigs,
 				tt.newAppConfigs,
@@ -229,10 +230,10 @@ func TestMergeCatalogerConfigField(t *testing.T) {
 func TestMergePreservesManualCapabilities(t *testing.T) {
 	// ensure that while we update configs (AUTO-GENERATED),
 	// we still preserve capabilities (MANUAL)
-	existingDoc := &capabilities.Document{
-		Configs: map[string]capabilities.CatalogerConfigEntry{
+	existingDoc := &internalcaps.Document{
+		Configs: map[string]internalcaps.CatalogerConfigEntry{
 			"golang.OldConfig": {
-				Fields: []capabilities.CatalogerConfigFieldEntry{
+				Fields: []internalcaps.CatalogerConfigFieldEntry{
 					{Key: "OldField", Description: "old"},
 				},
 			},
@@ -243,7 +244,7 @@ func TestMergePreservesManualCapabilities(t *testing.T) {
 				Type: "generic",
 				Parsers: []capabilities.Parser{
 					{
-						ParserFunction: "parseTest",
+						Function: "parseTest",
 						Capabilities: capabilities.CapabilitySet{
 							{Name: "license", Default: true}, // manual value
 						},
@@ -259,17 +260,17 @@ func TestMergePreservesManualCapabilities(t *testing.T) {
 			Type: "generic",
 			Parsers: []DiscoveredParser{
 				{
-					ParserFunction: "parseTest",
-					Method:         "glob",
-					Criteria:       []string{"**/*.test"},
+					Function: "parseTest",
+					Method:   "glob",
+					Criteria: []string{"**/*.test"},
 				},
 			},
 		},
 	}
 
-	newConfigs := map[string]capabilities.CatalogerConfigEntry{
+	newConfigs := map[string]internalcaps.CatalogerConfigEntry{
 		"golang.NewConfig": {
-			Fields: []capabilities.CatalogerConfigFieldEntry{
+			Fields: []internalcaps.CatalogerConfigFieldEntry{
 				{Key: "NewField", Description: "new"},
 			},
 		},
@@ -280,12 +281,12 @@ func TestMergePreservesManualCapabilities(t *testing.T) {
 		map[string][]string{},
 		map[string][]string{},
 		[]binary.Classifier{},
-		[]capabilities.CatalogerInfo{
+		[]internalcaps.CatalogerInfo{
 			{Name: "test-cataloger", Selectors: []string{"test"}},
 		},
 		existingDoc,
 		newConfigs,
-		[]capabilities.ApplicationConfigField{},
+		[]internalcaps.ApplicationConfigField{},
 		map[string]string{},
 	)
 
@@ -354,9 +355,9 @@ func TestCatalogerConfigFieldUpdatedForNewCatalogers(t *testing.T) {
 						Type: "generic",
 						Parsers: []DiscoveredParser{
 							{
-								ParserFunction: "parseTest",
-								Method:         "glob",
-								Criteria:       []string{"**/*.test"},
+								Function: "parseTest",
+								Method:   "glob",
+								Criteria: []string{"**/*.test"},
 							},
 						},
 					},
@@ -367,12 +368,12 @@ func TestCatalogerConfigFieldUpdatedForNewCatalogers(t *testing.T) {
 					map[string][]string{},
 					map[string][]string{},
 					[]binary.Classifier{},
-					[]capabilities.CatalogerInfo{
+					[]internalcaps.CatalogerInfo{
 						{Name: tt.catalogerName, Selectors: []string{"test"}},
 					},
-					&capabilities.Document{Catalogers: []capabilities.CatalogerEntry{}},
-					map[string]capabilities.CatalogerConfigEntry{},
-					[]capabilities.ApplicationConfigField{},
+					&internalcaps.Document{Catalogers: []capabilities.CatalogerEntry{}},
+					map[string]internalcaps.CatalogerConfigEntry{},
+					[]internalcaps.ApplicationConfigField{},
 					tt.catalogerConfigMappings,
 				)
 
@@ -387,12 +388,12 @@ func TestCatalogerConfigFieldUpdatedForNewCatalogers(t *testing.T) {
 					map[string][]string{},
 					map[string][]string{},
 					[]binary.Classifier{},
-					[]capabilities.CatalogerInfo{
+					[]internalcaps.CatalogerInfo{
 						{Name: tt.catalogerName, Selectors: []string{"test"}},
 					},
-					&capabilities.Document{Catalogers: []capabilities.CatalogerEntry{}},
-					map[string]capabilities.CatalogerConfigEntry{},
-					[]capabilities.ApplicationConfigField{},
+					&internalcaps.Document{Catalogers: []capabilities.CatalogerEntry{}},
+					map[string]internalcaps.CatalogerConfigEntry{},
+					[]internalcaps.ApplicationConfigField{},
 					tt.catalogerConfigMappings,
 				)
 

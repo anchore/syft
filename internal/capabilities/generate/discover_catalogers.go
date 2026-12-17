@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/anchore/syft/internal/capabilities"
+	"github.com/anchore/syft/syft/exp/capabilities"
 	"github.com/anchore/syft/syft/pkg/cataloger/binary"
 )
 
@@ -26,7 +26,7 @@ type DiscoveredCataloger struct {
 
 // DiscoveredParser represents a parser function and its detection criteria discovered from source
 type DiscoveredParser struct {
-	ParserFunction  string
+	Function        string
 	Method          capabilities.ArtifactDetectionMethod
 	Criteria        []string
 	MetadataTypes   []string // populated from cataloger-type-uses.json files
@@ -212,7 +212,7 @@ func parseGenericCatalogerFunction(funcDecl *ast.FuncDecl, filePath, repoRoot st
 // extractPackageNameFromPath extracts the package name from a cataloger source file path
 // e.g., "syft/pkg/cataloger/swift/cataloger.go" -> "swift"
 func extractPackageNameFromPath(filePath string) string {
-	parts := strings.Split(filePath, string(filepath.Separator))
+	parts := strings.Split(filepath.ToSlash(filePath), "/")
 
 	// find the LAST occurrence of "cataloger" in the path
 	// (to handle test fixtures with multiple "cataloger" segments)
@@ -300,9 +300,9 @@ func parseWithParserByCall(callExpr *ast.CallExpr, ctx *parseContext) *Discovere
 	}
 
 	return &DiscoveredParser{
-		ParserFunction: parserFunction,
-		Method:         method,
-		Criteria:       criteria,
+		Function: parserFunction,
+		Method:   method,
+		Criteria: criteria,
 	}
 }
 

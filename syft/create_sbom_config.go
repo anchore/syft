@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/anchore/syft/internal/log"
@@ -13,6 +14,7 @@ import (
 	"github.com/anchore/syft/syft/cataloging/filecataloging"
 	"github.com/anchore/syft/syft/cataloging/pkgcataloging"
 	"github.com/anchore/syft/syft/file"
+	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/sbom"
 	"github.com/anchore/syft/syft/source"
 )
@@ -28,6 +30,7 @@ type CreateSBOMConfig struct {
 	Packages           pkgcataloging.Config
 	Licenses           cataloging.LicenseConfig
 	Files              filecataloging.Config
+	Archive            cataloging.ArchiveSearchConfig
 	Parallelism        int
 	CatalogerSelection cataloging.SelectionRequest
 
@@ -49,6 +52,7 @@ func DefaultCreateSBOMConfig() *CreateSBOMConfig {
 		Packages:             pkgcataloging.DefaultConfig(),
 		Licenses:             cataloging.DefaultLicenseConfig(),
 		Files:                filecataloging.DefaultConfig(),
+		Archive:              cataloging.DefaultArchiveSearchConfig(),
 		Parallelism:          0, // use default: run in parallel based on number of CPUs
 		packageTaskFactories: task.DefaultPackageTaskFactories(),
 
@@ -144,6 +148,13 @@ func (c *CreateSBOMConfig) WithFilesConfig(cfg filecataloging.Config) *CreateSBO
 	return c
 }
 
+// WithArchiveConfig sets how archives are cataloged: how deep to recurse into nested archives (MaxDepth
+// 0, the default, does not recurse) and how much extracted content the scan may hold at once.
+func (c *CreateSBOMConfig) WithArchiveConfig(cfg cataloging.ArchiveSearchConfig) *CreateSBOMConfig {
+	c.Archive = cfg
+	return c
+}
+
 // WithoutFiles allows for disabling file cataloging altogether.
 func (c *CreateSBOMConfig) WithoutFiles() *CreateSBOMConfig {
 	c.Files = filecataloging.Config{
@@ -183,14 +194,15 @@ func (c *CreateSBOMConfig) WithCatalogers(catalogerRefs ...pkgcataloging.Catalog
 // groups, where each task in a group can be run concurrently, while tasks in different groups must be run serially.
 // The final set of task groups is returned along with a cataloger manifest that describes the catalogers that were
 // selected and the tokens that were sensitive to this selection (both for adding and removing from the final set).
-func (c *CreateSBOMConfig) makeTaskGroups(src source.Description) ([][]task.Task, *catalogerManifest, error) {
+//
+// exclusions are the source's exclusion patterns, which the archive cataloger applies inside each archive.
+func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []string) ([][]task.Task, *catalogerManifest, error) {
 	var taskGroups [][]task.Task
 
 	// generate package and file tasks based on the configuration
 	environmentTasks := c.environmentTasks()
 	scopeTasks := c.scopeTasks()
 	relationshipsTasks := c.relationshipTasks(src)
-	unknownTasks := c.unknownsTasks()
 	osFeatureDetectionTasks := c.osFeatureDetectionTasks()
 
 	pkgTasks, fileTasks, selectionEvidence, err := c.selectTasks(src)
@@ -198,11 +210,29 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description) ([][]task.Task
 		return nil, nil, err
 	}
 
+	// the same package and file catalogers run against the contents of every archive, after the scan
+	// root and before relationship and unknowns post-processing
+	archiveTask := task.NewArchiveCatalogerTask(c.Archive, c.Unknowns, pkgTasks, fileTasks, exclusions)
+
+	// the archive cataloger reports the archives it does not expand, which the labeler can only guess at
+	unknowns := c.Unknowns
+	if archiveTask != nil {
+		unknowns.IncludeUnexpandedArchives = false
+	}
+	unknownTasks := unknownsTasks(unknowns)
+
 	// combine the user-provided and configured tasks
-	if c.Files.Selection == file.FilesOwnedByPackageSelection {
+	switch {
+	case c.Files.Selection == file.FilesOwnedByPackageSelection && archiveTask != nil:
+		// the archive task describes archives at the root too (java leaves them to it), so the root file
+		// catalogers must run after it to see those packages
+		taskGroups = append(taskGroups, pkgTasks, []task.Task{archiveTask}, fileTasks)
+	case c.Files.Selection == file.FilesOwnedByPackageSelection:
 		// special case: we need the package info when we are cataloging files owned by packages
 		taskGroups = append(taskGroups, pkgTasks, fileTasks)
-	} else {
+	case archiveTask != nil:
+		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...), []task.Task{archiveTask})
+	default:
 		taskGroups = append(taskGroups, append(pkgTasks, fileTasks...))
 	}
 
@@ -226,6 +256,11 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description) ([][]task.Task
 		taskGroups = append(taskGroups, osFeatureDetectionTasks)
 	}
 
+	// archives are related to the files within them only once every task has decided which files are described
+	if archiveTask != nil {
+		taskGroups = append(taskGroups, []task.Task{task.NewArchiveContainsTask()})
+	}
+
 	// identifying the environment (i.e. the linux release) must be done first as this is required for package cataloging
 	taskGroups = append(
 		[][]task.Task{
@@ -237,6 +272,9 @@ func (c *CreateSBOMConfig) makeTaskGroups(src source.Description) ([][]task.Task
 	var allTasks []task.Task
 	allTasks = append(allTasks, pkgTasks...)
 	allTasks = append(allTasks, fileTasks...)
+	if archiveTask != nil {
+		allTasks = append(allTasks, archiveTask)
+	}
 
 	return taskGroups, &catalogerManifest{
 		Requested: selectionEvidence.Request,
@@ -256,60 +294,24 @@ func (c *CreateSBOMConfig) fileTasks(cfg task.CatalogingFactoryConfig) ([]task.T
 
 // selectTasks returns the set of tasks that should be run to catalog packages and files.
 func (c *CreateSBOMConfig) selectTasks(src source.Description) ([]task.Task, []task.Task, *task.Selection, error) {
-	cfg := task.CatalogingFactoryConfig{
-		SearchConfig:         c.Search,
-		RelationshipsConfig:  c.Relationships,
-		DataGenerationConfig: c.DataGeneration,
-		PackagesConfig:       c.Packages,
-		LicenseConfig:        c.Licenses,
-		ComplianceConfig:     c.Compliance,
-		FilesConfig:          c.Files,
-	}
+	cfg := c.catalogingFactoryConfig()
 
-	persistentPkgTasks, selectablePkgTasks, err := c.allPackageTasks(cfg)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("unable to create package cataloger tasks: %w", err)
-	}
-
-	req, err := finalTaskSelectionRequest(c.CatalogerSelection, src)
+	pkgCatalogers, finalFileTasks, selection, err := c.selectCatalogers(cfg, src)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
-	selectableFileTasks, err := c.fileTasks(cfg)
-	if err != nil {
-		return nil, nil, nil, err
+	finalPkgTasks := make([]task.Task, 0, len(pkgCatalogers))
+	for _, cataloger := range pkgCatalogers {
+		finalPkgTasks = append(finalPkgTasks, task.NewPackageTask(cfg, cataloger))
 	}
 
-	taskGroups := [][]task.Task{
-		selectablePkgTasks,
-		selectableFileTasks,
-	}
-
-	finalTaskGroups, selection, err := task.SelectInGroups(taskGroups, *req)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
-	if deprecatedNames := deprecatedTasks(finalTaskGroups); len(deprecatedNames) > 0 {
+	if deprecatedNames := deprecatedTasks([][]task.Task{finalPkgTasks, finalFileTasks}); len(deprecatedNames) > 0 {
 		log.WithFields("catalogers", strings.Join(deprecatedNames, ", ")).Warn("deprecated catalogers are being used (please remove them from your configuration)")
-	}
-
-	finalPkgTasks := finalTaskGroups[0]
-	finalFileTasks := finalTaskGroups[1]
-
-	finalPkgTasks = append(finalPkgTasks, persistentPkgTasks...)
-
-	if len(finalPkgTasks) == 0 && len(finalFileTasks) == 0 {
-		return nil, nil, nil, fmt.Errorf("no catalogers selected")
 	}
 
 	logTaskNames(finalPkgTasks, "package cataloger")
 	logTaskNames(finalFileTasks, "file cataloger")
-
-	if len(finalPkgTasks) == 0 && len(finalFileTasks) == 0 {
-		return nil, nil, nil, fmt.Errorf("no catalogers selected")
-	}
 
 	if len(finalPkgTasks) == 0 {
 		log.Debug("no package catalogers selected")
@@ -323,7 +325,7 @@ func (c *CreateSBOMConfig) selectTasks(src source.Description) ([]task.Task, []t
 		}
 	}
 
-	return finalPkgTasks, finalFileTasks, &selection, nil
+	return finalPkgTasks, finalFileTasks, selection, nil
 }
 
 func deprecatedTasks(taskGroups [][]task.Task) []string {
@@ -352,6 +354,12 @@ func logTaskNames(tasks []task.Task, kind string) {
 }
 
 func finalTaskSelectionRequest(req cataloging.SelectionRequest, src source.Description) (*cataloging.SelectionRequest, error) {
+	// req is a copy, but its slices still share the caller's backing arrays (the config's CatalogerSelection), and
+	// selection runs more than once per config (listing via syft/exp, then the scan), so never write through them
+	req.DefaultNamesOrTags = slices.Clone(req.DefaultNamesOrTags)
+	req.SubSelectTags = slices.Clone(req.SubSelectTags)
+	req.RemoveNamesOrTags = slices.Clone(req.RemoveNamesOrTags)
+
 	if len(req.DefaultNamesOrTags) == 0 {
 		defaultTags, err := findDefaultTags(src)
 		if err != nil {
@@ -367,41 +375,100 @@ func finalTaskSelectionRequest(req cataloging.SelectionRequest, src source.Descr
 	return &req, nil
 }
 
-func (c *CreateSBOMConfig) allPackageTasks(cfg task.CatalogingFactoryConfig) ([]task.Task, []task.Task, error) {
-	persistentPackageTasks, selectablePackageTasks, err := c.userPackageTasks(cfg)
-	if err != nil {
-		return nil, nil, err
+func init() {
+	// let syft/exp share the selection path used by CreateSBOM without exporting more of CreateSBOMConfig
+	task.SelectConfigPackageCatalogers = func(config any, src source.Description) ([]pkg.Cataloger, error) {
+		c, ok := config.(*CreateSBOMConfig)
+		if !ok {
+			return nil, fmt.Errorf("expected a *syft.CreateSBOMConfig, got %T", config)
+		}
+		c, err := checkedConfig(c)
+		if err != nil {
+			return nil, err
+		}
+		catalogers, _, _, err := c.selectCatalogers(c.catalogingFactoryConfig(), src)
+		return catalogers, err
 	}
-
-	tsks, err := c.packageTaskFactories.Tasks(cfg)
-	if err != nil {
-		return nil, nil, fmt.Errorf("unable to create package cataloger tasks: %w", err)
-	}
-
-	return persistentPackageTasks, append(tsks, selectablePackageTasks...), nil
 }
 
-func (c *CreateSBOMConfig) userPackageTasks(cfg task.CatalogingFactoryConfig) ([]task.Task, []task.Task, error) {
-	var (
-		persistentPackageTasks []task.Task
-		selectablePackageTasks []task.Task
-	)
+// checkedConfig returns the config a scan runs with: the defaults for a nil config, or an error for one a scan rejects.
+// CreateSBOM and syft/exp both start here.
+func checkedConfig(cfg *CreateSBOMConfig) (*CreateSBOMConfig, error) {
+	if cfg == nil {
+		cfg = DefaultCreateSBOMConfig()
+	}
+	if err := cfg.validate(); err != nil {
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return cfg, nil
+}
+
+// selectCatalogers returns the package catalogers (not yet constructed) and file tasks a scan of the given source
+// would run, or an error when that is nothing. CreateSBOM and syft/exp both go through it (after checkedConfig), so
+// listing catalogers for a config and source always agrees with what a scan would run.
+func (c *CreateSBOMConfig) selectCatalogers(cfg task.CatalogingFactoryConfig, src source.Description) ([]pkg.Cataloger, []task.Task, *task.Selection, error) {
+	catalogers, err := c.packageCatalogers(cfg)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("unable to create package catalogers: %w", err)
+	}
+
+	req, err := finalTaskSelectionRequest(c.CatalogerSelection, src)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	fileTasks, err := c.fileTasks(cfg)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	selected, selectedFileTasks, selection, err := task.SelectPackageCatalogers(catalogers, fileTasks, *req)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(selected) == 0 && len(selectedFileTasks) == 0 {
+		return nil, nil, nil, errors.New("no catalogers selected")
+	}
+	return selected, selectedFileTasks, selection, nil
+}
+
+func (c *CreateSBOMConfig) catalogingFactoryConfig() task.CatalogingFactoryConfig {
+	return task.CatalogingFactoryConfig{
+		SearchConfig:         c.Search,
+		RelationshipsConfig:  c.Relationships,
+		DataGenerationConfig: c.DataGeneration,
+		PackagesConfig:       c.packagesWithArchiveSearch(),
+		LicenseConfig:        c.Licenses,
+		ComplianceConfig:     c.Compliance,
+		FilesConfig:          c.Files,
+	}
+}
+
+func (c *CreateSBOMConfig) packageCatalogers(cfg task.CatalogingFactoryConfig) ([]pkg.Cataloger, error) {
+	var catalogers []pkg.Cataloger
+	for _, factory := range c.packageTaskFactories {
+		packageFactory, ok := factory.(task.PackageFactory)
+		if !ok {
+			continue
+		}
+
+		catalogers = append(catalogers, packageFactory.PackageCataloger(cfg))
+	}
 
 	for _, catalogerRef := range c.packageCatalogerReferences {
 		if catalogerRef.Cataloger == nil {
-			return nil, nil, errors.New("provided cataloger reference without a cataloger")
+			return nil, fmt.Errorf("provided cataloger reference without a cataloger")
 		}
-		if catalogerRef.AlwaysEnabled {
-			persistentPackageTasks = append(persistentPackageTasks, task.NewPackageTask(cfg, catalogerRef.Cataloger, catalogerRef.Tags...))
-			continue
+		if !catalogerRef.AlwaysEnabled && len(catalogerRef.Tags) == 0 {
+			return nil, fmt.Errorf("provided cataloger reference without tags")
 		}
-		if len(catalogerRef.Tags) == 0 {
-			return nil, nil, errors.New("provided cataloger reference without tags")
-		}
-		selectablePackageTasks = append(selectablePackageTasks, task.NewPackageTask(cfg, catalogerRef.Cataloger, catalogerRef.Tags...))
+
+		// the reference decides always-enabled, even for a cataloger that was already marked
+		cataloger := task.SelectablePackageCataloger(catalogerRef.Cataloger, catalogerRef.Tags...)
+		catalogers = append(catalogers, task.AlwaysEnabled(cataloger, catalogerRef.AlwaysEnabled))
 	}
 
-	return persistentPackageTasks, selectablePackageTasks, nil
+	return catalogers, nil
 }
 
 // scopeTasks returns the set of tasks that should be run to generate additional scope information
@@ -440,10 +507,10 @@ func (c *CreateSBOMConfig) environmentTasks() []task.Task {
 
 // unknownsTasks returns a set of tasks that perform any necessary post-processing
 // to identify SBOM elements as unknowns
-func (c *CreateSBOMConfig) unknownsTasks() []task.Task {
+func unknownsTasks(cfg cataloging.UnknownsConfig) []task.Task {
 	var tasks []task.Task
 
-	if t := task.NewUnknownsLabelerTask(c.Unknowns); t != nil {
+	if t := task.NewUnknownsLabelerTask(cfg); t != nil {
 		tasks = append(tasks, t)
 	}
 
@@ -461,11 +528,35 @@ func (c *CreateSBOMConfig) osFeatureDetectionTasks() []task.Task {
 	return tasks
 }
 
+// packagesWithArchiveSearch returns a copy of the packages config with the top-level archive search
+// booleans applied to java, which is still the only cataloger that reads them.
+//
+// ponytail: a top-level boolean wins only when it differs from the default, so callers who set just
+// java's deprecated copy see no change. Delete this along with that field.
+func (c *CreateSBOMConfig) packagesWithArchiveSearch() pkgcataloging.Config {
+	pkgs := c.Packages
+	def := cataloging.DefaultArchiveSearchConfig()
+	java := &pkgs.JavaArchive.ArchiveSearchConfig
+	if c.Archive.IncludeIndexedArchives != def.IncludeIndexedArchives {
+		java.IncludeIndexedArchives = c.Archive.IncludeIndexedArchives
+	}
+	if c.Archive.IncludeUnindexedArchives != def.IncludeUnindexedArchives {
+		java.IncludeUnindexedArchives = c.Archive.IncludeUnindexedArchives
+	}
+	return pkgs
+}
+
 func (c *CreateSBOMConfig) validate() error {
 	if c.Relationships.ExcludeBinaryPackagesWithFileOwnershipOverlap {
 		if !c.Relationships.PackageFileOwnershipOverlap {
 			return fmt.Errorf("invalid configuration: to exclude binary packages based on file ownership overlap relationships, cataloging file ownership overlap relationships must be enabled")
 		}
+	}
+	if j := c.Packages.JavaArchive.ArchiveSearchConfig; j.MaxDepth != 0 || j.MaxMemoryBytes != 0 || j.MaxDiskBytes != 0 {
+		return fmt.Errorf("invalid configuration: nested archive depth and limits are not java cataloger settings, set them with CreateSBOMConfig.Archive")
+	}
+	if a := c.Archive; a.MaxDepth != 0 && a.MaxMemoryBytes == 0 && a.MaxDiskBytes == 0 {
+		return fmt.Errorf("invalid configuration: nested archive cataloging is enabled but its memory and disk limits are both 0, leaving nowhere to extract archives")
 	}
 	return nil
 }

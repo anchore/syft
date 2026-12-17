@@ -16,7 +16,7 @@ func resourceCleanup(m dsl.Matcher) {
 			m["res"].Type.Implements(`io.Reader`) &&
 			m["err"].Type.Implements(`error`) &&
 			!m["next"].Text.Matches(`defer internal.CloseAndLogError`)).
-		Report(`please call "defer internal.CloseAndLogError($res, $loc.RealPath)" right after checking the error returned from $resolver.FileContentsByLocation.`)
+		Report(`please call "defer internal.CloseAndLogError($res, $loc.FullNestedPath())" right after checking the error returned from $resolver.FileContentsByLocation.`)
 }
 
 // nolint:unused
@@ -36,6 +36,41 @@ func noUnboundedReads(m dsl.Matcher) {
 	m.Match(`io.Copy($dst, $src)`).
 		Where((m["dst"].Type.Is(`*bytes.Buffer`) || m["dst"].Type.Is(`*strings.Builder`)) && !m["src"].Text.Matches(`(?i)LimitReader|LimitedReader`)).
 		Report("do not use unbounded io.Copy to in-memory buffer; wrap the source reader with io.LimitReader")
+}
+
+// nolint:unused
+func noOverflowingBoundsCheck(m dsl.Matcher) {
+	// an offset+size bounds check on unsigned operands wraps rather than saturating, so a large
+	// offset out of a file header can produce a small sum and pass a check it should have failed.
+	// Written as a subtraction against the limit, there is nothing to wrap.
+	m.Match(
+		`$offset + $size > $limit`,
+		`$offset + $size >= $limit`,
+		`$offset + $size < $limit`,
+		`$offset + $size <= $limit`,
+	).
+		Where((m["offset"].Type.OfKind("unsigned") || m["size"].Type.OfKind("unsigned")) &&
+			// a constant addend cannot be attacker-controlled, which is the common safe shape of
+			// stepping a loop cursor (`pos+4 <= uint32(len(buf))`)
+			!m["offset"].Const && !m["size"].Const &&
+			// same 32-bit floor as noUnboundedAllocations: a uint16 sum is a nibble or a count widened for
+			// the comparison, not an offset that can carry a file-controlled value up to the wrap point
+			m["offset"].Type.Size >= 4).
+		Report("bounds check can overflow: $offset + $size wraps on unsigned operands. write it as a subtraction against the limit instead, e.g. `$offset > $limit || $size > $limit-$offset`")
+}
+
+// nolint:unused
+func noSwallowedEOF(m dsl.Matcher) {
+	// treating EOF as success hands the caller a zero value it cannot distinguish from real data. In a
+	// loop that advances by however much was read, that is not just bad data but a cursor that never
+	// moves, so a truncated record spins forever.
+	m.Match(
+		`if errors.Is($err, io.EOF) { return nil }`,
+		`if errors.Is($err, io.EOF) { return nil, nil }`,
+		`if $err == io.EOF { return nil }`,
+		`if $err == io.EOF { return nil, nil }`,
+	).
+		Report("EOF returned as success: the caller gets a zero value it cannot tell from real data. return the error, or return an explicit sentinel the caller checks")
 }
 
 // nolint:unused

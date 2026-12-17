@@ -4,6 +4,9 @@
       "aahframe.work": [
         "cpe:2.3:a:aahframework:aah:*:*:*:*:*:go:*:*"
       ],
+      "cel.dev/cel-go": [
+        "cpe:2.3:a:google:common_expression_language:*:*:*:*:*:go:*:*"
+      ],
       "chainguard.dev/apko": [
         "cpe:2.3:a:chainguard:apko:*:*:*:*:*:go:*:*"
       ],
@@ -21,6 +24,9 @@
       ],
       "github.com/anchore/stereoscope": [
         "cpe:2.3:a:anchore:stereoscope:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/andybalholm/brotli": [
+        "cpe:2.3:a:andybalholm:brotli:*:*:*:*:*:go:*:*"
       ],
       "github.com/apptainer/apptainer": [
         "cpe:2.3:a:lfprojects:apptainer:*:*:*:*:*:go:*:*"
@@ -45,6 +51,9 @@
       ],
       "github.com/cloudflare/circl": [
         "cpe:2.3:a:cloudflare:circl:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/coder/coder/v2": [
+        "cpe:2.3:a:coder:coder:*:*:*:*:*:go:*:*"
       ],
       "github.com/containers/podman": [
         "cpe:2.3:a:podman_project:podman:*:*:*:*:*:*:*:*"
@@ -112,6 +121,9 @@
       "github.com/google/nftables": [
         "cpe:2.3:a:google:nftables:*:*:*:*:*:go:*:*"
       ],
+      "github.com/google/osv-scalibr": [
+        "cpe:2.3:a:google:osv-scalibr:*:*:*:*:*:go:*:*"
+      ],
       "github.com/gookit/goutil": [
         "cpe:2.3:a:go_util_project:go_util:*:*:*:*:*:go:*:*"
       ],
@@ -132,6 +144,12 @@
       ],
       "github.com/jackc/pgx/v5": [
         "cpe:2.3:a:jackc:pgx:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/juju/utils/v3": [
+        "cpe:2.3:a:canonical:juju\\/utils:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/juju/utils/v4": [
+        "cpe:2.3:a:canonical:juju\\/utils:*:*:*:*:*:go:*:*"
       ],
       "github.com/jumpserver/koko/pkg/koko": [
         "cpe:2.3:a:fit2cloud:koko:*:*:*:*:*:go:*:*"
@@ -175,6 +193,9 @@
       "github.com/open-telemetry/opentelemetry-collector-contrib": [
         "cpe:2.3:a:opentelemetry:opentelemetry_collector_contrib:*:*:*:*:*:go:*:*"
       ],
+      "github.com/openlit/openlit/sdk/go": [
+        "cpe:2.3:a:openlit:openlit_software_development_kit:*:*:*:*:*:go:*:*"
+      ],
       "github.com/pocketbase/pocketbase": [
         "cpe:2.3:a:pocketbase:pocketbase:*:*:*:*:*:go:*:*"
       ],
@@ -198,6 +219,9 @@
       ],
       "github.com/satori/go.uuid": [
         "cpe:2.3:a:satori:uuid:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/shamaton/msgpack/v2": [
+        "cpe:2.3:a:shamaton:msgpack:*:*:*:*:*:go:*:*"
       ],
       "github.com/shamaton/msgpack/v3": [
         "cpe:2.3:a:shamaton:msgpack:*:*:*:*:*:go:*:*"
@@ -287,6 +311,9 @@
       ],
       "golang.org/x/text": [
         "cpe:2.3:a:golang:text:*:*:*:*:*:*:*:*"
+      ],
+      "golang.org/x/tools/gopls": [
+        "cpe:2.3:a:golang:gopls:*:*:*:*:*:go:*:*"
       ],
       "gopkg.in/yaml.v3": [
         "cpe:2.3:a:yaml_project:yaml:*:*:*:*:*:go:*:*"
@@ -411,6 +438,9 @@
       ],
       "audit2db": [
         "cpe:2.3:a:jenkins:audit_to_database:*:*:*:*:*:jenkins:*:*"
+      ],
+      "authorize-project": [
+        "cpe:2.3:a:jenkins:authorize_project:*:*:*:*:*:jenkins:*:*"
       ],
       "autocomplete-parameter": [
         "cpe:2.3:a:jenkins:autocomplete_parameter:*:*:*:*:*:jenkins:*:*"
@@ -873,6 +903,9 @@
       "docker": [
         "cpe:2.3:a:jenkins:docker:*:*:*:*:*:jenkins:*:*"
       ],
+      "docker-build-step": [
+        "cpe:2.3:a:jenkins:docker-build-step:*:*:*:*:*:jenkins:*:*"
+      ],
       "docker-commons": [
         "cpe:2.3:a:jenkins:docker_commons:*:*:*:*:*:jenkins:*:*"
       ],
@@ -930,6 +963,9 @@
       ],
       "eggplant-runner": [
         "cpe:2.3:a:jenkins:eggplant_runner:*:*:*:*:*:jenkins:*:*"
+      ],
+      "eiffel-broadcaster": [
+        "cpe:2.3:a:jenkins:eiffel_broadcaster:*:*:*:*:*:jenkins:*:*"
       ],
       "elastest": [
         "cpe:2.3:a:jenkins:elastest:*:*:*:*:*:jenkins:*:*"
@@ -1083,6 +1119,9 @@
       "git-server": [
         "cpe:2.3:a:jenkins:git_server:*:*:*:*:*:jenkins:*:*"
       ],
+      "gitbucket": [
+        "cpe:2.3:a:jenkins:gitbucket:*:*:*:*:*:jenkins:*:*"
+      ],
       "gitea": [
         "cpe:2.3:a:gitea:gitea:*:*:*:*:*:-:*:*",
         "cpe:2.3:a:gitea:gitea:*:*:*:*:*:jenkins:*:*"
@@ -1120,7 +1159,8 @@
         "cpe:2.3:a:jenkins:gitlab:*:*:*:*:*:jenkins:*:*"
       ],
       "global-build-stats": [
-        "cpe:2.3:a:jenkins:global-build-stats:*:*:*:*:*:jenkins:*:*"
+        "cpe:2.3:a:jenkins:global-build-stats:*:*:*:*:*:jenkins:*:*",
+        "cpe:2.3:a:jenkins:global_build_stats:*:*:*:*:*:jenkins:*:*"
       ],
       "global-post-script": [
         "cpe:2.3:a:jenkins:global_post_script:*:*:*:*:*:jenkins:*:*"
@@ -1340,6 +1380,9 @@
       ],
       "koji": [
         "cpe:2.3:a:jenkins:koji:*:*:*:*:*:jenkins:*:*"
+      ],
+      "kryptowire": [
+        "cpe:2.3:a:jenkins:kryptowire:*:*:*:*:*:jenkins:*:*"
       ],
       "kubernetes": [
         "cpe:2.3:a:jenkins:kubernetes:*:*:*:*:*:jenkins:*:*"
@@ -1569,6 +1612,9 @@
       "openstack-cloud": [
         "cpe:2.3:a:jenkins:openstack_cloud:*:*:*:*:*:jenkins:*:*"
       ],
+      "opentelemetry": [
+        "cpe:2.3:a:jenkins:opentelemetry:*:*:*:*:*:jenkins:*:*"
+      ],
       "opsgenie": [
         "cpe:2.3:a:jenkins:opsgenie:*:*:*:*:*:jenkins:*:*"
       ],
@@ -1784,6 +1830,9 @@
       "repo": [
         "cpe:2.3:a:jenkins:repo:*:*:*:*:*:jenkins:*:*"
       ],
+      "report-info": [
+        "cpe:2.3:a:jenkins:report_info:*:*:*:*:*:jenkins:*:*"
+      ],
       "reportportal": [
         "cpe:2.3:a:jenkins:report_portal:*:*:*:*:*:jenkins:*:*"
       ],
@@ -1894,6 +1943,9 @@
       ],
       "sensedia-api-platform": [
         "cpe:2.3:a:jenkins:sensedia_api_platform_tools:*:*:*:*:*:jenkins:*:*"
+      ],
+      "service-fabric": [
+        "cpe:2.3:a:jenkins:azure_service_fabric:*:*:*:*:*:jenkins:*:*"
       ],
       "servicenow-devops": [
         "cpe:2.3:a:jenkins:servicenow_devops:*:*:*:*:*:jenkins:*:*"
@@ -2058,6 +2110,9 @@
       "teams-webhook-trigger": [
         "cpe:2.3:a:jenkins:msteams_webhook_trigger:*:*:*:*:*:jenkins:*:*"
       ],
+      "telegram-notifications": [
+        "cpe:2.3:a:jenkins:telegram_bot:*:*:*:*:*:jenkins:*:*"
+      ],
       "template-workflows": [
         "cpe:2.3:a:jenkins:template_workflows:*:*:*:*:*:jenkins:*:*"
       ],
@@ -2142,6 +2197,9 @@
       "usemango-runner": [
         "cpe:2.3:a:jenkins:usemango_runner:*:*:*:*:*:jenkins:*:*"
       ],
+      "user1st-utester": [
+        "cpe:2.3:a:jenkins:user1st_utester:*:*:*:*:*:jenkins:*:*"
+      ],
       "vaddy-plugin": [
         "cpe:2.3:a:jenkins:vaddy:*:*:*:*:*:jenkins:*:*"
       ],
@@ -2218,6 +2276,9 @@
       "warnings-ng": [
         "cpe:2.3:a:jenkins:warnings_next_generation:*:*:*:*:*:jenkins:*:*"
       ],
+      "warrior": [
+        "cpe:2.3:a:jenkins:warrior_framework:*:*:*:*:*:jenkins:*:*"
+      ],
       "weblogic-deployer": [
         "cpe:2.3:a:jenkins:deploy_weblogic:*:*:*:*:*:jenkins:*:*"
       ],
@@ -2279,6 +2340,9 @@
         "cpe:2.3:a:jenkins:xl_testview:*:*:*:*:*:jenkins:*:*",
         "cpe:2.3:a:jenkins:xl_testviews:*:*:*:*:*:jenkins:*:*"
       ],
+      "xooa": [
+        "cpe:2.3:a:jenkins:xooa:*:*:*:*:*:jenkins:*:*"
+      ],
       "xpath-config-viewer": [
         "cpe:2.3:a:jenkins:xpath_configuration_viewer:*:*:*:*:*:jenkins:*:*"
       ],
@@ -2337,6 +2401,9 @@
       ],
       "626": [
         "cpe:2.3:a:626_project:626:*:*:*:*:*:node.js:*:*"
+      ],
+      "@a2ui/web_core": [
+        "cpe:2.3:a:google:a2ui\\/web_core:*:*:*:*:*:node.js:*:*"
       ],
       "@aborruso/ckan-mcp-server": [
         "cpe:2.3:a:ondata:ckan_mcp_server:*:*:*:*:*:node.js:*:*"
@@ -2425,10 +2492,15 @@
         "cpe:2.3:a:linuxfoundation:backstage\\/integration:*:*:*:*:*:node.js:*:*"
       ],
       "@backstage/plugin-auth-backend": [
-        "cpe:2.3:a:linuxfoundation:auth_backend:*:*:*:*:*:node.js:*:*"
+        "cpe:2.3:a:linuxfoundation:auth_backend:*:*:*:*:*:node.js:*:*",
+        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-auth-backend:*:*:*:*:*:node.js:*:*"
       ],
       "@backstage/plugin-catalog-backend": [
-        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-catalog-backend-module-unprocessed:*:*:*:*:*:node.js:*:*"
+        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-catalog-backend-module-unprocessed:*:*:*:*:*:node.js:*:*",
+        "cpe:2.3:a:linuxfoundation:backstage_plugin-catalog-backend:*:*:*:*:*:node.js:*:*"
+      ],
+      "@backstage/plugin-catalog-unprocessed-entities": [
+        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-catalog-unprocessed-entities:*:*:*:*:*:node.js:*:*"
       ],
       "@backstage/plugin-catalog-unprocessed-entities-common": [
         "cpe:2.3:a:linuxfoundation:backstage\\/plugin-catalog-unprocessed-entities-common:*:*:*:*:*:node.js:*:*"
@@ -2436,14 +2508,19 @@
       "@backstage/plugin-scaffolder-backend": [
         "cpe:2.3:a:linuxfoundation:backstage\\/plugin-scaffolder-backend:*:*:*:*:*:*:*:*"
       ],
+      "@backstage/plugin-scaffolder-backend-module-sentry": [
+        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-scaffolder-backend-module-sentry:*:*:*:*:*:node.js:*:*"
+      ],
       "@backstage/plugin-techdocs": [
         "cpe:2.3:a:linuxfoundation:\\@backstage\\/plugin-techdocs:*:*:*:*:*:node.js:*:*"
       ],
       "@backstage/plugin-techdocs-node": [
+        "cpe:2.3:a:linuxfoundation:backstage\\/plugin-techdocs-node:*:*:*:*:*:node.js:*:*",
         "cpe:2.3:a:linuxfoundation:backstage_plugin-techdocs-node:*:*:*:*:*:*:*:*"
       ],
       "@backstage/techdocs-common": [
-        "cpe:2.3:a:linuxfoundation:\\@backstage\\/techdocs-common:*:*:*:*:*:node.js:*:*"
+        "cpe:2.3:a:linuxfoundation:\\@backstage\\/techdocs-common:*:*:*:*:*:node.js:*:*",
+        "cpe:2.3:a:linuxfoundation:backstage\\/techdocs-common:*:*:*:*:*:node.js:*:*"
       ],
       "@beproduct/nestjs-auth": [
         "cpe:2.3:a:beproduct:beproduct\\/nestjs-auth:*:*:*:*:*:node.js:*:*"
@@ -2462,6 +2539,9 @@
       ],
       "@canva/cli": [
         "cpe:2.3:a:canva:canva_cli:*:*:*:*:*:node.js:*:*"
+      ],
+      "@carbon/charts": [
+        "cpe:2.3:a:ibm:carbon_charts:*:*:*:*:*:node.js:*:*"
       ],
       "@chainsafe/libp2p-noise": [
         "cpe:2.3:a:chainsafe:js-libp2p-noise:*:*:*:*:*:node.js:*:*"
@@ -2517,6 +2597,9 @@
       "@diez/generation": [
         "cpe:2.3:a:haikuforteams:diez:*:*:*:*:*:node.js:*:*"
       ],
+      "@digitalocean/do-markdownit": [
+        "cpe:2.3:a:digitalocean:do-markdownit:*:*:*:*:*:node.js:*:*"
+      ],
       "@draftlab/auth": [
         "cpe:2.3:a:matheuspergoli:draftlab\\/auth:*:*:*:*:*:node.js:*:*"
       ],
@@ -2524,7 +2607,8 @@
         "cpe:2.3:a:matheuspergoli:draftlab\\/db:*:*:*:*:*:node.js:*:*"
       ],
       "@electron/packager": [
-        "cpe:2.3:a:electron:packager:*:*:*:*:*:node.js:*:*"
+        "cpe:2.3:a:electron:packager:*:*:*:*:*:node.js:*:*",
+        "cpe:2.3:a:openjsf:packager:*:*:*:*:*:node.js:*:*"
       ],
       "@ensdomains/ens-contracts": [
         "cpe:2.3:a:ens.domains:ethereum_name_service:*:*:*:*:*:node.js:*:*"
@@ -2538,6 +2622,9 @@
       "@fastify/aws-lambda": [
         "cpe:2.3:a:fastify:fastify\\/aws-lambda:*:*:*:*:*:node.js:*:*"
       ],
+      "@fastify/busboy": [
+        "cpe:2.3:a:fastify:fastify\\/busyboy:*:*:*:*:*:node.js:*:*"
+      ],
       "@fastify/express": [
         "cpe:2.3:a:fastify:fastify\\/express:*:*:*:*:*:node.js:*:*"
       ],
@@ -2547,8 +2634,14 @@
       "@fastify/http-proxy": [
         "cpe:2.3:a:fastify:fastify\\/http-proxy:*:*:*:*:*:node.js:*:*"
       ],
+      "@fastify/jwt": [
+        "cpe:2.3:a:fastify:fastify\\/jwt:*:*:*:*:*:node.js:*:*"
+      ],
       "@fastify/middie": [
         "cpe:2.3:a:fastify:fastify\\/middie:*:*:*:*:*:node.js:*:*"
+      ],
+      "@fastify/multipart": [
+        "cpe:2.3:a:fastify:fastify-multipart:*:*:*:*:*:fastify:*:*"
       ],
       "@fastify/oauth2": [
         "cpe:2.3:a:fastify:fastify\\/oauth2:*:*:*:*:*:node.js:*:*"
@@ -2650,6 +2743,9 @@
       "@nestjs/core": [
         "cpe:2.3:a:nestjs:nest:*:*:*:*:*:node.js:*:*"
       ],
+      "@nestjs/devtools-integration": [
+        "cpe:2.3:a:nestjs:devtools-integration:*:*:*:*:*:node.js:*:*"
+      ],
       "@nextcloud/dialogs": [
         "cpe:2.3:a:nextcloud\\/dialogs_project:nextcloud\\/dialogs:*:*:*:*:*:node.js:*:*"
       ],
@@ -2747,6 +2843,9 @@
       "@shopify/hydrogen": [
         "cpe:2.3:a:shopify:hydrogen:*:*:*:*:*:node.js:*:*"
       ],
+      "@shtse8/filesystem-mcp": [
+        "cpe:2.3:a:sylphx:filesystem_mcp:*:*:*:*:*:node.js:*:*"
+      ],
       "@simonsmith/cypress-image-snapshot": [
         "cpe:2.3:a:simonsmith:cypress_image_snapshot:*:*:*:*:*:node.js:*:*"
       ],
@@ -2841,11 +2940,17 @@
       "accesslog": [
         "cpe:2.3:a:accesslog_project:accesslog:*:*:*:*:*:node.js:*:*"
       ],
+      "acorn": [
+        "cpe:2.3:a:acornjs:acorn:*:*:*:*:*:node.js:*:*"
+      ],
       "adamvr-geoip-lite": [
         "cpe:2.3:a:adamvr-geoip-lite_project:adamvr-geoip-lite:*:*:*:*:*:node.js:*:*"
       ],
       "adb-driver": [
         "cpe:2.3:a:adb-driver_project:adb-driver:*:*:*:*:*:node.js:*:*"
+      ],
+      "adb-mcp": [
+        "cpe:2.3:a:srmorete:adb_mcp_server:*:*:*:*:*:node.js:*:*"
       ],
       "adm-zip": [
         "cpe:2.3:a:adm-zip_project:adm-zip:*:*:*:*:*:node.js:*:*"
@@ -2904,6 +3009,9 @@
       ],
       "apiconnect-cli-plugins": [
         "cpe:2.3:a:apiconnect-cli-plugins_project:apiconnect-cli-plugins:*:*:*:*:*:node.js:*:*"
+      ],
+      "apidoc-core": [
+        "cpe:2.3:a:apidocjs:apidoc-core:*:*:*:*:*:node.js:*:*"
       ],
       "apk-parser": [
         "cpe:2.3:a:apk-parser_project:apk-parser:*:*:*:*:*:node.js:*:*"
@@ -2967,6 +3075,9 @@
       ],
       "auth0-lock": [
         "cpe:2.3:a:auth0:lock:*:*:*:*:*:node.js:*:*"
+      ],
+      "autoprefixer": [
+        "cpe:2.3:a:evilmartians:autoprefixer:*:*:*:*:*:node.js:*:*"
       ],
       "aws-lambda-multipart-parser": [
         "cpe:2.3:a:aws-lambda-multipart-parser_project:aws-lambda-multipart-parser:*:*:*:*:*:node.js:*:*"
@@ -3043,6 +3154,9 @@
       "bootstrap-select": [
         "cpe:2.3:a:snapappointments:bootstrap-select:*:*:*:*:*:node.js:*:*"
       ],
+      "bostr": [
+        "cpe:2.3:a:yonle:bostr:*:*:*:*:*:node.js:*:*"
+      ],
       "botbait": [
         "cpe:2.3:a:botbait_project:botbait:*:*:*:*:*:node.js:*:*"
       ],
@@ -3080,8 +3194,14 @@
       "bson-objectid": [
         "cpe:2.3:a:bson-objectid_project:bson-objectid:*:*:*:*:*:node.js:*:*"
       ],
+      "builder-util-runtime": [
+        "cpe:2.3:a:electron:builder-util-runtime:*:*:*:*:*:node.js:*:*"
+      ],
       "buns": [
         "cpe:2.3:a:buns_project:buns:*:*:*:*:*:node.js:*:*"
+      ],
+      "bunyan": [
+        "cpe:2.3:a:trentm:bunyan:*:*:*:*:*:node.js:*:*"
       ],
       "buttercms": [
         "cpe:2.3:a:buttercms:buttercms:*:*:*:*:*:node.js:*:*"
@@ -3122,6 +3242,12 @@
       "censorify.tanisjr": [
         "cpe:2.3:a:censorify.tanisjr_project:censorify.tanisjr:*:*:*:*:*:node.js:*:*"
       ],
+      "chai": [
+        "cpe:2.3:a:chaijs:chai:*:*:*:*:*:node.js:*:*"
+      ],
+      "chalk": [
+        "cpe:2.3:a:chalk:chalk:*:*:*:*:*:node.js:*:*"
+      ],
       "changeset": [
         "cpe:2.3:a:changeset_project:changeset:*:*:*:*:*:node.js:*:*"
       ],
@@ -3137,6 +3263,12 @@
       "chatbyvista": [
         "cpe:2.3:a:chatbyvista_project:chatbyvista:*:*:*:*:*:node.js:*:*"
       ],
+      "cheerio": [
+        "cpe:2.3:a:cheerio:cheerio:*:*:*:*:*:node.js:*:*"
+      ],
+      "chokidar": [
+        "cpe:2.3:a:paulmillr:chokidar:*:*:*:*:*:node.js:*:*"
+      ],
       "chrome-devtools-mcp": [
         "cpe:2.3:a:google:chrome-devtools-mcp:*:*:*:*:*:node.js:*:*"
       ],
@@ -3151,6 +3283,9 @@
       ],
       "chrono-node": [
         "cpe:2.3:a:chrono-node_project:chrono-node:*:*:*:*:*:node.js:*:*"
+      ],
+      "cipher-base": [
+        "cpe:2.3:a:browserify:cipher-base:*:*:*:*:*:node.js:*:*"
       ],
       "citypredict.whauwiller": [
         "cpe:2.3:a:citypredict.whauwiller_project:citypredict.whauwiller:*:*:*:*:*:node.js:*:*"
@@ -3219,6 +3354,9 @@
       "comb": [
         "cpe:2.3:a:c2fo:comb:*:*:*:*:*:node.js:*:*"
       ],
+      "commander": [
+        "cpe:2.3:a:tj:commander:*:*:*:*:*:node.js:*:*"
+      ],
       "commentapp.stetsonwood": [
         "cpe:2.3:a:commentapp.stetsonwood_project:commentapp.stetsonwood:*:*:*:*:*:node.js:*:*"
       ],
@@ -3279,6 +3417,9 @@
       "cordova-plugin-file-transfer": [
         "cpe:2.3:a:apache:cordova_file_transfer:*:*:*:*:*:android:*:*"
       ],
+      "cordova-plugin-x-socialsharing": [
+        "cpe:2.3:a:eddyverbruggen:cordova-plugin-x-socialsharing:*:*:*:*:*:node.js:*:*"
+      ],
       "corenlp-js-interface": [
         "cpe:2.3:a:corenlp-js-interface_project:corenlp-js-interface:*:*:*:*:*:node.js:*:*"
       ],
@@ -3290,6 +3431,9 @@
       ],
       "create-choo-electron": [
         "cpe:2.3:a:create-choo-electron_project:create-choo-electron:*:*:*:*:*:node.js:*:*"
+      ],
+      "create-cloudflare": [
+        "cpe:2.3:a:cloudflare:create-cloudflare:*:*:*:*:*:node.js:*:*"
       ],
       "cross-env.js": [
         "cpe:2.3:a:cross-env.js_project:cross-env.js:*:*:*:*:*:node.js:*:*"
@@ -3312,6 +3456,12 @@
       ],
       "csv-parse": [
         "cpe:2.3:a:csv-parse_project:csv-parse:*:*:*:*:*:node.js:*:*"
+      ],
+      "csvjson": [
+        "cpe:2.3:a:pradeep-mishra:csvjson:*:*:*:*:*:node.js:*:*"
+      ],
+      "csvtojson": [
+        "cpe:2.3:a:keyangxiang:csvtojson:*:*:*:*:*:node.js:*:*"
       ],
       "cuciuci": [
         "cpe:2.3:a:cuciuci_project:cuciuci:*:*:*:*:*:node.js:*:*"
@@ -3345,6 +3495,9 @@
       ],
       "d3.js": [
         "cpe:2.3:a:d3.js_project:d3.js:*:*:*:*:*:node.js:*:*"
+      ],
+      "dagre-d3-es": [
+        "cpe:2.3:a:tbo47:dagre-d3-es:*:*:*:*:*:node.js:*:*"
       ],
       "dasafio": [
         "cpe:2.3:a:dasafio_project:dasafio:*:*:*:*:*:node.js:*:*"
@@ -3433,6 +3586,9 @@
       "desafio": [
         "cpe:2.3:a:desafio_project:desafio:*:*:*:*:*:node.js:*:*"
       ],
+      "devalue": [
+        "cpe:2.3:a:svelte:devalue:*:*:*:*:*:node.js:*:*"
+      ],
       "devcert": [
         "cpe:2.3:a:devcert_project:devcert:*:*:*:*:*:node.js:*:*"
       ],
@@ -3502,6 +3658,9 @@
       ],
       "dot-prop": [
         "cpe:2.3:a:dot-prop_project:dot-prop:*:*:*:*:*:node.js:*:*"
+      ],
+      "dotenv": [
+        "cpe:2.3:a:dotenvx:dotenv:*:*:*:*:*:node.js:*:*"
       ],
       "dottie": [
         "cpe:2.3:a:dottie_project:dottie:*:*:*:*:*:node.js:*:*"
@@ -3751,11 +3910,17 @@
       "fleetctl": [
         "cpe:2.3:a:fleetdm:fleet:*:*:*:*:*:node.js:*:*"
       ],
+      "flowise": [
+        "cpe:2.3:a:flowiseai:flowise:*:*:*:*:*:*:*:*"
+      ],
       "fluture-node": [
         "cpe:2.3:a:fluture-node_project:fluture-node:*:*:*:*:*:node.js:*:*"
       ],
       "follow-redirects": [
         "cpe:2.3:a:follow-redirects:follow_redirects:*:*:*:*:*:node.js:*:*"
+      ],
+      "form-data": [
+        "cpe:2.3:a:form-data:form-data:*:*:*:*:*:node.js:*:*"
       ],
       "forms": [
         "cpe:2.3:a:forms_project:forms:*:*:*:*:*:node.js:*:*"
@@ -3800,10 +3965,17 @@
         "cpe:2.3:a:gaoxuyan_project:gaoxuyan:*:*:*:*:*:*:*:*"
       ],
       "gatsby-plugin-mdx": [
+        "cpe:2.3:a:gatsbyjs:gatsby-plugin-mdx:*:*:*:*:*:node.js:*:*",
         "cpe:2.3:a:gatsbyjs:gatsby:*:*:*:*:*:node.js:*:*"
+      ],
+      "gatsby-plugin-sharp": [
+        "cpe:2.3:a:gatsbyjs:gatsby-plugin-sharp:*:*:*:*:*:node.js:*:*"
       ],
       "gatsby-source-wordpress": [
         "cpe:2.3:a:gatsbyjs:gatsby-source-wordpress:*:*:*:*:*:node.js:*:*"
+      ],
+      "gatsby-transformer-remark": [
+        "cpe:2.3:a:gatsbyjs:gatsby-transformer-remark:*:*:*:*:*:node.js:*:*"
       ],
       "gedi": [
         "cpe:2.3:a:gedi_project:gedi:*:*:*:*:*:node.js:*:*"
@@ -3849,6 +4021,9 @@
       ],
       "git-branch-selector": [
         "cpe:2.3:a:christianalares:git_branch_selector:*:*:*:*:*:node.js:*:*"
+      ],
+      "git-commiters": [
+        "cpe:2.3:a:riceball:git-commiters:*:*:*:*:*:node.js:*:*"
       ],
       "git-dummy-commit": [
         "cpe:2.3:a:git-dummy-commit_project:git-dummy-commit:*:*:*:*:*:node.js:*:*"
@@ -3906,6 +4081,9 @@
       ],
       "got-fetch": [
         "cpe:2.3:a:alexghr:got-fetch:*:*:*:*:*:node.js:*:*"
+      ],
+      "grammy": [
+        "cpe:2.3:a:grammy:grammy:*:*:*:*:*:node.js:*:*"
       ],
       "grapesjs": [
         "cpe:2.3:a:grapesjs:grapesjs:*:*:*:*:*:node.js:*:*"
@@ -4022,6 +4200,9 @@
       ],
       "hello.js": [
         "cpe:2.3:a:hello.js_project:hello.js:*:*:*:*:*:node.js:*:*"
+      ],
+      "helmet": [
+        "cpe:2.3:a:helmetjs:helmet:*:*:*:*:*:node.js:*:*"
       ],
       "herbivore": [
         "cpe:2.3:a:herbivore_project:herbivore:*:*:*:*:*:node.js:*:*"
@@ -4256,6 +4437,9 @@
       ],
       "jn_jj_server": [
         "cpe:2.3:a:jn_jj_server_project:jn_jj_server:*:*:*:*:*:node.js:*:*"
+      ],
+      "joi": [
+        "cpe:2.3:a:hapi:joi:*:*:*:*:*:node.js:*:*"
       ],
       "jointjs": [
         "cpe:2.3:a:client:jointjs:*:*:*:*:*:node.js:*:*"
@@ -4709,6 +4893,9 @@
       "mfrserver": [
         "cpe:2.3:a:mfrserver_project:mfrserver:*:*:*:*:*:node.js:*:*"
       ],
+      "mhy": [
+        "cpe:2.3:a:wintercounter:mhy:*:*:*:*:*:node.js:*:*"
+      ],
       "micromatch": [
         "cpe:2.3:a:jonschlinkert:micromatch:*:*:*:*:*:node.js:*:*"
       ],
@@ -4725,6 +4912,7 @@
         "cpe:2.3:a:cloudflare:miniflare:*:*:*:*:*:node.js:*:*"
       ],
       "minimatch": [
+        "cpe:2.3:a:isaacs:minimatch:*:*:*:*:*:node.js:*:*",
         "cpe:2.3:a:minimatch_project:minimatch:*:*:*:*:*:node.js:*:*"
       ],
       "mixin-deep": [
@@ -4758,7 +4946,8 @@
         "cpe:2.3:a:mongo-express_project:mongo-express:*:*:*:*:*:node.js:*:*"
       ],
       "mongodb-client-encryption": [
-        "cpe:2.3:a:mongodb:libmongocrypt:*:*:*:*:*:node.js:*:*"
+        "cpe:2.3:a:mongodb:libmongocrypt:*:*:*:*:*:node.js:*:*",
+        "cpe:2.3:a:mongodb:mongodb_client_encryption:*:*:*:*:*:node.js:*:*"
       ],
       "mongodb-instance": [
         "cpe:2.3:a:mongodb-instance_project:mongodb-instance:*:*:*:*:*:node.js:*:*"
@@ -4792,6 +4981,9 @@
       ],
       "mppx": [
         "cpe:2.3:a:wevm:mppx:*:*:*:*:*:node.js:*:*"
+      ],
+      "mpregular": [
+        "cpe:2.3:a:regularjs:mpregular:*:*:*:*:*:node.js:*:*"
       ],
       "mqtt-packet": [
         "cpe:2.3:a:mqtt-packet_project:mqtt-packet:*:*:*:*:*:node.js:*:*"
@@ -4922,6 +5114,9 @@
       "no-case": [
         "cpe:2.3:a:no-case_project:no-case:*:*:*:*:*:node.js:*:*"
       ],
+      "nock": [
+        "cpe:2.3:a:nock:nock:*:*:*:*:*:node.js:*:*"
+      ],
       "node-air-sdk": [
         "cpe:2.3:a:node-air-sdk_project:node-air-sdk:*:*:*:*:*:node.js:*:*"
       ],
@@ -4939,6 +5134,9 @@
       ],
       "node-cli": [
         "cpe:2.3:a:node-cli_project:node-cli:*:*:*:*:*:node.js:*:*"
+      ],
+      "node-cube": [
+        "cpe:2.3:a:node-cube:node-cube:*:*:*:*:*:node.js:*:*"
       ],
       "node-df": [
         "cpe:2.3:a:node-df_project:node-df:*:*:*:*:*:node.js:*:*"
@@ -5196,6 +5394,9 @@
       ],
       "operadriver": [
         "cpe:2.3:a:cnpmjs:operadriver:*:*:*:*:*:node.js:*:*"
+      ],
+      "ora": [
+        "cpe:2.3:a:sindresorhus:ora:*:*:*:*:*:node.js:*:*"
       ],
       "orejime": [
         "cpe:2.3:a:boscop:orejime:*:*:*:*:*:node.js:*:*"
@@ -5459,6 +5660,9 @@
       "quickserver": [
         "cpe:2.3:a:quickserver_project:quickserver:*:*:*:*:*:node.js:*:*"
       ],
+      "quill": [
+        "cpe:2.3:a:slab:quill:*:*:*:*:*:node.js:*:*"
+      ],
       "quill-mention": [
         "cpe:2.3:a:quill-mention:quill_mention:*:*:*:*:*:node.js:*:*"
       ],
@@ -5558,6 +5762,9 @@
       "robot-js": [
         "cpe:2.3:a:getrobot:robot-js:*:*:*:*:*:node.js:*:*"
       ],
+      "rollbar": [
+        "cpe:2.3:a:rollbar:rollbar:*:*:*:*:*:node.js:*:*"
+      ],
       "rollup": [
         "cpe:2.3:a:rollupjs:rollup:*:*:*:*:*:node.js:*:*"
       ],
@@ -5584,6 +5791,9 @@
       ],
       "rwsdk": [
         "cpe:2.3:a:redwoodjs:redwoodsdk:*:*:*:*:*:*:*:*"
+      ],
+      "rxjs": [
+        "cpe:2.3:a:reactivex:rxjs:*:*:*:*:*:node.js:*:*"
       ],
       "s3-uploader": [
         "cpe:2.3:a:s3-uploader_project:s3-uploader:*:*:*:*:*:node.js:*:*"
@@ -5615,6 +5825,9 @@
       "sanitize-html": [
         "cpe:2.3:a:apostrophecms:sanitize-html:*:*:*:*:*:node.js:*:*",
         "cpe:2.3:a:punkave:sanitize-html:*:*:*:*:*:node.js:*:*"
+      ],
+      "sassdoc-extras": [
+        "cpe:2.3:a:sassdoc:sassdoc-extras:*:*:*:*:*:node.js:*:*"
       ],
       "save-server": [
         "cpe:2.3:a:save-server_project:save-server:*:*:*:*:*:node.js:*:*"
@@ -5779,6 +5992,9 @@
       "shout": [
         "cpe:2.3:a:shout_project:shout:*:*:*:*:*:node.js:*:*"
       ],
+      "showdown": [
+        "cpe:2.3:a:showdownjs:showdown:*:*:*:*:*:node.js:*:*"
+      ],
       "sigstore": [
         "cpe:2.3:a:sigstore:sigstore:*:*:*:*:*:node.js:*:*"
       ],
@@ -5848,6 +6064,9 @@
       ],
       "split-html-to-chars": [
         "cpe:2.3:a:split-html-to-chars_project:split-html-to-chars:*:*:*:*:*:node.js:*:*"
+      ],
+      "spmrc": [
+        "cpe:2.3:a:spmjs:spmrc:*:*:*:*:*:node.js:*:*"
       ],
       "spritesheet-js": [
         "cpe:2.3:a:spritesheet-js_project:spritesheet-js:*:*:*:*:*:node.js:*:*"
@@ -5942,11 +6161,17 @@
       "string-kit": [
         "cpe:2.3:a:string_kit_project:string_kit:*:*:*:*:*:node.js:*:*"
       ],
+      "string-math": [
+        "cpe:2.3:a:devrafalko:string-math:*:*:*:*:*:node.js:*:*"
+      ],
       "striptags": [
         "cpe:2.3:a:striptags_project:striptags:*:*:*:*:*:node.js:*:*"
       ],
       "summit": [
         "cpe:2.3:a:summit_project:summit:*:*:*:*:*:node.js:*:*"
+      ],
+      "suneditor": [
+        "cpe:2.3:a:suneditor:suneditor:*:*:*:*:*:node.js:*:*"
       ],
       "superagent": [
         "cpe:2.3:a:superagent_project:superagent:*:*:*:*:*:node.js:*:*"
@@ -6074,6 +6299,9 @@
       "trailing-slash": [
         "cpe:2.3:a:trailing-slash_project:trailing-slash:*:*:*:*:*:node.js:*:*"
       ],
+      "translate": [
+        "cpe:2.3:a:francisco:translate:*:*:*:*:*:node.js:*:*"
+      ],
       "transpile": [
         "cpe:2.3:a:transpile_project:transpile:*:*:*:*:*:node.js:*:*"
       ],
@@ -6098,7 +6326,13 @@
       "ts-process-promises": [
         "cpe:2.3:a:ts-process-promises_project:ts-process-promises:*:*:*:*:*:node.js:*:*"
       ],
+      "ts-tree": [
+        "cpe:2.3:a:mbovel:ts-tree:*:*:*:*:*:wordpress:*:*"
+      ],
       "tsup": [
+        "cpe:2.3:a:egoist:tsup:*:*:*:*:*:node.js:*:*"
+      ],
+      "tsup/": [
         "cpe:2.3:a:egoist:tsup:*:*:*:*:*:node.js:*:*"
       ],
       "turbo-stream": [
@@ -6218,10 +6452,14 @@
       "vega-functions": [
         "cpe:2.3:a:vega-functions_project:vega-functions:*:*:*:*:*:node.js:*:*"
       ],
+      "vega-selections": [
+        "cpe:2.3:a:vega_project:vega:*:*:*:*:*:node.js:*:*"
+      ],
       "velocityjs": [
         "cpe:2.3:a:shepherdwind:velocity.js:*:*:*:*:*:node.js:*:*"
       ],
       "vercel": [
+        "cpe:2.3:a:vercel:vercel:*:*:*:*:*:*:*:*",
         "cpe:2.3:a:vercel:vercel:*:*:*:*:*:node.js:*:*"
       ],
       "vite": [
@@ -6235,6 +6473,9 @@
       ],
       "vmd": [
         "cpe:2.3:a:vmd_project:vmd:*:*:*:*:*:node.js:*:*"
+      ],
+      "vue-i18n": [
+        "cpe:2.3:a:intlify:vue-i18n:*:*:*:*:*:node.js:*:*"
       ],
       "vuelidate": [
         "cpe:2.3:a:vuelidate_project:vuelidate:*:*:*:*:*:*:*:*",
@@ -6257,6 +6498,9 @@
       ],
       "weather.swlyons": [
         "cpe:2.3:a:weather.swlyons_project:weather.swlyons:*:*:*:*:*:node.js:*:*"
+      ],
+      "web3-core-method": [
+        "cpe:2.3:a:web3js:web3-core-method:*:*:*:*:*:node.js:*:*"
       ],
       "webcrack": [
         "cpe:2.3:a:j4k0xb:webcrack:*:*:*:*:*:node.js:*:*"
@@ -6333,6 +6577,9 @@
       "windows-seleniumjar-mirror": [
         "cpe:2.3:a:windows-seleniumjar-mirror_project:windows-seleniumjar-mirror:*:*:*:*:*:node.js:*:*"
       ],
+      "winston": [
+        "cpe:2.3:a:winstonjs:winston:*:*:*:*:*:node.js:*:*"
+      ],
       "wintiwebdev": [
         "cpe:2.3:a:wintiwebdev_project:wintiwebdev:*:*:*:*:*:node.js:*:*"
       ],
@@ -6375,6 +6622,9 @@
       ],
       "yaml": [
         "cpe:2.3:a:eemeli:yaml:*:*:*:*:*:node.js:*:*"
+      ],
+      "yargs": [
+        "cpe:2.3:a:yargs:yargs:*:*:*:*:*:node.js:*:*"
       ],
       "yargs-parser": [
         "cpe:2.3:a:yargs:yargs-parser:*:*:*:*:*:node.js:*:*"
@@ -6515,8 +6765,14 @@
       "Pillow": [
         "cpe:2.3:a:python:pillow:*:*:*:*:*:*:*:*"
       ],
+      "PraisonAI": [
+        "cpe:2.3:a:praison:praisonai:*:*:*:*:*:*:*:*"
+      ],
       "PyAMF": [
         "cpe:2.3:a:pyamf:pyamf:*:*:*:*:*:*:*:*"
+      ],
+      "PyJWT": [
+        "cpe:2.3:a:pyjwt_project:pyjwt:*:*:*:*:*:*:*:*"
       ],
       "PyPDF2": [
         "cpe:2.3:a:pypdf2_project:pypdf2:*:*:*:*:*:*:*:*"
@@ -6557,6 +6813,9 @@
       "apache-airflow-providers-cncf-kubernetes": [
         "cpe:2.3:a:apache:apache-airflow-providers-cncf-kubernetes:*:*:*:*:*:*:*:*"
       ],
+      "apache-airflow-providers-fab": [
+        "cpe:2.3:a:apache:apache-airflow-providers-fab:*:*:*:*:*:*:*:*"
+      ],
       "api-res-py": [
         "cpe:2.3:a:api-res-py_project:api-res-py:*:*:*:*:*:python:*:*"
       ],
@@ -6581,6 +6840,21 @@
       "azure-core": [
         "cpe:2.3:a:microsoft:azure_core_shared_client_library:*:*:*:*:*:python:*:*"
       ],
+      "azure-keyvault-administration": [
+        "cpe:2.3:a:microsoft:azure_key_vault_administration:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-certificates": [
+        "cpe:2.3:a:microsoft:azure_key_vault_certificates:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-keys": [
+        "cpe:2.3:a:microsoft:azure_key_vault_keys:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-secrets": [
+        "cpe:2.3:a:microsoft:azure_key_vault_secrets:*:*:*:*:*:python:*:*"
+      ],
+      "azure-keyvault-securitydomain": [
+        "cpe:2.3:a:microsoft:azure_key_vault_security_domain:*:*:*:*:*:python:*:*"
+      ],
       "b2sdk": [
         "cpe:2.3:a:backblaze:b2-sdk-python:*:*:*:*:*:*:*:*"
       ],
@@ -6601,6 +6875,9 @@
       ],
       "briefcase": [
         "cpe:2.3:a:beeware:briefcase:*:*:*:*:*:python:*:*"
+      ],
+      "brotlicffi": [
+        "cpe:2.3:a:python-hyper:brotlicffi:*:*:*:*:*:python:*:*"
       ],
       "case-utils": [
         "cpe:2.3:a:lfprojects:case_python_utilities:*:*:*:*:*:python:*:*"
@@ -6684,6 +6961,9 @@
       "dbt-common": [
         "cpe:2.3:a:getdbt:dbt-common:*:*:*:*:*:*:*:*"
       ],
+      "dbt-core": [
+        "cpe:2.3:a:getdbt:dbt-core:*:*:*:*:*:python:*:*"
+      ],
       "decorator": [
         "cpe:2.3:a:python:decorator:*:*:*:*:*:*:*:*"
       ],
@@ -6726,6 +7006,9 @@
       "eth-account": [
         "cpe:2.3:a:ethereum:eth-account:*:*:*:*:*:python:*:*"
       ],
+      "ethyca-fides": [
+        "cpe:2.3:a:ethyca:fides:*:*:*:*:*:*:*:*"
+      ],
       "exotel": [
         "cpe:2.3:a:exotel_project:exotel:*:*:*:*:*:python:*:*"
       ],
@@ -6755,6 +7038,9 @@
       ],
       "global-workqueue": [
         "cpe:2.3:a:global-workqueue_project:global-workqueue:*:*:*:*:*:python:*:*"
+      ],
+      "gpustack": [
+        "cpe:2.3:a:gpustack:gpustack:*:*:*:*:*:*:*:*"
       ],
       "gradio": [
         "cpe:2.3:a:gradio_project:gradio:*:*:*:*:*:python:*:*"
@@ -6790,6 +7076,9 @@
       "idna": [
         "cpe:2.3:a:kjd:internationalized_domain_names_in_applications:*:*:*:*:*:python:*:*"
       ],
+      "intel-extension-for-tensorflow": [
+        "cpe:2.3:a:intel:extension_for_tensorflow:*:*:*:*:*:python:*:*"
+      ],
       "intel-transfer-learning-tool": [
         "cpe:2.3:a:intel:transfer_learning_tool:*:*:*:*:*:python:*:*"
       ],
@@ -6798,6 +7087,9 @@
       ],
       "jupyterhub-systemdspawner": [
         "cpe:2.3:a:jupyterhub:systemdspawner:*:*:*:*:*:*:*:*"
+      ],
+      "jupyterlab": [
+        "cpe:2.3:a:jupyter:jupyterlab:*:*:*:*:*:*:*:*"
       ],
       "jw.util": [
         "cpe:2.3:a:python:jw.util:*:*:*:*:*:python:*:*"
@@ -6880,6 +7172,9 @@
       "mltable": [
         "cpe:2.3:a:microsoft:azure_machine_learning_software_development_kit:*:*:*:*:*:*:*:*"
       ],
+      "mopidy": [
+        "cpe:2.3:a:mopidy:mopidy:*:*:*:*:*:python:*:*"
+      ],
       "mpxj": [
         "cpe:2.3:a:mpxj:mpxj:*:*:*:*:*:python:*:*"
       ],
@@ -6922,6 +7217,12 @@
       "openlit": [
         "cpe:2.3:a:openlit:openlit_software_development_kit:*:*:*:*:*:python:*:*"
       ],
+      "openllm": [
+        "cpe:2.3:a:bentoml:openllm:*:*:*:*:*:python:*:*"
+      ],
+      "openml": [
+        "cpe:2.3:a:openml:openml:*:*:*:*:*:python:*:*"
+      ],
       "openpyxl": [
         "cpe:2.3:a:python:openpyxl:*:*:*:*:*:*:*:*"
       ],
@@ -6930,6 +7231,9 @@
       ],
       "openssl-encrypt": [
         "cpe:2.3:a:jahlives:openssl_encrypt:*:*:*:*:*:python:*:*"
+      ],
+      "orjson": [
+        "cpe:2.3:a:ijl:orjson:*:*:*:*:*:python:*:*"
       ],
       "ormar": [
         "cpe:2.3:a:collerek:ormar:*:*:*:*:*:python:*:*"
@@ -6945,6 +7249,9 @@
       ],
       "passeo": [
         "cpe:2.3:a:passeo_project:passeo:*:*:*:*:*:python:*:*"
+      ],
+      "pdf-oxide": [
+        "cpe:2.3:a:oxide:pdf_oxide:*:*:*:*:*:python:*:*"
       ],
       "pdm": [
         "cpe:2.3:a:frostming:pdm:*:*:*:*:*:python:*:*"
@@ -7042,11 +7349,15 @@
       "pymetasploit3": [
         "cpe:2.3:a:danmcinerney:pymetasploit3:*:*:*:*:*:*:*:*"
       ],
+      "pymongo": [
+        "cpe:2.3:a:mongodb:python_driver:*:*:*:*:*:mongodb:*:*"
+      ],
       "pyo": [
         "cpe:2.3:a:pyo_project:pyo:*:*:*:*:*:*:*:*"
       ],
       "pypdf": [
-        "cpe:2.3:a:pypdf_project:pypdf:*:*:*:*:*:*:*:*"
+        "cpe:2.3:a:py-pdf:pypdf:*:*:*:*:*:python:*:*",
+        "cpe:2.3:a:py-pdf:pypdf:*:*:*:*:python:*:*:*"
       ],
       "pypiserver": [
         "cpe:2.3:a:python:pypiserver:*:*:*:*:*:*:*:*"
@@ -7150,8 +7461,20 @@
       "slashify": [
         "cpe:2.3:a:google:slashify:*:*:*:*:*:node.js:*:*"
       ],
+      "snowflake": [
+        "cpe:2.3:a:snowflake:python_api:*:*:*:*:*:*:*:*"
+      ],
       "snowflake-connector-python": [
         "cpe:2.3:a:snowflake:snowflake_connector:*:*:*:*:*:python:*:*"
+      ],
+      "snowflake-ml-python": [
+        "cpe:2.3:a:snowflake:snowflake_ml:*:*:*:*:*:python:*:*"
+      ],
+      "snowflake-snowpark-python": [
+        "cpe:2.3:a:snowflake:snowpark:*:*:*:*:*:python:*:*"
+      ],
+      "snowflake-sqlalchemy": [
+        "cpe:2.3:a:snowflake:sqlalchemy:*:*:*:*:*:python:*:*"
       ],
       "sockeye": [
         "cpe:2.3:a:amazon:sockeye:*:*:*:*:*:python:*:*"
@@ -7198,6 +7521,9 @@
       "tuf": [
         "cpe:2.3:a:linuxfoundation:the_update_framework:*:*:*:*:*:python:*:*"
       ],
+      "tweepy": [
+        "cpe:2.3:a:tweepy:tweepy:*:*:*:*:*:python:*:*"
+      ],
       "uamqp": [
         "cpe:2.3:a:microsoft:azure_uamqp:*:*:*:*:*:python:*:*"
       ],
@@ -7221,6 +7547,9 @@
       ],
       "vault-cli": [
         "cpe:2.3:a:vault-cli_project:vault-cli:*:*:*:*:*:python:*:*"
+      ],
+      "virtualenv": [
+        "cpe:2.3:a:virtualenv:virtualenv:*:*:*:*:*:*:*:*"
       ],
       "vyper": [
         "cpe:2.3:a:vyperlang:vyper:*:*:*:*:*:python:*:*"
@@ -7265,6 +7594,9 @@
       ],
       "activesupport": [
         "cpe:2.3:a:activesupport_project:activesupport:*:*:*:*:*:ruby:*:*"
+      ],
+      "addressable": [
+        "cpe:2.3:a:addressable_project:addressable:*:*:*:*:*:ruby:*:*"
       ],
       "arvados": [
         "cpe:2.3:a:arvados:arvados:*:*:*:*:*:ruby:*:*"
@@ -7799,6 +8131,9 @@
       "anchor-lang": [
         "cpe:2.3:a:anchor-lang:anchor:*:*:*:*:*:rust:*:*"
       ],
+      "anode": [
+        "cpe:2.3:a:obsidiandynamics:anode:*:*:*:*:*:rust:*:*"
+      ],
       "anymap": [
         "cpe:2.3:a:anymap_project:anymap:*:*:*:*:*:rust:*:*"
       ],
@@ -7821,6 +8156,7 @@
         "cpe:2.3:a:array-tools_project:array-tools:*:*:*:*:*:rust:*:*"
       ],
       "ash": [
+        "cpe:2.3:a:ash-rs:ash:*:*:*:*:*:rust:*:*",
         "cpe:2.3:a:ash_project:ash:*:*:*:*:*:rust:*:*"
       ],
       "asn1_der": [
@@ -7855,6 +8191,15 @@
       ],
       "axum-core": [
         "cpe:2.3:a:axum-core_project:axum-core:*:*:*:*:*:rust:*:*"
+      ],
+      "azure_security_keyvault_certificates": [
+        "cpe:2.3:a:microsoft:azure_key_vault_certificates:*:*:*:*:*:rust:*:*"
+      ],
+      "azure_security_keyvault_keys": [
+        "cpe:2.3:a:microsoft:azure_key_vault_keys:*:*:*:*:*:rust:*:*"
+      ],
+      "azure_security_keyvault_secrets": [
+        "cpe:2.3:a:microsoft:azure_key_vault_secrets:*:*:*:*:*:rust:*:*"
       ],
       "bam": [
         "cpe:2.3:a:bam_project:bam:*:*:*:*:*:rust:*:*"
@@ -7895,6 +8240,9 @@
       "bronzedb-protocol": [
         "cpe:2.3:a:bronzedb-protocol_project:bronzedb-protocol:*:*:*:*:*:rust:*:*"
       ],
+      "buffered-reader": [
+        "cpe:2.3:a:sequoia-pgp:buffered-reader:*:*:*:*:*:rust:*:*"
+      ],
       "buffoon": [
         "cpe:2.3:a:buffoon_project:buffoon:*:*:*:*:*:rust:*:*"
       ],
@@ -7921,6 +8269,9 @@
       ],
       "capnp": [
         "cpe:2.3:a:capnproto:capnp:*:*:*:*:*:rust:*:*"
+      ],
+      "cargo": [
+        "cpe:2.3:a:rust-lang:cargo:*:*:*:*:*:rust:*:*"
       ],
       "cbox": [
         "cpe:2.3:a:cbox_project:cbox:*:*:*:*:*:rust:*:*"
@@ -7954,6 +8305,9 @@
       ],
       "coreutils": [
         "cpe:2.3:a:uutils:coreutils:*:*:*:*:*:rust:*:*"
+      ],
+      "cosmwasm-std": [
+        "cpe:2.3:a:cosmwasm:cosmwasm-std:*:*:*:*:*:rust:*:*"
       ],
       "cranelift-codegen": [
         "cpe:2.3:a:bytecodealliance:cranelift-codegen:*:*:*:*:*:rust:*:*"
@@ -8126,6 +8480,9 @@
       "mdbook": [
         "cpe:2.3:a:rust-lang:mdbook:*:*:*:*:*:rust:*:*"
       ],
+      "memory_pages": [
+        "cpe:2.3:a:fractalfir:memory_pages:*:*:*:*:*:rust:*:*"
+      ],
       "mermaid-text": [
         "cpe:2.3:a:leboiko:mermaid-text:*:*:*:*:*:rust:*:*"
       ],
@@ -8134,6 +8491,9 @@
       ],
       "metrics-util": [
         "cpe:2.3:a:metrics-util_project:metrics-util:*:*:*:*:*:rust:*:*"
+      ],
+      "mistralrs": [
+        "cpe:2.3:a:ericlbuehler:mistralrs:*:*:*:*:*:rust:*:*"
       ],
       "molecule": [
         "cpe:2.3:a:nervos:molecule:*:*:*:*:*:rust:*:*"
@@ -8249,6 +8609,9 @@
       "rkyv": [
         "cpe:2.3:a:rkyv_project:rkyv:*:*:*:*:*:rust:*:*"
       ],
+      "rosenpass": [
+        "cpe:2.3:a:rosenpass:rosenpass:*:*:*:*:*:rust:*:*"
+      ],
       "rsa": [
         "cpe:2.3:a:rustcrypto:rsa:*:*:*:*:*:rust:*:*"
       ],
@@ -8261,11 +8624,20 @@
       "rust-embed": [
         "cpe:2.3:a:rust-embed_project:rust-embed:*:*:*:*:*:rust:*:*"
       ],
+      "rustls": [
+        "cpe:2.3:a:rustls_project:rustls:*:*:*:*:*:*:*:*"
+      ],
       "salvo": [
         "cpe:2.3:a:salvo:salvo:*:*:*:*:*:rust:*:*"
       ],
       "scratchpad": [
         "cpe:2.3:a:scratchpad_project:scratchpad:*:*:*:*:*:rust:*:*"
+      ],
+      "sequoia-openpgp": [
+        "cpe:2.3:a:sequoia-pgp:sequoia-openpgp:*:*:*:*:*:rust:*:*"
+      ],
+      "serde-json-wasm": [
+        "cpe:2.3:a:cosmwasm:serde-json-wasm:*:*:*:*:*:rust:*:*"
       ],
       "serde_v8": [
         "cpe:2.3:a:deno:serde_v8:*:*:*:*:*:rust:*:*"
@@ -8293,6 +8665,9 @@
       ],
       "smallvec": [
         "cpe:2.3:a:servo:smallvec:*:*:*:*:*:rust:*:*"
+      ],
+      "snow": [
+        "cpe:2.3:a:mcginty:snow:*:*:*:*:*:rust:*:*"
       ],
       "spiral-rs": [
         "cpe:2.3:a:blyssprivacy:spiral-rs:*:*:*:*:*:rust:*:*"
@@ -8360,6 +8735,9 @@
       "traitobject": [
         "cpe:2.3:a:traitobject_project:traitobject:*:*:*:*:*:rust:*:*"
       ],
+      "transpose": [
+        "cpe:2.3:a:ejmahler:transpose:*:*:*:*:*:rust:*:*"
+      ],
       "tremor-script": [
         "cpe:2.3:a:linuxfoundation:tremor-script:*:*:*:*:*:rust:*:*"
       ],
@@ -8404,6 +8782,9 @@
       ],
       "wasmtime": [
         "cpe:2.3:a:bytecodealliance:wasmtime:*:*:*:*:*:rust:*:*"
+      ],
+      "wgp": [
+        "cpe:2.3:a:nugine:wgp:*:*:*:*:*:rust:*:*"
       ],
       "ws": [
         "cpe:2.3:a:ws-rs_project:ws-rs:*:*:*:*:*:rust:*:*"
@@ -8734,6 +9115,9 @@
       "adaptive-images": [
         "cpe:2.3:a:nevma:adaptive_images:*:*:*:*:*:wordpress:*:*"
       ],
+      "adbuddy-adblocker-detection": [
+        "cpe:2.3:a:netfunkdesign:adbuddy\\+_\\(adblocker_detection\\):*:*:*:*:*:wordpress:*:*"
+      ],
       "add-actions-and-filters": [
         "cpe:2.3:a:add_shortcodes_actions_and_filters_project:add_shortcodes_actions_and_filters:*:*:*:*:*:wordpress:*:*"
       ],
@@ -8882,11 +9266,15 @@
         "cpe:2.3:a:bestwebsoft:google_adsense:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:google_adsense_project:google_adsense:*:*:*:*:*:wordpress:*:*"
       ],
+      "adsensei-b30": [
+        "cpe:2.3:a:adsplugin:adsmonetizer:*:*:*:*:*:wordpress:*:*"
+      ],
       "advance-post-prefix": [
         "cpe:2.3:a:niceit:advance_post_prefix:*:*:*:*:*:wordpress:*:*"
       ],
       "advance-search": [
-        "cpe:2.3:a:advance_search_project:advance_search:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:advance_search_project:advance_search:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:mndpsingh287:advanced_search:*:*:*:*:*:wordpress:*:*"
       ],
       "advanced-access-manager": [
         "cpe:2.3:a:vasyltech:advanced_access_manager:*:*:*:*:*:wordpress:*:*"
@@ -9000,6 +9388,9 @@
       "affiliate-ads-builder-for-clickbank-products": [
         "cpe:2.3:a:clickbank:affiliate_ads_for_clickbank_products:*:*:*:*:*:wordpress:*:*"
       ],
+      "affiliate-links": [
+        "cpe:2.3:a:wecantrack:affiliate_links:*:*:*:*:*:wordpress:*:*"
+      ],
       "affiliate-toolkit-starter": [
         "cpe:2.3:a:servit:affiliate-toolkit:*:*:*:*:*:wordpress:*:*"
       ],
@@ -9032,6 +9423,9 @@
       ],
       "agp-font-awesome-collection": [
         "cpe:2.3:a:profosbox:agp_font_awesome_collection:*:*:*:*:*:wordpress:*:*"
+      ],
+      "ahathat": [
+        "cpe:2.3:a:mitchelllevy:ahathat:*:*:*:*:*:wordpress:*:*"
       ],
       "ai-assistant-by-10web": [
         "cpe:2.3:a:10web:ai_assistant:*:*:*:*:*:wordpress:*:*"
@@ -9459,6 +9853,9 @@
       "asf-allow-svg-files": [
         "cpe:2.3:a:allow_svg_files_project:allow_svg_files:*:*:*:*:*:wordpress:*:*"
       ],
+      "asgard": [
+        "cpe:2.3:a:outself:asgard_security_scanner:*:*:*:*:*:wordpress:*:*"
+      ],
       "asgaros-forum": [
         "cpe:2.3:a:asgaros:asgaros_forum:*:*:*:*:*:wordpress:*:*"
       ],
@@ -9629,6 +10026,9 @@
         "cpe:2.3:a:awesomesupport:awesome_support_wordpress_helpdesk_\\\u0026_support:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:getawesomesupport:awesome_support:*:*:*:*:*:wordpress:*:*"
       ],
+      "awesome-surveys": [
+        "cpe:2.3:a:willbrubaker:awesome_surveys:*:*:*:*:*:wordpress:*:*"
+      ],
       "awesome-weather": [
         "cpe:2.3:a:awesome_weather_widget_project:awesome_weather_widget:*:*:*:*:*:wordpress:*:*"
       ],
@@ -9734,6 +10134,9 @@
       ],
       "banner-effect-header": [
         "cpe:2.3:a:banner_effect_header_project:banner_effect_header:*:*:*:*:*:wordpress:*:*"
+      ],
+      "banner-garden": [
+        "cpe:2.3:a:karacsi_maci:banner_garden:*:*:*:*:*:wordpress:*:*"
       ],
       "banner-management-for-woocommerce": [
         "cpe:2.3:a:dotstore:woocommerce_category_banner_management:*:*:*:*:*:wordpress:*:*",
@@ -9994,7 +10397,8 @@
         "cpe:2.3:a:wordpress:blogger_importer:*:*:*:*:*:wordpress:*:*"
       ],
       "blogintroduction-wordpress-plugin": [
-        "cpe:2.3:a:kimhuebel:blog_introduction:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:kimhuebel:blog_introduction:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:kimhuebel:blogintroduction-wordpress-plugin:*:*:*:*:*:wordpress:*:*"
       ],
       "blogmentor": [
         "cpe:2.3:a:auburnforest:blogmentor:*:*:*:*:*:wordpress:*:*"
@@ -10007,6 +10411,9 @@
       ],
       "blue-admin": [
         "cpe:2.3:a:blue-admin_project:blue-admin:*:*:*:*:*:wordpress:*:*"
+      ],
+      "blue-triad-ezanalytics": [
+        "cpe:2.3:a:jbahlquist:blue_triad_ezanalytics:*:*:*:*:*:wordpress:*:*"
       ],
       "bluet-keywords-tooltip-generator": [
         "cpe:2.3:a:tooltipy:tooltipy:*:*:*:*:*:wordpress:*:*"
@@ -10043,6 +10450,9 @@
       ],
       "bonus-for-woo": [
         "cpe:2.3:a:computy:bonus_for_woo:*:*:*:*:*:wordpress:*:*"
+      ],
+      "book-a-room": [
+        "cpe:2.3:a:heightslibrary:book_a_room:*:*:*:*:*:wordpress:*:*"
       ],
       "book-appointment-online": [
         "cpe:2.3:a:oz-plugin:book_appointment_online:*:*:*:*:*:wordpress:*:*"
@@ -10265,6 +10675,9 @@
       "bulk-image-resizer": [
         "cpe:2.3:a:giuliopanda:bulk_images_optimizer:*:*:*:*:*:wordpress:*:*"
       ],
+      "bulk-me-now": [
+        "cpe:2.3:a:ombu:bulk_me_now\\!:*:*:*:*:*:wordpress:*:*"
+      ],
       "bulk-noindex-nofollow-toolkit-by-mad-fish": [
         "cpe:2.3:a:madfishdigital:bulk_noindex_\\\u0026_nofollow_toolkit:*:*:*:*:*:wordpress:*:*"
       ],
@@ -10285,6 +10698,9 @@
       ],
       "business": [
         "cpe:2.3:a:snilesh:business:*:*:*:*:*:wordpress:*:*"
+      ],
+      "business-card-by-esterox-100": [
+        "cpe:2.3:a:esterox:business_card:*:*:*:*:*:wordpress:*:*"
       ],
       "business-directory-plugin": [
         "cpe:2.3:a:businessdirectoryplugin:business_directory:*:*:*:*:*:wordpress:*:*",
@@ -10460,6 +10876,9 @@
       "captcha": [
         "cpe:2.3:a:bestwebsoft:captcha:*:*:*:*:*:wordpress:*:*"
       ],
+      "captcha-bank": [
+        "cpe:2.3:a:tech-banker:captcha_bank:*:*:*:*:*:wordpress:*:*"
+      ],
       "captchinoo-captcha-for-login-form-protection": [
         "cpe:2.3:a:wp-buy:captchinoo:*:*:*:*:*:wordpress:*:*"
       ],
@@ -10473,7 +10892,8 @@
         "cpe:2.3:a:vinojcardoza:ajax_post_search:*:*:*:*:*:wordpress:*:*"
       ],
       "cardoza-facebook-like-box": [
-        "cpe:2.3:a:facebook_like_box_project:facebook_like_box:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:facebook_like_box_project:facebook_like_box:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:johnnash1975:easy_social_like_box_popup_sidebar_widget:*:*:*:*:*:wordpress:*:*"
       ],
       "cardoza-wordpress-poll": [
         "cpe:2.3:a:cardozatechnologies:wordpress_poll:*:*:*:*:*:wordpress:*:*",
@@ -10850,6 +11270,9 @@
         "cpe:2.3:a:code_snippets:code_snippets:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:codesnippets:code_snippets:*:*:*:*:*:wordpress:*:*"
       ],
+      "code-snippets-cpt": [
+        "cpe:2.3:a:jtsternberg:code_snippets_cpt:*:*:*:*:*:wordpress:*:*"
+      ],
       "code-snippets-extended": [
         "cpe:2.3:a:code_snippets_extended_project:code_snippets_extended:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:codesnippets:code_snippets:*:*:*:*:*:wordpress:*:*"
@@ -10875,6 +11298,9 @@
       ],
       "colibri-page-builder": [
         "cpe:2.3:a:extendthemes:colibri_page_builder:*:*:*:*:*:wordpress:*:*"
+      ],
+      "collapsing-archives": [
+        "cpe:2.3:a:robfelty:collapsing_archives:*:*:*:*:*:wordpress:*:*"
       ],
       "collectchat": [
         "cpe:2.3:a:micro.company:collect.chat:*:*:*:*:*:wordpress:*:*"
@@ -11129,6 +11555,9 @@
       "contact-list": [
         "cpe:2.3:a:tammersoft:contact_list:*:*:*:*:*:wordpress:*:*"
       ],
+      "contact-us-by-lord-linus": [
+        "cpe:2.3:a:lordlinus:contact_us:*:*:*:*:*:wordpress:*:*"
+      ],
       "contact-us-page-contact-people": [
         "cpe:2.3:a:a3rev:contact_us_page_-_contact_people:*:*:*:*:*:wordpress:*:*"
       ],
@@ -11298,6 +11727,9 @@
       ],
       "countdown-builder": [
         "cpe:2.3:a:edmonsoft:countdown_builder:*:*:*:*:*:wordpress:*:*"
+      ],
+      "countdown-timer-block": [
+        "cpe:2.3:a:flickdevs:countdown_timer_for_wordpress_block_editor:*:*:*:*:*:wordpress:*:*"
       ],
       "countdown-timer-for-elementor": [
         "cpe:2.3:a:flickdevs:countdown_timer_for_elementor:*:*:*:*:*:wordpress:*:*"
@@ -11503,6 +11935,9 @@
         "cpe:2.3:a:bestwebsoft:custom_admin:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:bestwebsoft:custom_admin_page:*:*:*:*:*:wordpress:*:*"
       ],
+      "custom-author-base": [
+        "cpe:2.3:a:jfarthing:custom_author_base:*:*:*:*:*:wordpress:*:*"
+      ],
       "custom-banners": [
         "cpe:2.3:a:goldplugins:custom_banners:*:*:*:*:*:wordpress:*:*"
       ],
@@ -11578,6 +12013,9 @@
       ],
       "custom-options-plus": [
         "cpe:2.3:a:leocaseiro:custom_options_plus:*:*:*:*:*:wordpress:*:*"
+      ],
+      "custom-order-statuses-for-woocommerce": [
+        "cpe:2.3:a:nuggethon:custom_order_status_manager_for_woocommerce:*:*:*:*:*:wordpress:*:*"
       ],
       "custom-permalinks": [
         "cpe:2.3:a:samiahmedsiddiqui:custom_permalinks:*:*:*:*:*:wordpress:*:*"
@@ -11810,6 +12248,9 @@
       "demon-image-annotation": [
         "cpe:2.3:a:superwhite:demon_image_annotation:*:*:*:*:*:wordpress:*:*"
       ],
+      "dental-optimizer-patient-generator-app": [
+        "cpe:2.3:a:healthygrid:dental_optimizer_patient_generator_app:*:*:*:*:*:wordpress:*:*"
+      ],
       "deny-all-firewall": [
         "cpe:2.3:a:deny_all_firewall_project:deny_all_firewall:*:*:*:*:*:wordpress:*:*"
       ],
@@ -11956,6 +12397,9 @@
       "donorbox-donation-form": [
         "cpe:2.3:a:donorbox:donorbox:*:*:*:*:*:wordpress:*:*"
       ],
+      "dont-muck-my-markup": [
+        "cpe:2.3:a:martynchamberlin:dont_muck_my_markup:*:*:*:*:*:wordpress:*:*"
+      ],
       "doofinder-for-woocommerce": [
         "cpe:2.3:a:doofinder:doofinder:*:*:*:*:*:wordpress:*:*"
       ],
@@ -11993,7 +12437,7 @@
         "cpe:2.3:a:download_zip_attachments_project:download_zip_attachments:*:*:*:*:*:wordpress:*:*"
       ],
       "drag-and-drop-multiple-file-upload-contact-form-7": [
-        "cpe:2.3:a:codedropz:drag_and_drop_multiple_file_upload_-_contact_form_7:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:codedropz:drag_and_drop_multiple_file_upload_-_contact_form_7:*:*:*:*:free:wordpress:*:*",
         "cpe:2.3:a:codedropz:drag_and_drop_multiple_file_upload_-_contact_form_7:*:*:*:*:pro:wordpress:*:*",
         "cpe:2.3:a:codedropz:drag_and_drop_multiple_file_upload_-_contact_form_7:*:*:*:*:standard:wordpress:*:*",
         "cpe:2.3:a:codedropz:drag_and_drop_multiple_file_upload_for_contact_form_7:*:*:*:*:free:wordpress:*:*"
@@ -12006,6 +12450,9 @@
       ],
       "drive-folder-embeder": [
         "cpe:2.3:a:azumbro:drive_folder_embedder:*:*:*:*:*:wordpress:*:*"
+      ],
+      "drm-protected-video-streaming": [
+        "cpe:2.3:a:s3bubble:s3player:*:*:*:*:*:wordpress:*:*"
       ],
       "droit-dark-mode": [
         "cpe:2.3:a:droitthemes:droit_dark_mode:*:*:*:*:*:wordpress:*:*"
@@ -12322,6 +12769,9 @@
       "ecpay-ecommerce-for-woocommerce": [
         "cpe:2.3:a:ecpay:ecpay_ecommerce_for_woocommerce:*:*:*:*:*:wordpress:*:*"
       ],
+      "ect-homepage-products": [
+        "cpe:2.3:a:etemplates:ect_home_page_products:*:*:*:*:*:wordpress:*:*"
+      ],
       "ecwid-shopping-cart": [
         "cpe:2.3:a:lightspeedhq:ecwid_ecommerce_shopping_cart:*:*:*:*:*:wordpress:*:*"
       ],
@@ -12345,7 +12795,8 @@
         "cpe:2.3:a:nicheaddons:education_addon:*:*:*:*:*:wordpress:*:*"
       ],
       "edwiser-bridge": [
-        "cpe:2.3:a:edwiser:bridge:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:edwiser:bridge:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:wisdmlabs:edwiser_bridge:*:*:*:*:*:wordpress:*:*"
       ],
       "eelv-newsletter": [
         "cpe:2.3:a:eelv_newsletter_project:eelv_newsletter:*:*:*:*:*:wordpress:*:*"
@@ -12590,7 +13041,8 @@
       ],
       "essential-blocks": [
         "cpe:2.3:a:wpdeveloper:essential_blocks:*:*:*:*:*:wordpress:*:*",
-        "cpe:2.3:a:wpdeveloper:essential_blocks:*:*:*:*:free:wordpress:*:*"
+        "cpe:2.3:a:wpdeveloper:essential_blocks:*:*:*:*:free:wordpress:*:*",
+        "cpe:2.3:a:wpdeveloper:essential_blocks:*:*:*:*:pro:wordpress:*:*"
       ],
       "essential-content-types": [
         "cpe:2.3:a:catchplugins:essential_content_types:*:*:*:*:*:wordpress:*:*"
@@ -13051,7 +13503,8 @@
         "cpe:2.3:a:mehanoid:flatpm:*:*:*:*:*:wordpress:*:*"
       ],
       "flattr": [
-        "cpe:2.3:a:fkrauthan:wp-mpdf:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:fkrauthan:wp-mpdf:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:flattr:flattr:*:*:*:*:*:wordpress:*:*"
       ],
       "flexi": [
         "cpe:2.3:a:odude:flexi:*:*:*:*:*:wordpress:*:*"
@@ -13083,6 +13536,9 @@
       ],
       "flipping-cards": [
         "cpe:2.3:a:info-d-74:flipping_cards:*:*:*:*:free:wordpress:*:*"
+      ],
+      "float-block": [
+        "cpe:2.3:a:computy:float_block:*:*:*:*:*:wordpress:*:*"
       ],
       "float-menu": [
         "cpe:2.3:a:wow-company:float_menu:*:*:*:*:*:wordpress:*:*"
@@ -13346,6 +13802,9 @@
       "full-customer": [
         "cpe:2.3:a:full:full_-_customer:*:*:*:*:*:wordpress:*:*"
       ],
+      "full-screen-page-background-image-slideshow": [
+        "cpe:2.3:a:mohsinrasool:full_screen_\\(page\\)_background_image_slideshow:*:*:*:*:*:wordpress:*:*"
+      ],
       "full-site-editing": [
         "cpe:2.3:a:automattic:wordpress.com_editing_toolkit:*:*:*:*:*:wordpress:*:*"
       ],
@@ -13482,6 +13941,9 @@
       "gdpr-framework": [
         "cpe:2.3:a:data443:gdpr_framework:*:*:*:*:*:wordpress:*:*"
       ],
+      "gearside-developer-dashboard": [
+        "cpe:2.3:a:gearside:gearside_developer_dashboard:*:*:*:*:*:wordpress:*:*"
+      ],
       "gecka-terms-thumbnails": [
         "cpe:2.3:a:gecka:terms_thumbnails:*:*:*:*:*:wordpress:*:*"
       ],
@@ -13490,6 +13952,9 @@
       ],
       "generate-pdf-using-contact-form-7": [
         "cpe:2.3:a:zealousweb:generate_pdf_using_contact_form_7:*:*:*:*:*:wordpress:*:*"
+      ],
+      "generateblocks": [
+        "cpe:2.3:a:generatepress:generateblocks:*:*:*:*:free:wordpress:*:*"
       ],
       "generatepress-premium": [
         "cpe:2.3:a:generatepress:generatepress:*:*:*:*:premium:wordpress:*:*"
@@ -13696,6 +14161,9 @@
       "google-cse": [
         "cpe:2.3:a:erikeng:google_cse:*:*:*:*:*:wordpress:*:*"
       ],
+      "google-distance-calculator": [
+        "cpe:2.3:a:webtamarin:mk_google_directions:*:*:*:*:*:wordpress:*:*"
+      ],
       "google-document-embedder": [
         "cpe:2.3:a:google_doc_embedder:google_doc_embedder:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:google_doc_embedder_project:google_doc_embedder:*:*:*:*:*:wordpress:*:*"
@@ -13873,6 +14341,9 @@
       "gtmetrix-for-wordpress": [
         "cpe:2.3:a:gtmetrix:gtmetrix:*:*:*:*:*:wordpress:*:*"
       ],
+      "gtpayment-donation": [
+        "cpe:2.3:a:harryhe:gtpayment_donations:*:*:*:*:*:wordpress:*:*"
+      ],
       "gtranslate": [
         "cpe:2.3:a:gtranslate:gtranslate:*:*:*:*:enterprise:wordpress:*:*",
         "cpe:2.3:a:gtranslate:gtranslate:*:*:*:*:pro:wordpress:*:*",
@@ -13970,6 +14441,9 @@
       ],
       "header-enhancement": [
         "cpe:2.3:a:catchplugins:header_enhancement:*:*:*:*:*:wordpress:*:*"
+      ],
+      "header-footer": [
+        "cpe:2.3:a:satollo:head\\,_footer\\,_and_post_injections:*:*:*:*:*:wordpress:*:*"
       ],
       "header-footer-code": [
         "cpe:2.3:a:ninjateam:header_footer_custom_code:*:*:*:*:*:wordpress:*:*"
@@ -14446,6 +14920,9 @@
       "inprosysmedia-likes-dislikes-post": [
         "cpe:2.3:a:erumfaham:likes_and_dislikes:*:*:*:*:*:wordpress:*:*"
       ],
+      "inquiry-cart": [
+        "cpe:2.3:a:ravster:inquiry_cart:*:*:*:*:*:wordpress:*:*"
+      ],
       "insert-estimated-reading-time": [
         "cpe:2.3:a:nigauri:insert_estimated_reading_time:*:*:*:*:*:wordpress:*:*"
       ],
@@ -14610,6 +15087,9 @@
       ],
       "iws-geo-form-fields": [
         "cpe:2.3:a:iws-geo-form-fields_project:iws-geo-form-fields:*:*:*:*:*:wordpress:*:*"
+      ],
+      "javo-core": [
+        "cpe:2.3:a:javothemes:javo_core:*:*:*:*:*:wordpress:*:*"
       ],
       "jayj-quicktag": [
         "cpe:2.3:a:jayj_quicktag_project:jayj_quicktag:*:*:*:*:*:wordpress:*:*"
@@ -14887,6 +15367,9 @@
       "kwayy-html-sitemap": [
         "cpe:2.3:a:kwayyinfotech:kwayy_html_sitemap:*:*:*:*:*:wordpress:*:*"
       ],
+      "l-squared-hub-wp-virtual-device": [
+        "cpe:2.3:a:lsquared:l_squared_hub:*:*:*:*:*:wordpress:*:*"
+      ],
       "labtools": [
         "cpe:2.3:a:creativityjuice:labtools:*:*:*:*:*:wordpress:*:*"
       ],
@@ -15046,6 +15529,9 @@
       "lh-password-changer": [
         "cpe:2.3:a:shawfactor:lh-password-changer:*:*:*:*:*:wordpress:*:*"
       ],
+      "library-bookshelves": [
+        "cpe:2.3:a:photonicgnostic:library_bookshelves:*:*:*:*:*:wordpress:*:*"
+      ],
       "library-viewer": [
         "cpe:2.3:a:pexlechris:library_viewer:*:*:*:*:*:wordpress:*:*"
       ],
@@ -15091,6 +15577,9 @@
       "limit-login-attempts": [
         "cpe:2.3:a:limit_login_attempts_project:limit_login_attempts:*:*:*:*:*:wordpress:*:*"
       ],
+      "limit-login-attempts-plus": [
+        "cpe:2.3:a:devfelixmoira:limit_login_attempts_plus:*:*:*:*:*:wordpress:*:*"
+      ],
       "limit-login-attempts-reloaded": [
         "cpe:2.3:a:limitloginattempts:limit_login_attempts_reloaded:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:miniorange:limit_login_attempts:*:*:*:*:*:wordpress:*:*"
@@ -15111,6 +15600,9 @@
       "link-optimizer-lite": [
         "cpe:2.3:a:link_optimizer_lite_project:link_optimizer_lite:*:*:*:*:*:wordpress:*:*"
       ],
+      "link-party": [
+        "cpe:2.3:a:evanliewer:illi_link_party\\!:*:*:*:*:*:wordpress:*:*"
+      ],
       "link-to-bible": [
         "cpe:2.3:a:bibleserver:link_to_bible:*:*:*:*:*:wordpress:*:*"
       ],
@@ -15123,6 +15615,9 @@
       ],
       "linker": [
         "cpe:2.3:a:pojo:linker:*:*:*:*:*:wordpress:*:*"
+      ],
+      "linkmyposts": [
+        "cpe:2.3:a:gunnettmd:linkmyposts:*:*:*:*:*:wordpress:*:*"
       ],
       "linkworth-wp-plugin": [
         "cpe:2.3:a:linkworth:linkworth:*:*:*:*:*:wordpress:*:*"
@@ -15443,6 +15938,9 @@
       "malinky-ajax-pagination": [
         "cpe:2.3:a:malinky:malinky-ajax-pagination:*:*:*:*:*:wordpress:*:*"
       ],
+      "mambo-joomla-importer": [
+        "cpe:2.3:a:misterpah:mambo_joomla_importer:*:*:*:*:*:wordpress:*:*"
+      ],
       "manage-notification-emails": [
         "cpe:2.3:a:freeamigos:manage_notification_e-mails:*:*:*:*:*:wordpress:*:*"
       ],
@@ -15500,6 +15998,12 @@
       ],
       "market-exporter": [
         "cpe:2.3:a:vanyukov:market_exporter:*:*:*:*:*:wordpress:*:*"
+      ],
+      "marketing-and-seo-booster": [
+        "cpe:2.3:a:secretlab:marketing_and_seo_booster:*:*:*:*:*:wordpress:*:*"
+      ],
+      "marketing-optimizer": [
+        "cpe:2.3:a:marketingoptimizer:marketing_optimizer:*:*:*:*:*:wordpress:*:*"
       ],
       "marketo-forms-and-tracking": [
         "cpe:2.3:a:hutchhouse:marketo_forms_and_tracking:*:*:*:*:*:wordpress:*:*"
@@ -15948,6 +16452,9 @@
       "mq-woocommerce-products-price-bulk-edit": [
         "cpe:2.3:a:mq-woocommerce-products-price-bulk-edit_project:mq-woocommerce-products-price-bulk-edit:*:*:*:*:*:wordpress:*:*"
       ],
+      "mrlegend-typedjs": [
+        "cpe:2.3:a:mrlegend1235:typed_js:*:*:*:*:*:wordpress:*:*"
+      ],
       "ms-registration": [
         "cpe:2.3:a:alphaefficiencyteam:custom_login_and_registration:*:*:*:*:*:wordpress:*:*"
       ],
@@ -16013,6 +16520,9 @@
       ],
       "music-player-for-elementor": [
         "cpe:2.3:a:smartwpress:music_player_for_elementor:*:*:*:*:*:wordpress:*:*"
+      ],
+      "music-request-manager": [
+        "cpe:2.3:a:scriptonite:music_request_manager:*:*:*:*:*:wordpress:*:*"
       ],
       "music-sheet-viewer": [
         "cpe:2.3:a:partitionnumerique:music_sheet_viewer:*:*:*:*:*:wordpress:*:*"
@@ -16090,6 +16600,9 @@
       ],
       "mycred": [
         "cpe:2.3:a:wpexperts:mycred:*:*:*:*:*:wordpress:*:*"
+      ],
+      "mycred-for-elementor": [
+        "cpe:2.3:a:mycred:mycred_elementor:*:*:*:*:*:wordpress:*:*"
       ],
       "mycryptocheckout": [
         "cpe:2.3:a:plainviewplugins:mycryptocheckout:*:*:*:*:*:wordpress:*:*"
@@ -16199,6 +16712,9 @@
       "news-kit-elementor-addons": [
         "cpe:2.3:a:blazethemes:news_kit_elementor_addons:*:*:*:*:*:wordpress:*:*"
       ],
+      "news-list": [
+        "cpe:2.3:a:mahinsha:newsticker:*:*:*:*:*:wordpress:*:*"
+      ],
       "newsletter": [
         "cpe:2.3:a:thenewsletterplugin:newsletter:*:*:*:*:*:wordpress:*:*"
       ],
@@ -16213,6 +16729,9 @@
       ],
       "newsletter-popup": [
         "cpe:2.3:a:mndpsingh287:newsletter_popup:*:*:*:*:*:wordpress:*:*"
+      ],
+      "newsletter2go": [
+        "cpe:2.3:a:newsletter2go:newsletter2go:*:*:*:*:*:wordpress:*:*"
       ],
       "newsletters-lite": [
         "cpe:2.3:a:tribulant:newsletters:*:*:*:*:*:wordpress:*:*",
@@ -16233,7 +16752,8 @@
       ],
       "nextend-facebook-connect": [
         "cpe:2.3:a:nextendweb:facebook_connect:*:*:*:*:*:wordpress:*:*",
-        "cpe:2.3:a:nextendweb:nextend_facebook_connect:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:nextendweb:nextend_facebook_connect:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:nextendweb:nextend_social_login:*:*:*:*:free:wordpress:*:*"
       ],
       "nextend-twitter-connect": [
         "cpe:2.3:a:nextendweb:nextend_twitter_connect:*:*:*:*:*:wordpress:*:*"
@@ -16272,6 +16792,9 @@
       ],
       "ninja-job-board": [
         "cpe:2.3:a:wpmanageninja:ninja_job_board:*:*:*:*:*:wordpress:*:*"
+      ],
+      "ninja-page-categories-and-tags": [
+        "cpe:2.3:a:ninja_pages_project:ninja_pages:*:*:*:*:*:wordpress:*:*"
       ],
       "ninja-tables": [
         "cpe:2.3:a:wpmanageninja:ninja_tables:*:*:*:*:*:wordpress:*:*"
@@ -16315,6 +16838,9 @@
       ],
       "nofollow-links": [
         "cpe:2.3:a:nofollow_links_project:nofollow_links:*:*:*:*:*:wordpress:*:*"
+      ],
+      "nokaut-offers-box": [
+        "cpe:2.3:a:nokautpl:nokaut_offers_box:*:*:*:*:*:wordpress:*:*"
       ],
       "nokia-mapsplaces": [
         "cpe:2.3:a:nokia_maps_\\\u0026_places_project:nokia_maps_\\\u0026_places:*:*:*:*:*:wordpress:*:*"
@@ -16364,6 +16890,9 @@
       ],
       "ns-woocommerce-watermark": [
         "cpe:2.3:a:nsthemes:ns_watermark_for_woocommerce:*:*:*:*:*:wordpress:*:*"
+      ],
+      "ntzantispam": [
+        "cpe:2.3:a:ionutstaicu:ntz_atispam:*:*:*:*:*:wordpress:*:*"
       ],
       "oauth-client": [
         "cpe:2.3:a:miniorange:oauth_2.0_client_for_sso:*:*:*:*:*:wordpress:*:*"
@@ -16923,6 +17452,9 @@
       "picture-gallery": [
         "cpe:2.3:a:videowhisper:picture_gallery:*:*:*:*:*:wordpress:*:*"
       ],
+      "pie-calendar": [
+        "cpe:2.3:a:jonathanjernigan:pie_calendar:*:*:*:*:*:wordpress:*:*"
+      ],
       "pie-forms-for-wp": [
         "cpe:2.3:a:pieforms:drag_\\\u0026_drop_builder:*:*:*:*:*:wordpress:*:*"
       ],
@@ -17027,6 +17559,9 @@
       ],
       "points-and-rewards-for-woocommerce": [
         "cpe:2.3:a:wpswings:points_and_rewards_for_woocommerce:*:*:*:*:*:wordpress:*:*"
+      ],
+      "policy-genius": [
+        "cpe:2.3:a:waelhassan:privacy_policy_genius:*:*:*:*:*:wordpress:*:*"
       ],
       "poll-maker": [
         "cpe:2.3:a:ays-pro:poll_maker:*:*:*:*:free:wordpress:*:*"
@@ -17228,6 +17763,9 @@
       ],
       "postaffiliatepro": [
         "cpe:2.3:a:qualityunit:post_affiliate_pro:*:*:*:*:*:wordpress:*:*"
+      ],
+      "postcasa": [
+        "cpe:2.3:a:miloco:postcasa_shortcode:*:*:*:*:*:wordpress:*:*"
       ],
       "postie": [
         "cpe:2.3:a:postieplugin:postie:*:*:*:*:*:wordpress:*:*"
@@ -17524,6 +18062,9 @@
       "pushbiz": [
         "cpe:2.3:a:csimplifyit:pushbiz:*:*:*:*:*:wordpress:*:*"
       ],
+      "pvn-auth-popup": [
+        "cpe:2.3:a:freebiesdownload:pvn_auth_popup:*:*:*:*:*:wordpress:*:*"
+      ],
       "pwa-for-wp": [
         "cpe:2.3:a:magazine3:pwa_for_wp_\\\u0026_amp:*:*:*:*:*:wordpress:*:*"
       ],
@@ -17712,6 +18253,9 @@
       ],
       "rays-grid": [
         "cpe:2.3:a:rays_grid_project:rays_grid:*:*:*:*:*:wordpress:*:*"
+      ],
+      "razorpay-payment-button": [
+        "cpe:2.3:a:razorpay:razorpay_payment_button:*:*:*:*:*:wordpress:*:*"
       ],
       "rb-internal-links": [
         "cpe:2.3:a:rb_internal_links_project:rb_internal_links:*:*:*:*:*:wordpress:*:*"
@@ -17957,6 +18501,9 @@
       "responsive-vector-maps": [
         "cpe:2.3:a:thinkupthemes:responsive_vector_maps:*:*:*:*:*:wordpress:*:*"
       ],
+      "responsive-video": [
+        "cpe:2.3:a:kirstyburgoine:responsive_video:*:*:*:*:*:wordpress:*:*"
+      ],
       "responsive-video-embed": [
         "cpe:2.3:a:lepileppanen:responsive_video_embed:*:*:*:*:*:wordpress:*:*"
       ],
@@ -17971,6 +18518,9 @@
       ],
       "restaurant-reservations": [
         "cpe:2.3:a:fivestarplugins:five_star_restaurant_reservations:*:*:*:*:*:wordpress:*:*"
+      ],
+      "restaurant-solutions-checklist": [
+        "cpe:2.3:a:josephlopreste:restaurant_solutions_-_checklist:*:*:*:*:*:wordpress:*:*"
       ],
       "restrict-content": [
         "cpe:2.3:a:liquidweb:restrict_content:*:*:*:*:*:wordpress:*:*"
@@ -18215,6 +18765,9 @@
       "schreikasten": [
         "cpe:2.3:a:schreikasten_project:schreikasten:*:*:*:*:*:wordpress:*:*"
       ],
+      "scottcart": [
+        "cpe:2.3:a:wpplugin:scottcart:*:*:*:*:*:wordpress:*:*"
+      ],
       "scoutnet-kalender": [
         "cpe:2.3:a:scoutnet:kalender:*:*:*:*:*:wordpress:*:*"
       ],
@@ -18337,6 +18890,9 @@
       "sender": [
         "cpe:2.3:a:bestwebsoft:sender:*:*:*:*:*:wordpress:*:*"
       ],
+      "sender-net-automated-emails": [
+        "cpe:2.3:a:sender:sender:*:*:*:*:*:wordpress:*:*"
+      ],
       "sendgrid-email-delivery-simplified": [
         "cpe:2.3:a:sendgrid:sendgrid:*:*:*:*:*:wordpress:*:*"
       ],
@@ -18398,6 +18954,9 @@
       "sermon-browser": [
         "cpe:2.3:a:sermon_browser_project:sermon_browser:*:*:*:*:*:wordpress:*:*"
       ],
+      "sermonaudio-widgets": [
+        "cpe:2.3:a:sermonaudio:sermonaudio_widgets:*:*:*:*:*:wordpress:*:*"
+      ],
       "sermone-online-sermons-management": [
         "cpe:2.3:a:bearthemes:sermon\\'e_-_sermons_online:*:*:*:*:*:wordpress:*:*"
       ],
@@ -18426,6 +18985,9 @@
       "sharable-password-protected-posts": [
         "cpe:2.3:a:fabiantodt:private_post_share:*:*:*:*:*:wordpress:*:*"
       ],
+      "share-button": [
+        "cpe:2.3:a:maxfoundry:social_share_buttons:*:*:*:*:*:wordpress:*:*"
+      ],
       "share-buttons": [
         "cpe:2.3:a:artlosk:share_buttons:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:artlosk:social_share_buttons:*:*:*:*:*:wordpress:*:*"
@@ -18444,6 +19006,9 @@
       ],
       "shared-files": [
         "cpe:2.3:a:tammersoft:shared_files:*:*:*:*:*:wordpress:*:*"
+      ],
+      "sharethis-share-buttons": [
+        "cpe:2.3:a:sharethis:sharethis_share_buttons:*:*:*:*:*:wordpress:*:*"
       ],
       "shariff": [
         "cpe:2.3:a:datenverwurstungszentrale:shariff_wrapper:*:*:*:*:*:wordpress:*:*"
@@ -18480,6 +19045,9 @@
       ],
       "shortcode-addons": [
         "cpe:2.3:a:oxilab:shortcode_addons:*:*:*:*:*:wordpress:*:*"
+      ],
+      "shortcode-cleaner-lite": [
+        "cpe:2.3:a:jozoor:shortcode_cleaner_lite:*:*:*:*:*:wordpress:*:*"
       ],
       "shortcode-factory": [
         "cpe:2.3:a:wpmadeasy:shortcode_factory:*:*:*:*:*:wordpress:*:*"
@@ -18747,6 +19315,9 @@
       "simple-mobile-url-redirect": [
         "cpe:2.3:a:ozette:simple_mobile_url_redirect:*:*:*:*:*:wordpress:*:*"
       ],
+      "simple-nav-archives": [
+        "cpe:2.3:a:philipwalton:simple_nav_archives:*:*:*:*:*:wordpress:*:*"
+      ],
       "simple-page-access-restriction": [
         "cpe:2.3:a:pluginsandsnippets:simple_page_access_restriction:*:*:*:*:*:wordpress:*:*"
       ],
@@ -18860,11 +19431,18 @@
       "simple-video-embedder": [
         "cpe:2.3:a:simple_video_embedder_project:simple_video_embedder:*:*:*:*:*:wordpress:*:*"
       ],
+      "simple-video-management-system": [
+        "cpe:2.3:a:maximize:simple_video_management_system:*:*:*:*:*:wordpress:*:*"
+      ],
       "simple-yearly-archive": [
         "cpe:2.3:a:simple_yearly_archive_project:simple_yearly_archive:*:*:*:*:*:wordpress:*:*"
       ],
       "simple-youtube-responsive": [
         "cpe:2.3:a:simple_youtube_responsive_project:simple_youtube_responsive:*:*:*:*:*:wordpress:*:*"
+      ],
+      "simplebooklet": [
+        "cpe:2.3:a:simplebooklet:simplebooklet:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:simplebooklet:simplebooklet_pdf_viewer_and_embedder:*:*:*:*:*:wordpress:*:*"
       ],
       "simplemap": [
         "cpe:2.3:a:simplemap-plugin:simplemap_store_locator:*:*:*:*:*:wordpress:*:*"
@@ -19274,6 +19852,9 @@
       "solidres": [
         "cpe:2.3:a:solidres:solidres:*:*:*:*:*:wordpress:*:*"
       ],
+      "soliloquy-lite": [
+        "cpe:2.3:a:soliloquywp:slider:*:*:*:*:*:wordpress:*:*"
+      ],
       "soundcloud-is-gold": [
         "cpe:2.3:a:mightymess:soundcloud_is_gold:*:*:*:*:*:wordpress:*:*"
       ],
@@ -19336,6 +19917,9 @@
       "spiffy-calendar": [
         "cpe:2.3:a:spiffyplugins:spiffy_calendar:*:*:*:*:*:wordpress:*:*"
       ],
+      "spiritual-gifts-survey": [
+        "cpe:2.3:a:mynamedia:spiritual_gifts_survey_\\(and_optional_s.h.a.p.e_survey\\):*:*:*:*:*:wordpress:*:*"
+      ],
       "splash-header": [
         "cpe:2.3:a:zeesweb:splash_header:*:*:*:*:*:wordpress:*:*"
       ],
@@ -19350,6 +19934,9 @@
       ],
       "spotbot": [
         "cpe:2.3:a:jakehelbig:spotbot:*:*:*:*:*:wordpress:*:*"
+      ],
+      "spotify-play-button": [
+        "cpe:2.3:a:wolfiezero:spotify_play_button:*:*:*:*:*:wordpress:*:*"
       ],
       "spotify-play-button-for-wordpress": [
         "cpe:2.3:a:followmedarling:spotify-play-button-for-wordpress:*:*:*:*:*:wordpress:*:*"
@@ -19412,6 +19999,9 @@
       "stars-rating": [
         "cpe:2.3:a:stars_rating_project:stars_rating:*:*:*:*:*:wordpress:*:*"
       ],
+      "stars-smtp-mailer": [
+        "cpe:2.3:a:myriadsolutionz:stars_smtp_mailer:*:*:*:*:*:wordpress:*:*"
+      ],
       "starter-templates": [
         "cpe:2.3:a:fancywp:starter_templates:*:*:*:*:*:wordpress:*:*"
       ],
@@ -19444,6 +20034,9 @@
       ],
       "sticky-popup": [
         "cpe:2.3:a:sticky_popup_project:sticky_popup:*:*:*:*:*:wordpress:*:*"
+      ],
+      "sticky-social-icons": [
+        "cpe:2.3:a:sanil:sticky_social_icons:*:*:*:*:*:wordpress:*:*"
       ],
       "stklcode-liveticker": [
         "cpe:2.3:a:stklcode:liveticker:*:*:*:*:*:wordpress:*:*"
@@ -19702,6 +20295,9 @@
       ],
       "tabs-responsive": [
         "cpe:2.3:a:wpshopmart:tabs_responsive:*:*:*:*:*:wordpress:*:*"
+      ],
+      "tabulate": [
+        "cpe:2.3:a:samwilson:tabulate:*:*:*:*:*:wordpress:*:*"
       ],
       "tagregator": [
         "cpe:2.3:a:tagregator_project:tagregator:*:*:*:*:*:wordpress:*:*"
@@ -20137,6 +20733,9 @@
       "ttv-easy-embed-player": [
         "cpe:2.3:a:streamweasels:twitch_player:*:*:*:*:*:wordpress:*:*"
       ],
+      "tube-video-ads-lite": [
+        "cpe:2.3:a:gualdoni:tube_video_ads_lite:*:*:*:*:*:wordpress:*:*"
+      ],
       "tubepress": [
         "cpe:2.3:a:tubepress:tubepress:*:*:*:*:*:wordpress:*:*"
       ],
@@ -20295,6 +20894,9 @@
         "cpe:2.3:a:ultimatemember:ultimate_member:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:ultimatemember:user_profile_\\\u0026_membership:*:*:*:*:*:wordpress:*:*"
       ],
+      "ultimate-noindex-nofollow-tool": [
+        "cpe:2.3:a:jonkemp:ultimate_noindex_nofollow_tool:*:*:*:*:*:wordpress:*:*"
+      ],
       "ultimate-noindex-nofollow-tool-ii": [
         "cpe:2.3:a:ultimate_noindex_nofollow_tool_ii_project:ultimate_noindex_nofollow_tool_ii:*:*:*:*:*:wordpress:*:*"
       ],
@@ -20341,6 +20943,9 @@
       ],
       "ultimate-woocommerce-auction-pro": [
         "cpe:2.3:a:auctionplugin:ultimate_wordpress_auction_plugin:*:*:*:*:pro:wordpress:*:*"
+      ],
+      "ultimate-wp-mail": [
+        "cpe:2.3:a:rustaurius:ultimate_wp_mail:*:*:*:*:*:wordpress:*:*"
       ],
       "ultimate-wp-query-search-filter": [
         "cpe:2.3:a:ultimate_wp_query_search_filter_project:ultimate_wp_query_search_filter:*:*:*:*:*:wordpress:*:*"
@@ -20429,6 +21034,9 @@
       ],
       "url-media-uploader": [
         "cpe:2.3:a:apprhyme:url_media_uploader:*:*:*:*:*:wordpress:*:*"
+      ],
+      "url-params": [
+        "cpe:2.3:a:jeremyshapiro:url_params:*:*:*:*:*:wordpress:*:*"
       ],
       "url-shortify": [
         "cpe:2.3:a:kaizencoders:url_shortify:*:*:*:*:*:wordpress:*:*"
@@ -20557,6 +21165,9 @@
       "vayu-blocks": [
         "cpe:2.3:a:themehunk:vayu_blocks:*:*:*:*:*:wordpress:*:*"
       ],
+      "vc-addons-by-bit14": [
+        "cpe:2.3:a:pagebuilderaddons:web_and_woocommerce_addons_for_wpbakery_builder:*:*:*:*:*:wordpress:*:*"
+      ],
       "vc-tabs": [
         "cpe:2.3:a:oxilab:responsive_tabs:*:*:*:*:*:wordpress:*:*"
       ],
@@ -20658,6 +21269,9 @@
       ],
       "visual-portfolio": [
         "cpe:2.3:a:visualportfolio:visual_portfolio\\,_photo_gallery_\\\u0026_post_grid:*:*:*:*:*:wordpress:*:*"
+      ],
+      "visual-sound": [
+        "cpe:2.3:a:freakingwildchild:visual_sound:*:*:*:*:*:wordpress:*:*"
       ],
       "visualcomposer": [
         "cpe:2.3:a:visualcomposer:visual_composer_website_builder:*:*:*:*:*:wordpress:*:*"
@@ -20829,6 +21443,9 @@
       "web-application-firewall": [
         "cpe:2.3:a:miniorange:web_application_firewall:*:*:*:*:*:wordpress:*:*"
       ],
+      "web-cam": [
+        "cpe:2.3:a:murtuzamakda52:web-cam:*:*:*:*:*:wordpress:*:*"
+      ],
       "web-directory-free": [
         "cpe:2.3:a:salephpscripts:web_directory_free:*:*:*:*:*:wordpress:*:*"
       ],
@@ -20893,6 +21510,9 @@
       ],
       "website-article-monetization-by-magenet": [
         "cpe:2.3:a:magenet:website_article_monetization:*:*:*:*:*:wordpress:*:*"
+      ],
+      "website-contact-form-with-file-upload": [
+        "cpe:2.3:a:najeebmedia:website_contact_form_with_file_upload:*:*:*:*:*:wordpress:*:*"
       ],
       "website-file-changes-monitor": [
         "cpe:2.3:a:melapress:melapress_file_monitor:*:*:*:*:*:wordpress:*:*"
@@ -20999,6 +21619,9 @@
       "widgets-on-pages": [
         "cpe:2.3:a:widgets-on-pages_project:widgets-on-pages:*:*:*:*:*:wordpress:*:*"
       ],
+      "widgets-reset": [
+        "cpe:2.3:a:justintadlock:widgets_reset:*:*:*:*:*:wordpress:*:*"
+      ],
       "winterlock": [
         "cpe:2.3:a:wp_system_log_project:wp_system_log:*:*:*:*:*:wordpress:*:*"
       ],
@@ -21006,7 +21629,11 @@
         "cpe:2.3:a:themeinprogress:wip_custom_login:*:*:*:*:*:wordpress:*:*"
       ],
       "wise-chat": [
-        "cpe:2.3:a:kaine:wise_chat:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:kaine:wise_chat:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:kainex:wise_chat:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wise-forms": [
+        "cpe:2.3:a:kainex:wise_forms:*:*:*:*:*:wordpress:*:*"
       ],
       "wiseagentleadform": [
         "cpe:2.3:a:wiseagent:wise_agent_capture_forms:*:*:*:*:*:wordpress:*:*"
@@ -21105,6 +21732,9 @@
       ],
       "woo-ecommerce-tracking-for-google-and-facebook": [
         "cpe:2.3:a:multidots:enhanced_ecommerce_google_analytics_for_woocommerce:*:*:*:*:*:wordpress:*:*"
+      ],
+      "woo-edit-templates": [
+        "cpe:2.3:a:ioannup:edit_woocommerce_templates:*:*:*:*:*:wordpress:*:*"
       ],
       "woo-esto": [
         "cpe:2.3:a:rebing:woocommerce_esto:*:*:*:*:*:wordpress:*:*"
@@ -21418,6 +22048,9 @@
       "wordpress-access-control": [
         "cpe:2.3:a:brandonwamboldt:wordpress_access_control:*:*:*:*:*:wordpress:*:*"
       ],
+      "wordpress-activity-o-meter": [
+        "cpe:2.3:a:erwinwolff:wordpress_activity-o-meter:*:*:*:*:*:wordpress:*:*"
+      ],
       "wordpress-backup-to-dropbox": [
         "cpe:2.3:a:wordpress_backup_to_dropbox_project:wordpress_backup_to_dropbox:*:*:*:*:*:wordpress:*:*"
       ],
@@ -21477,6 +22110,9 @@
       "wordpress-tooltips": [
         "cpe:2.3:a:tooltips:wordpress_tooltips:*:*:*:*:free:wordpress:*:*"
       ],
+      "wordpress-twitterbot": [
+        "cpe:2.3:a:corbyboy:marketing_twitter_bot:*:*:*:*:*:wordpress:*:*"
+      ],
       "wordpress-users": [
         "cpe:2.3:a:jonathonkemp:wordpress_users:*:*:*:*:*:wordpress:*:*"
       ],
@@ -21488,6 +22124,9 @@
       ],
       "wow-carousel-for-divi-lite": [
         "cpe:2.3:a:elegantthemes:divi_carousel:*:*:*:*:free:wordpress:*:*"
+      ],
+      "wow-entrance-effects-wee": [
+        "cpe:2.3:a:darkosxrc:wow_entrance_effects_\\(wee\\!\\):*:*:*:*:*:wordpress:*:*"
       ],
       "wow-moodboard-lite": [
         "cpe:2.3:a:wownmedia:wow_moodboard:*:*:*:*:lite:wordpress:*:*"
@@ -21511,6 +22150,9 @@
       "wp-accessibility-helper": [
         "cpe:2.3:a:volkov:wp_accessibility_helper:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-action-network": [
+        "cpe:2.3:a:actionnetwork:action_network:*:*:*:*:*:wordpress:*:*"
+      ],
       "wp-admin-logo-changer": [
         "cpe:2.3:a:wp_admin_logo_changer_project:wp_admin_logo_changer:*:*:*:*:*:wordpress:*:*"
       ],
@@ -21519,6 +22161,9 @@
       ],
       "wp-airbnb-review-slider": [
         "cpe:2.3:a:ljapps:wp_airbnb_review_slider:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-ajax-contact-form": [
+        "cpe:2.3:a:sportsdanka:wp_ajax_contact_form:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-all-export": [
         "cpe:2.3:a:soflyy:export_any_wordpress_data_to_xml\\/csv:*:*:*:*:*:wordpress:*:*",
@@ -21678,6 +22323,9 @@
       "wp-cleanfix": [
         "cpe:2.3:a:undolog:wp_cleanfix:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-click-info": [
+        "cpe:2.3:a:s-a:wp_click_info:*:*:*:*:*:wordpress:*:*"
+      ],
       "wp-client-logo-carousel": [
         "cpe:2.3:a:client_logo_carousel_project:client_logo_carousel:*:*:*:*:*:wordpress:*:*"
       ],
@@ -21711,6 +22359,9 @@
       ],
       "wp-concours": [
         "cpe:2.3:a:olyos:wp-concours:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-connect": [
+        "cpe:2.3:a:smyx:wp-connect:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-consultant": [
         "cpe:2.3:a:wp_consultant_project:wp_consultant:*:*:-:*:-:wordpress:*:*"
@@ -21853,6 +22504,9 @@
         "cpe:2.3:a:lesterchan:wp-downloadmanager:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:wp-downloadmanager_project:wp-downloadmanager:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-dream-carousel": [
+        "cpe:2.3:a:neoloki:wp_dream_carousel:*:*:*:*:wordpress:*:*:*"
+      ],
       "wp-ds-blog-map": [
         "cpe:2.3:a:wp_ds_blog_map_project:wp_ds_blog_map:*:*:*:*:*:wordpress:*:*"
       ],
@@ -21909,6 +22563,9 @@
       ],
       "wp-email-capture": [
         "cpe:2.3:a:winwar:wp_email_capture:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-email-newsletter": [
+        "cpe:2.3:a:megamindstechnologies:wordpress_email_newsletter:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-email-users": [
         "cpe:2.3:a:techspawn:wp-email-users:*:*:*:*:*:wordpress:*:*"
@@ -22044,6 +22701,9 @@
       "wp-gdpr-core": [
         "cpe:2.3:a:appsaloon:wp-gdpr:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-geshi-highlight": [
+        "cpe:2.3:a:jgehrcke:wp-geshi-highlight:*:*:*:*:*:wordpress:*:*"
+      ],
       "wp-githuber-md": [
         "cpe:2.3:a:terryl:wp_githuber_md:*:*:*:*:*:wordpress:*:*"
       ],
@@ -22136,6 +22796,9 @@
       ],
       "wp-image-slideshow": [
         "cpe:2.3:a:gopiplus:wp_image_slideshow:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-image-uploader": [
+        "cpe:2.3:a:ivanm:wp_image_uploader:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-image-zoooom": [
         "cpe:2.3:a:silkypress:wp_image_zoom:*:*:*:*:*:wordpress:*:*"
@@ -22303,6 +22966,9 @@
       "wp-media-library-categories": [
         "cpe:2.3:a:jeffrey-wp:media_library_categories:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-mediatagger": [
+        "cpe:2.3:a:phd38:wp_mediatagger:*:*:*:*:*:wordpress:*:*"
+      ],
       "wp-members": [
         "cpe:2.3:a:butlerblog:wp-members:*:*:*:*:*:wordpress:*:*"
       ],
@@ -22333,6 +22999,9 @@
       "wp-multi-store-locator": [
         "cpe:2.3:a:wpexperts:wp_multi_store_locator:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-multitasking": [
+        "cpe:2.3:a:ngothang:wp_multitasking:*:*:*:*:*:wordpress:*:*"
+      ],
       "wp-nested-pages": [
         "cpe:2.3:a:kylephillips:nested_pages:*:*:*:*:*:wordpress:*:*"
       ],
@@ -22344,6 +23013,9 @@
       ],
       "wp-olivecart": [
         "cpe:2.3:a:wp-olivecart_project:wp-olivecart:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-online-users-stats": [
+        "cpe:2.3:a:hk1993:wp_online_users_stats:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-open-graph": [
         "cpe:2.3:a:custom4web:wp_open_graph:*:*:*:*:*:wordpress:*:*"
@@ -22776,6 +23448,9 @@
       "wp-symposium-pro": [
         "cpe:2.3:a:wpsymposiumpro:wp_symposium_pro:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-syntax": [
+        "cpe:2.3:a:connections-pro:wp-syntax:*:*:*:*:*:wordpress:*:*"
+      ],
       "wp-t-wap": [
         "cpe:2.3:a:wp-t-wap_project:wp-t-wap:*:*:*:*:*:wordpress:*:*"
       ],
@@ -22820,6 +23495,9 @@
       ],
       "wp-timed-popup": [
         "cpe:2.3:a:timed_popup_project:timed_popup:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-tithely": [
+        "cpe:2.3:a:jordangillman:tithe.ly_giving_button:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-todo": [
         "cpe:2.3:a:delower:wp_to_do:*:*:*:*:*:wordpress:*:*"
@@ -23443,6 +24121,9 @@
       "z-url-preview": [
         "cpe:2.3:a:z-url_preview_project:z-url_preview:*:*:*:*:*:wordpress:*:*"
       ],
+      "zalomeni": [
+        "cpe:2.3:a:kybernaut:zalomeni:*:*:*:*:*:wordpress:*:*"
+      ],
       "zarinpal-paid-downloads": [
         "cpe:2.3:a:amini7:zarinpal_paid_download:*:*:*:*:*:wordpress:*:*"
       ],
@@ -23639,6 +24320,9 @@
       "chic-lite": [
         "cpe:2.3:a:rarathemes:chic:*:*:*:*:lite:wordpress:*:*"
       ],
+      "ciyashop": [
+        "cpe:2.3:a:potenzaglobalsolutions:ciyashop:*:*:*:*:*:wordpress:*:*"
+      ],
       "clean-retina": [
         "cpe:2.3:a:themehorse:clean_retina:*:*:*:*:free:wordpress:*:*"
       ],
@@ -23686,6 +24370,9 @@
       ],
       "drop": [
         "cpe:2.3:a:competethemes:drop:*:*:*:*:*:wordpress:*:*"
+      ],
+      "dwt-listing-2": [
+        "cpe:2.3:a:scriptsbundle:dwt_listing:*:*:*:*:*:wordpress:*:*"
       ],
       "education-zone": [
         "cpe:2.3:a:rarathemes:education_zone:*:*:*:*:*:wordpress:*:*"
@@ -23960,6 +24647,9 @@
       ],
       "travel-agency": [
         "cpe:2.3:a:rarathemes:travel_agency:*:*:*:*:*:wordpress:*:*"
+      ],
+      "traveler": [
+        "cpe:2.3:a:shinecommerce:traveler:*:*:*:*:*:wordpress:*:*"
       ],
       "tweaker5": [
         "cpe:2.3:a:arnoldgoodway:tweaker5:*:*:*:*:*:wordpress:*:*"

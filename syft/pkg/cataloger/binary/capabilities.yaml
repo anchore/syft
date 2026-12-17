@@ -121,6 +121,16 @@ catalogers:
             type: BinaryPkg
       - method: glob
         criteria:
+          - '**/libnode*.dylib'
+        packages:
+          - class: nodejs-binary-lib
+            name: node
+            purl: pkg:generic/node
+            cpes:
+              - cpe:2.3:a:nodejs:node.js:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
           - '**/busybox'
         packages:
           - class: busybox-binary
@@ -155,10 +165,10 @@ catalogers:
         packages:
           - class: perl-binary
             name: perl
-            purl: pkg:generic/perl
+            purl: pkg:cpan/perl
             cpes:
               - cpe:2.3:a:perl:perl:*:*:*:*:*:*:*:*
-            type: BinaryPkg
+            type: CpanPkg
       - method: glob
         criteria:
           - '**/composer*'

@@ -12,6 +12,23 @@ import (
 	"github.com/anchore/syft/syft/sbom"
 )
 
+func TestDefaultFileTaskFactoriesDescribeConstructedTasks(t *testing.T) {
+	cfg := DefaultCatalogingFactoryConfig()
+
+	for _, factory := range DefaultFileTaskFactories() {
+		t.Run(factory.Name(), func(t *testing.T) {
+			tsk := factory.Task(cfg)
+			assert.NotNil(t, tsk)
+			assert.Equal(t, factory.Name(), tsk.Name())
+
+			selector, ok := tsk.(Selector)
+			if assert.True(t, ok) {
+				assert.ElementsMatch(t, factory.Selectors(), selector.Selectors())
+			}
+		})
+	}
+}
+
 func Test_coordinatesForSelection(t *testing.T) {
 
 	tests := []struct {
@@ -40,19 +57,13 @@ func Test_coordinatesForSelection(t *testing.T) {
 				Relationships: []artifact.Relationship{
 					{
 						From: pkg.Package{},
-						To: file.Coordinates{
-							RealPath:     "path",
-							FileSystemID: "fs",
-						},
+						To:   file.NewCoordinates("path", "fs"),
 						Type: artifact.ContainsRelationship,
 					},
 				},
 			},
 			files: []file.Coordinates{
-				{
-					RealPath:     "path",
-					FileSystemID: "fs",
-				},
+				file.NewCoordinates("path", "fs"),
 			},
 			ok: true,
 		},
@@ -63,10 +74,7 @@ func Test_coordinatesForSelection(t *testing.T) {
 				Relationships: []artifact.Relationship{
 					{
 						From: pkg.Package{},
-						To: file.Coordinates{
-							RealPath:     "path",
-							FileSystemID: "fs",
-						},
+						To:   file.NewCoordinates("path", "fs"),
 						// wrong type
 						Type: artifact.DependencyOfRelationship,
 					},
@@ -82,10 +90,7 @@ func Test_coordinatesForSelection(t *testing.T) {
 				Relationships: []artifact.Relationship{
 					{
 						From: file.Coordinates{}, // wrong type
-						To: file.Coordinates{
-							RealPath:     "path",
-							FileSystemID: "fs",
-						},
+						To:   file.NewCoordinates("path", "fs"),
 						Type: artifact.ContainsRelationship,
 					},
 				},

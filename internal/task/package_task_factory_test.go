@@ -1,17 +1,75 @@
 package task
 
 import (
+	"bytes"
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wagoodman/go-progress"
 
+	"github.com/anchore/syft/internal/archive"
+	"github.com/anchore/syft/internal/sbomsync"
+	"github.com/anchore/syft/internal/testutils"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/cpe"
+	"github.com/anchore/syft/syft/event/monitor"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
+	"github.com/anchore/syft/syft/sbom"
 )
+
+func TestDefaultPackageTaskFactoriesDescribeConstructedTasks(t *testing.T) {
+	cfg := DefaultCatalogingFactoryConfig()
+
+	for _, factory := range DefaultPackageTaskFactories() {
+		t.Run(factory.Name(), func(t *testing.T) {
+			packageFactory, ok := factory.(PackageFactory)
+			require.True(t, ok)
+
+			lazy, ok := packageFactory.PackageCataloger(cfg).(*selectablePackageCataloger).cataloger.(*lazyPackageCataloger)
+			require.True(t, ok)
+			cataloger, err := lazy.construct()
+			require.NoError(t, err)
+			assert.Equal(t, factory.Name(), cataloger.Name())
+
+			tsk := factory.Task(cfg)
+			require.NotNil(t, tsk)
+			assert.Equal(t, factory.Name(), tsk.Name())
+
+			selector, ok := tsk.(Selector)
+			require.True(t, ok)
+			assert.ElementsMatch(t, factory.Selectors(), selector.Selectors())
+		})
+	}
+}
+
+func TestPackageFactoryTaskDoesNotConstructCataloger(t *testing.T) {
+	constructed := 0
+	factory := newPackageTaskFactory("test-cataloger", func(CatalogingFactoryConfig) pkg.Cataloger {
+		constructed++
+		return nil
+	})
+
+	tsk := factory.Task(DefaultCatalogingFactoryConfig())
+
+	require.NotNil(t, tsk)
+	assert.Equal(t, "test-cataloger", tsk.Name())
+	assert.Zero(t, constructed)
+}
+
+func TestPackageTaskErrorsOnNilCataloger(t *testing.T) {
+	factory := newPackageTaskFactory("nil-cataloger", func(CatalogingFactoryConfig) pkg.Cataloger {
+		return nil
+	})
+
+	err := RunTask(context.Background(), factory.Task(DefaultCatalogingFactoryConfig()), nil, sbomsync.NewBuilder(&sbom.SBOM{}), &monitor.TaskProgress{
+		Manual: progress.NewManual(-1),
+	})
+	require.ErrorContains(t, err, `package cataloger "nil-cataloger" factory returned a nil cataloger`)
+}
 
 func Test_hasAuthoritativeCPE(t *testing.T) {
 	tests := []struct {
@@ -64,8 +122,8 @@ func TestApplyCompliance(t *testing.T) {
 	p2 := pkg.Package{Name: "", Version: "1.0"}   // missing name
 	p3 := pkg.Package{Name: "pkg-3", Version: ""} // missing version
 	p4 := pkg.Package{Name: "pkg-4", Version: ""} // missing version
-	c1 := file.Coordinates{RealPath: "/coords/1"}
-	c2 := file.Coordinates{RealPath: "/coords/2"}
+	c1 := file.NewCoordinates("/coords/1", "")
+	c2 := file.NewCoordinates("/coords/2", "")
 
 	for _, p := range []*pkg.Package{&p1, &p2, &p3, &p4} {
 		p.SetID()
@@ -280,4 +338,29 @@ func TestApplyComplianceRules_DropAndStub(t *testing.T) {
 	// the package should be dropped due to missing name (drop action) and its version should be stubbed
 	assert.False(t, isCompliant)
 	assert.Equal(t, cataloging.UnknownStubValue, p.Version)
+}
+
+func Test_packageFileOwnershipRelationships_exactPathsWithinAnArchive(t *testing.T) {
+	// a wheel's RECORD is relative to site-packages: looked up from the wheel's root it finds the file, but
+	// only an exact path owns one, as at the scan root
+	data := testutils.Zip(t, map[string]string{"pip/__init__.py": "", "bin/tool": ""})
+	whl, err := archive.Extract(context.Background(), bytes.NewReader(data), file.NewCoordinates("/pip.whl", ""),
+		archive.NewLimiter(archive.Limits{MaxMemoryBytes: 1 << 20}), archive.NewExclusions(nil))
+	require.NoError(t, err)
+	t.Cleanup(whl.Cleanup)
+
+	found, err := whl.FilesByPath("pip/__init__.py")
+	require.NoError(t, err)
+	require.Len(t, found, 1, "a relative path still finds the file")
+
+	p := pkg.Package{Name: "pip", Metadata: pkg.PythonPackage{Files: []pkg.PythonFileRecord{{Path: "pip/__init__.py"}, {Path: "/bin/tool"}}}}
+	p.SetID()
+	rels, err := packageFileOwnershipRelationships(p, whl)
+	require.NoError(t, err)
+
+	var owned []string
+	for _, r := range rels {
+		owned = append(owned, r.To.(file.Coordinates).FullNestedPath())
+	}
+	assert.Equal(t, []string{"/pip.whl!/bin/tool"}, owned)
 }

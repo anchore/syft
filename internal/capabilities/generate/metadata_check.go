@@ -12,7 +12,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/anchore/syft/internal/capabilities"
+	internalcaps "github.com/anchore/syft/internal/capabilities"
 	"github.com/anchore/syft/internal/capabilities/internal"
 )
 
@@ -105,7 +105,7 @@ func extractTypeName(expr ast.Expr) string {
 
 // collectReferencedMetadataTypes walks through all catalogers and collects
 // all metadata types referenced in parser and cataloger-level metadata_types fields
-func collectReferencedMetadataTypes(doc *capabilities.Document) []string {
+func collectReferencedMetadataTypes(doc *internalcaps.Document) []string {
 	typeSet := make(map[string]bool)
 
 	for _, cataloger := range doc.Catalogers {
@@ -287,7 +287,7 @@ func parseAllPackageTypes(repoRoot string) ([]string, error) {
 
 // collectReferencedPackageTypes walks through all catalogers and collects
 // all package types referenced in parser and cataloger-level package_types fields
-func collectReferencedPackageTypes(doc *capabilities.Document) []string {
+func collectReferencedPackageTypes(doc *internalcaps.Document) []string {
 	typeSet := make(map[string]bool)
 
 	for _, cataloger := range doc.Catalogers {
