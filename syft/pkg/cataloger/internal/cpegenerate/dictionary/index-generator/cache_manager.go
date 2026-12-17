@@ -358,11 +358,12 @@ func (m *CacheManager) LoadAllProducts() ([]NVDProduct, error) {
 				continue
 			}
 
-			// compare lastModified timestamps to keep the newer one
+			// compare lastModified timestamps to keep the newer one. On a tie the monthly record wins over
+			// initial.json: it was fetched later, and NVD can add references without changing lastModified.
 			newMod, _ := parseNVDTimestamp(p.CPE.LastModified)
 			existingMod, _ := parseNVDTimestamp(existing.CPE.LastModified)
 
-			if newMod.After(existingMod) {
+			if !newMod.Before(existingMod) {
 				productMap[p.CPE.CPENameID] = p
 			}
 		}

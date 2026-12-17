@@ -7,10 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/sbomit/sbomit/pkg/resolve"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/sbomit/sbomit/pkg/resolve"
 
 	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/artifact"
