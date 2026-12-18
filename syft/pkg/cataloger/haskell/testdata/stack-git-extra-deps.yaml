@@ -1,0 +1,12 @@
+resolver: lts-18.28
+packages:
+  - .
+extra-deps:
+  - hspec-2.9.4@sha256:658a6a74d5a70c040edd6df2a12228c6d9e63082adaad1ed4d0438ad082a0ef3,1709
+  - git: https://github.com/haskellari/postgresql-libpq.git
+    commit: 890a0a16cf57dd401420fdc6c7d576fb696003bc
+  - github: commercialhaskell/stack
+    commit: e7b331f14bcffb8367cd58fbfc8b40ec7642100a
+    subdirs:
+      - stack
+  - stm-2.5.0.2@sha256:e4dc6473faaa75fbd7eccab4e3ee1d651d75bb0e49946ef0b8b751ccde771a55,2314
