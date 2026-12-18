@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: demo
+
+Files: *
+Copyright: 2026 Example
+License: This is free software, see below for the terms.
+ You can redistribute it and/or modify it under the terms of the GNU
+ General Public License as published by the Free Software Foundation.
+
+Files: debian/*
+Copyright: 2026 Example
+License: GPL-2+
