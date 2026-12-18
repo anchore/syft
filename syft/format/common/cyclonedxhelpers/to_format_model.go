@@ -81,11 +81,13 @@ func toFileComponents(artifacts sbom.Artifacts, entries map[file.Coordinates][]f
 
 		cdxHashes := digestsToHashes(artifacts.FileDigests[coordinate])
 		component := cyclonedx.Component{
-			BOMRef:     string(coordinate.ID()),
-			Type:       cyclonedx.ComponentTypeFile,
-			Name:       coordinate.LocalPath(),
-			Hashes:     &cdxHashes,
-			Properties: helpers.EncodeExecutableIdentifiers(artifacts.Executables[coordinate]),
+			BOMRef: string(coordinate.ID()),
+			Type:   cyclonedx.ComponentTypeFile,
+			Name:   coordinate.LocalPath(),
+			Hashes: &cdxHashes,
+		}
+		if executable, ok := artifacts.Executables[coordinate]; ok {
+			component.Properties = helpers.EncodeExecutable(executable)
 		}
 		if len(nested) > 0 {
 			component.Components = &nested

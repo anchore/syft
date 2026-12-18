@@ -483,29 +483,34 @@ func Test_useBomRefOverDerivedSyftArtifactID(t *testing.T) {
 
 }
 
-func Test_collectFiles_decodesExecutableIdentifiers(t *testing.T) {
+func Test_collectFiles_decodesExecutable(t *testing.T) {
+	executable := file.Executable{
+		Format:            file.ELF,
+		HasEntrypoint:     true,
+		ImportedLibraries: []string{"libc.so.6", "libm.so.6"},
+		ELFSecurityFeatures: &file.ELFSecurityFeatures{
+			StackCanary:        new(true),
+			NoExecutable:       true,
+			RelocationReadOnly: file.RelocationReadOnlyFull,
+		},
+		Identifiers: []file.ExecutableIdentifier{
+			{Kind: file.ELFGNUBuildID, Value: "0123456789abcdef0123456789abcdef01234567"},
+			{Kind: file.GoBuildID, Value: "abc/def/ghi/jkl"},
+		},
+	}
+
 	s := &sbom.SBOM{}
 	collectFiles([]cyclonedx.Component{
 		{
-			Type: cyclonedx.ComponentTypeFile,
-			Name: "/bin/app",
-			Properties: &[]cyclonedx.Property{
-				{Name: "syft:file:executable:identifiers:0:kind", Value: "elf-gnu-build-id"},
-				{Name: "syft:file:executable:identifiers:0:value", Value: "0123456789abcdef0123456789abcdef01234567"},
-				{Name: "syft:file:executable:identifiers:1:kind", Value: "go-build-id"},
-				{Name: "syft:file:executable:identifiers:1:value", Value: "abc/def/ghi/jkl"},
-			},
+			Type:       cyclonedx.ComponentTypeFile,
+			Name:       "/bin/app",
+			Properties: EncodeExecutable(executable),
 		},
 		{Type: cyclonedx.ComponentTypeFile, Name: "/etc/config"},
 	}, nil, s)
 
 	assert.Equal(t, map[file.Coordinates]file.Executable{
-		file.NewCoordinates("/bin/app", ""): {
-			Identifiers: []file.ExecutableIdentifier{
-				{Kind: file.ELFGNUBuildID, Value: "0123456789abcdef0123456789abcdef01234567"},
-				{Kind: file.GoBuildID, Value: "abc/def/ghi/jkl"},
-			},
-		},
+		file.NewCoordinates("/bin/app", ""): executable,
 	}, s.Artifacts.Executables)
 }
 

@@ -72,11 +72,11 @@ func collectFiles(components []cyclonedx.Component, container *file.Coordinates,
 				}
 				s.Artifacts.FileDigests[c] = digests
 			}
-			if ids := decodeExecutableIdentifiers(component.Properties); len(ids) > 0 {
+			if executable := decodeExecutable(component.Properties); executable != nil {
 				if s.Artifacts.Executables == nil {
 					s.Artifacts.Executables = map[file.Coordinates]file.Executable{}
 				}
-				s.Artifacts.Executables[c] = file.Executable{Identifiers: ids}
+				s.Artifacts.Executables[c] = *executable
 			}
 		}
 		if component.Components != nil {
