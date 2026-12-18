@@ -252,3 +252,27 @@ func Test_defaultCandidateAdditions_conan_expat(t *testing.T) {
 	products := findAdditionalProducts(defaultCandidateAdditions, pkg.ConanPkg, "expat")
 	assert.Contains(t, products, "libexpat")
 }
+
+func Test_defaultCandidateAdditions_binary_swipl(t *testing.T) {
+	vendors := findAdditionalVendors(defaultCandidateAdditions, pkg.BinaryPkg, "swipl", "")
+	assert.Contains(t, vendors, "swi-prolog")
+	assert.NotContains(t, vendors, "erlang")
+
+	products := findAdditionalProducts(defaultCandidateAdditions, pkg.BinaryPkg, "swipl")
+	assert.Contains(t, products, "swi-prolog")
+	assert.NotContains(t, products, "erlang/otp")
+
+	cpes := FromPackageAttributes(pkg.Package{
+		Name:    "swipl",
+		Version: "9.3.8",
+		Type:    pkg.BinaryPkg,
+	})
+	var rendered []string
+	for _, c := range cpes {
+		rendered = append(rendered, c.Attributes.BindToFmtString())
+	}
+	assert.Contains(t, rendered, "cpe:2.3:a:swi-prolog:swi-prolog:9.3.8:*:*:*:*:*:*:*")
+	for _, c := range rendered {
+		assert.NotContains(t, c, "erlang")
+	}
+}

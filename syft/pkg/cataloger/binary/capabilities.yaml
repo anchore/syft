@@ -421,7 +421,7 @@ catalogers:
             name: swipl
             purl: pkg:generic/swipl
             cpes:
-              - cpe:2.3:a:erlang:erlang/otp:*:*:*:*:*:*:*:*
+              - cpe:2.3:a:swi-prolog:swi-prolog:*:*:*:*:*:*:*:*
             type: BinaryPkg
       - method: glob
         criteria:
