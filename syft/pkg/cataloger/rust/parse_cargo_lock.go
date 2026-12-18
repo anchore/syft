@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/pelletier/go-toml"
+	"github.com/BurntSushi/toml"
 
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/internal/unknown"
@@ -24,14 +24,9 @@ type cargoLockFile struct {
 
 // parseCargoLock is a parser function for Cargo.lock contents, returning all rust cargo crates discovered.
 func parseCargoLock(_ context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
-	tree, err := toml.LoadReader(reader)
-	if err != nil {
-		return nil, nil, fmt.Errorf("unable to load Cargo.lock for parsing: %w", err)
-	}
-
+	// cargo reads Cargo.lock as TOML 1.1, which BurntSushi/toml supports
 	m := cargoLockFile{}
-	err = tree.Unmarshal(&m)
-	if err != nil {
+	if _, err := toml.NewDecoder(reader).Decode(&m); err != nil {
 		return nil, nil, fmt.Errorf("unable to parse Cargo.lock: %w", err)
 	}
 
