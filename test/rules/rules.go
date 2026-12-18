@@ -152,3 +152,30 @@ func noUnboundedELFParsers(m dsl.Matcher) {
 		Where(!(m.File().Name.Matches(`scan_binary\.go$`) && m.File().PkgPath.Matches(`/syft/pkg/cataloger/golang$`))).
 		Report("do not call buildinfo.Read/goversion.ReadExeFromReader directly; route through the bounded wrappers in the golang cataloger (readBuildInfo, getCryptoInformation), or gate the reader with elfutil.CheckSectionNameTable/elfutil.CheckAllSections first")
 }
+
+// nolint:unused
+func noFilepathOnLocationPaths(m dsl.Matcher) {
+	// location paths are always posix, whatever the host. On windows filepath reads them as host paths
+	// (backslash output, volume-aware IsAbs, Match letting * cross /), so a result built from one no
+	// longer matches anything in the resolver.
+	m.Import("github.com/anchore/syft/syft/file")
+
+	isLocation := func(m dsl.Matcher) bool {
+		return m["x"].Type.Is("file.Location") || m["x"].Type.Is("*file.Location") ||
+			m["x"].Type.Is("file.LocationData") || m["x"].Type.Is("*file.LocationData") ||
+			m["x"].Type.Is("file.LocationReadCloser") || m["x"].Type.Is("*file.LocationReadCloser") ||
+			m["x"].Type.Is("file.Coordinates") || m["x"].Type.Is("*file.Coordinates")
+	}
+
+	m.Match(
+		`filepath.$fn($*_, $x.RealPath, $*_)`,
+		`filepath.$fn($*_, $x.AccessPath, $*_)`,
+		`filepath.$fn($*_, $x.LocalPath(), $*_)`,
+		`filepath.$fn($*_, $x.Path(), $*_)`,
+		`filepath.$fn($*_, $x.FullNestedPath(), $*_)`,
+	).
+		// only the lexical funcs that path has a twin for. FromSlash stays legal, it is how a location
+		// path is turned into a host path on purpose.
+		Where(isLocation(m) && m["fn"].Text.Matches(`^(Base|Clean|Dir|Ext|IsAbs|Join|Match|Split)$`)).
+		Report("location paths are posix on every host; use path.$fn instead of filepath.$fn")
+}
