@@ -40,7 +40,8 @@ func ID(id string) (value string, exists bool) {
 func cleanLicenseID(id string) string {
 	id = strings.TrimSpace(id)
 	id = strings.ToLower(id)
-	return strings.ReplaceAll(id, "-", "")
+	id = strings.ReplaceAll(id, "-", "")
+	return strings.ReplaceAll(id, " ", "")
 }
 
 // LicenseInfo contains license ID and name

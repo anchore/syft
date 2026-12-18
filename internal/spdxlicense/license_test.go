@@ -52,6 +52,26 @@ func TestSPDXIDRecognition(t *testing.T) {
 			"CC-BY-NC-3.0-DE",
 			true,
 		},
+		{
+			"Apache 2.0",
+			"Apache-2.0",
+			true,
+		},
+		{
+			"apache 2",
+			"Apache-2.0",
+			true,
+		},
+		{
+			"GPL 2.0",
+			"GPL-2.0-only",
+			true,
+		},
+		{
+			"BSD 3 Clause",
+			"BSD-3-Clause",
+			true,
+		},
 		// the below few cases are NOT expected, however, seem unavoidable given the current approach
 		{
 			"spencer-86.0.0",
