@@ -121,6 +121,9 @@
       "github.com/google/nftables": [
         "cpe:2.3:a:google:nftables:*:*:*:*:*:go:*:*"
       ],
+      "github.com/google/osv-scalibr": [
+        "cpe:2.3:a:google:osv-scalibr:*:*:*:*:*:go:*:*"
+      ],
       "github.com/gookit/goutil": [
         "cpe:2.3:a:go_util_project:go_util:*:*:*:*:*:go:*:*"
       ],
@@ -141,6 +144,12 @@
       ],
       "github.com/jackc/pgx/v5": [
         "cpe:2.3:a:jackc:pgx:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/juju/utils/v3": [
+        "cpe:2.3:a:canonical:juju\\/utils:*:*:*:*:*:go:*:*"
+      ],
+      "github.com/juju/utils/v4": [
+        "cpe:2.3:a:canonical:juju\\/utils:*:*:*:*:*:go:*:*"
       ],
       "github.com/jumpserver/koko/pkg/koko": [
         "cpe:2.3:a:fit2cloud:koko:*:*:*:*:*:go:*:*"
@@ -429,6 +438,9 @@
       ],
       "audit2db": [
         "cpe:2.3:a:jenkins:audit_to_database:*:*:*:*:*:jenkins:*:*"
+      ],
+      "authorize-project": [
+        "cpe:2.3:a:jenkins:authorize_project:*:*:*:*:*:jenkins:*:*"
       ],
       "autocomplete-parameter": [
         "cpe:2.3:a:jenkins:autocomplete_parameter:*:*:*:*:*:jenkins:*:*"
@@ -891,6 +903,9 @@
       "docker": [
         "cpe:2.3:a:jenkins:docker:*:*:*:*:*:jenkins:*:*"
       ],
+      "docker-build-step": [
+        "cpe:2.3:a:jenkins:docker-build-step:*:*:*:*:*:jenkins:*:*"
+      ],
       "docker-commons": [
         "cpe:2.3:a:jenkins:docker_commons:*:*:*:*:*:jenkins:*:*"
       ],
@@ -948,6 +963,9 @@
       ],
       "eggplant-runner": [
         "cpe:2.3:a:jenkins:eggplant_runner:*:*:*:*:*:jenkins:*:*"
+      ],
+      "eiffel-broadcaster": [
+        "cpe:2.3:a:jenkins:eiffel_broadcaster:*:*:*:*:*:jenkins:*:*"
       ],
       "elastest": [
         "cpe:2.3:a:jenkins:elastest:*:*:*:*:*:jenkins:*:*"
@@ -1101,6 +1119,9 @@
       "git-server": [
         "cpe:2.3:a:jenkins:git_server:*:*:*:*:*:jenkins:*:*"
       ],
+      "gitbucket": [
+        "cpe:2.3:a:jenkins:gitbucket:*:*:*:*:*:jenkins:*:*"
+      ],
       "gitea": [
         "cpe:2.3:a:gitea:gitea:*:*:*:*:*:-:*:*",
         "cpe:2.3:a:gitea:gitea:*:*:*:*:*:jenkins:*:*"
@@ -1138,7 +1159,8 @@
         "cpe:2.3:a:jenkins:gitlab:*:*:*:*:*:jenkins:*:*"
       ],
       "global-build-stats": [
-        "cpe:2.3:a:jenkins:global-build-stats:*:*:*:*:*:jenkins:*:*"
+        "cpe:2.3:a:jenkins:global-build-stats:*:*:*:*:*:jenkins:*:*",
+        "cpe:2.3:a:jenkins:global_build_stats:*:*:*:*:*:jenkins:*:*"
       ],
       "global-post-script": [
         "cpe:2.3:a:jenkins:global_post_script:*:*:*:*:*:jenkins:*:*"
@@ -1358,6 +1380,9 @@
       ],
       "koji": [
         "cpe:2.3:a:jenkins:koji:*:*:*:*:*:jenkins:*:*"
+      ],
+      "kryptowire": [
+        "cpe:2.3:a:jenkins:kryptowire:*:*:*:*:*:jenkins:*:*"
       ],
       "kubernetes": [
         "cpe:2.3:a:jenkins:kubernetes:*:*:*:*:*:jenkins:*:*"
@@ -1587,6 +1612,9 @@
       "openstack-cloud": [
         "cpe:2.3:a:jenkins:openstack_cloud:*:*:*:*:*:jenkins:*:*"
       ],
+      "opentelemetry": [
+        "cpe:2.3:a:jenkins:opentelemetry:*:*:*:*:*:jenkins:*:*"
+      ],
       "opsgenie": [
         "cpe:2.3:a:jenkins:opsgenie:*:*:*:*:*:jenkins:*:*"
       ],
@@ -1802,6 +1830,9 @@
       "repo": [
         "cpe:2.3:a:jenkins:repo:*:*:*:*:*:jenkins:*:*"
       ],
+      "report-info": [
+        "cpe:2.3:a:jenkins:report_info:*:*:*:*:*:jenkins:*:*"
+      ],
       "reportportal": [
         "cpe:2.3:a:jenkins:report_portal:*:*:*:*:*:jenkins:*:*"
       ],
@@ -1912,6 +1943,9 @@
       ],
       "sensedia-api-platform": [
         "cpe:2.3:a:jenkins:sensedia_api_platform_tools:*:*:*:*:*:jenkins:*:*"
+      ],
+      "service-fabric": [
+        "cpe:2.3:a:jenkins:azure_service_fabric:*:*:*:*:*:jenkins:*:*"
       ],
       "servicenow-devops": [
         "cpe:2.3:a:jenkins:servicenow_devops:*:*:*:*:*:jenkins:*:*"
@@ -2076,6 +2110,9 @@
       "teams-webhook-trigger": [
         "cpe:2.3:a:jenkins:msteams_webhook_trigger:*:*:*:*:*:jenkins:*:*"
       ],
+      "telegram-notifications": [
+        "cpe:2.3:a:jenkins:telegram_bot:*:*:*:*:*:jenkins:*:*"
+      ],
       "template-workflows": [
         "cpe:2.3:a:jenkins:template_workflows:*:*:*:*:*:jenkins:*:*"
       ],
@@ -2160,6 +2197,9 @@
       "usemango-runner": [
         "cpe:2.3:a:jenkins:usemango_runner:*:*:*:*:*:jenkins:*:*"
       ],
+      "user1st-utester": [
+        "cpe:2.3:a:jenkins:user1st_utester:*:*:*:*:*:jenkins:*:*"
+      ],
       "vaddy-plugin": [
         "cpe:2.3:a:jenkins:vaddy:*:*:*:*:*:jenkins:*:*"
       ],
@@ -2236,6 +2276,9 @@
       "warnings-ng": [
         "cpe:2.3:a:jenkins:warnings_next_generation:*:*:*:*:*:jenkins:*:*"
       ],
+      "warrior": [
+        "cpe:2.3:a:jenkins:warrior_framework:*:*:*:*:*:jenkins:*:*"
+      ],
       "weblogic-deployer": [
         "cpe:2.3:a:jenkins:deploy_weblogic:*:*:*:*:*:jenkins:*:*"
       ],
@@ -2296,6 +2339,9 @@
       "xltestview": [
         "cpe:2.3:a:jenkins:xl_testview:*:*:*:*:*:jenkins:*:*",
         "cpe:2.3:a:jenkins:xl_testviews:*:*:*:*:*:jenkins:*:*"
+      ],
+      "xooa": [
+        "cpe:2.3:a:jenkins:xooa:*:*:*:*:*:jenkins:*:*"
       ],
       "xpath-config-viewer": [
         "cpe:2.3:a:jenkins:xpath_configuration_viewer:*:*:*:*:*:jenkins:*:*"
@@ -2494,6 +2540,9 @@
       "@canva/cli": [
         "cpe:2.3:a:canva:canva_cli:*:*:*:*:*:node.js:*:*"
       ],
+      "@carbon/charts": [
+        "cpe:2.3:a:ibm:carbon_charts:*:*:*:*:*:node.js:*:*"
+      ],
       "@chainsafe/libp2p-noise": [
         "cpe:2.3:a:chainsafe:js-libp2p-noise:*:*:*:*:*:node.js:*:*"
       ],
@@ -2547,6 +2596,9 @@
       ],
       "@diez/generation": [
         "cpe:2.3:a:haikuforteams:diez:*:*:*:*:*:node.js:*:*"
+      ],
+      "@digitalocean/do-markdownit": [
+        "cpe:2.3:a:digitalocean:do-markdownit:*:*:*:*:*:node.js:*:*"
       ],
       "@draftlab/auth": [
         "cpe:2.3:a:matheuspergoli:draftlab\\/auth:*:*:*:*:*:node.js:*:*"
@@ -2958,6 +3010,9 @@
       "apiconnect-cli-plugins": [
         "cpe:2.3:a:apiconnect-cli-plugins_project:apiconnect-cli-plugins:*:*:*:*:*:node.js:*:*"
       ],
+      "apidoc-core": [
+        "cpe:2.3:a:apidocjs:apidoc-core:*:*:*:*:*:node.js:*:*"
+      ],
       "apk-parser": [
         "cpe:2.3:a:apk-parser_project:apk-parser:*:*:*:*:*:node.js:*:*"
       ],
@@ -3099,6 +3154,9 @@
       "bootstrap-select": [
         "cpe:2.3:a:snapappointments:bootstrap-select:*:*:*:*:*:node.js:*:*"
       ],
+      "bostr": [
+        "cpe:2.3:a:yonle:bostr:*:*:*:*:*:node.js:*:*"
+      ],
       "botbait": [
         "cpe:2.3:a:botbait_project:botbait:*:*:*:*:*:node.js:*:*"
       ],
@@ -3225,6 +3283,9 @@
       ],
       "chrono-node": [
         "cpe:2.3:a:chrono-node_project:chrono-node:*:*:*:*:*:node.js:*:*"
+      ],
+      "cipher-base": [
+        "cpe:2.3:a:browserify:cipher-base:*:*:*:*:*:node.js:*:*"
       ],
       "citypredict.whauwiller": [
         "cpe:2.3:a:citypredict.whauwiller_project:citypredict.whauwiller:*:*:*:*:*:node.js:*:*"
@@ -3371,6 +3432,9 @@
       "create-choo-electron": [
         "cpe:2.3:a:create-choo-electron_project:create-choo-electron:*:*:*:*:*:node.js:*:*"
       ],
+      "create-cloudflare": [
+        "cpe:2.3:a:cloudflare:create-cloudflare:*:*:*:*:*:node.js:*:*"
+      ],
       "cross-env.js": [
         "cpe:2.3:a:cross-env.js_project:cross-env.js:*:*:*:*:*:node.js:*:*"
       ],
@@ -3395,6 +3459,9 @@
       ],
       "csvjson": [
         "cpe:2.3:a:pradeep-mishra:csvjson:*:*:*:*:*:node.js:*:*"
+      ],
+      "csvtojson": [
+        "cpe:2.3:a:keyangxiang:csvtojson:*:*:*:*:*:node.js:*:*"
       ],
       "cuciuci": [
         "cpe:2.3:a:cuciuci_project:cuciuci:*:*:*:*:*:node.js:*:*"
@@ -3428,6 +3495,9 @@
       ],
       "d3.js": [
         "cpe:2.3:a:d3.js_project:d3.js:*:*:*:*:*:node.js:*:*"
+      ],
+      "dagre-d3-es": [
+        "cpe:2.3:a:tbo47:dagre-d3-es:*:*:*:*:*:node.js:*:*"
       ],
       "dasafio": [
         "cpe:2.3:a:dasafio_project:dasafio:*:*:*:*:*:node.js:*:*"
@@ -3840,11 +3910,17 @@
       "fleetctl": [
         "cpe:2.3:a:fleetdm:fleet:*:*:*:*:*:node.js:*:*"
       ],
+      "flowise": [
+        "cpe:2.3:a:flowiseai:flowise:*:*:*:*:*:*:*:*"
+      ],
       "fluture-node": [
         "cpe:2.3:a:fluture-node_project:fluture-node:*:*:*:*:*:node.js:*:*"
       ],
       "follow-redirects": [
         "cpe:2.3:a:follow-redirects:follow_redirects:*:*:*:*:*:node.js:*:*"
+      ],
+      "form-data": [
+        "cpe:2.3:a:form-data:form-data:*:*:*:*:*:node.js:*:*"
       ],
       "forms": [
         "cpe:2.3:a:forms_project:forms:*:*:*:*:*:node.js:*:*"
@@ -3945,6 +4021,9 @@
       ],
       "git-branch-selector": [
         "cpe:2.3:a:christianalares:git_branch_selector:*:*:*:*:*:node.js:*:*"
+      ],
+      "git-commiters": [
+        "cpe:2.3:a:riceball:git-commiters:*:*:*:*:*:node.js:*:*"
       ],
       "git-dummy-commit": [
         "cpe:2.3:a:git-dummy-commit_project:git-dummy-commit:*:*:*:*:*:node.js:*:*"
@@ -5056,6 +5135,9 @@
       "node-cli": [
         "cpe:2.3:a:node-cli_project:node-cli:*:*:*:*:*:node.js:*:*"
       ],
+      "node-cube": [
+        "cpe:2.3:a:node-cube:node-cube:*:*:*:*:*:node.js:*:*"
+      ],
       "node-df": [
         "cpe:2.3:a:node-df_project:node-df:*:*:*:*:*:node.js:*:*"
       ],
@@ -5680,6 +5762,9 @@
       "robot-js": [
         "cpe:2.3:a:getrobot:robot-js:*:*:*:*:*:node.js:*:*"
       ],
+      "rollbar": [
+        "cpe:2.3:a:rollbar:rollbar:*:*:*:*:*:node.js:*:*"
+      ],
       "rollup": [
         "cpe:2.3:a:rollupjs:rollup:*:*:*:*:*:node.js:*:*"
       ],
@@ -5740,6 +5825,9 @@
       "sanitize-html": [
         "cpe:2.3:a:apostrophecms:sanitize-html:*:*:*:*:*:node.js:*:*",
         "cpe:2.3:a:punkave:sanitize-html:*:*:*:*:*:node.js:*:*"
+      ],
+      "sassdoc-extras": [
+        "cpe:2.3:a:sassdoc:sassdoc-extras:*:*:*:*:*:node.js:*:*"
       ],
       "save-server": [
         "cpe:2.3:a:save-server_project:save-server:*:*:*:*:*:node.js:*:*"
@@ -5904,6 +5992,9 @@
       "shout": [
         "cpe:2.3:a:shout_project:shout:*:*:*:*:*:node.js:*:*"
       ],
+      "showdown": [
+        "cpe:2.3:a:showdownjs:showdown:*:*:*:*:*:node.js:*:*"
+      ],
       "sigstore": [
         "cpe:2.3:a:sigstore:sigstore:*:*:*:*:*:node.js:*:*"
       ],
@@ -5973,6 +6064,9 @@
       ],
       "split-html-to-chars": [
         "cpe:2.3:a:split-html-to-chars_project:split-html-to-chars:*:*:*:*:*:node.js:*:*"
+      ],
+      "spmrc": [
+        "cpe:2.3:a:spmjs:spmrc:*:*:*:*:*:node.js:*:*"
       ],
       "spritesheet-js": [
         "cpe:2.3:a:spritesheet-js_project:spritesheet-js:*:*:*:*:*:node.js:*:*"
@@ -6066,6 +6160,9 @@
       ],
       "string-kit": [
         "cpe:2.3:a:string_kit_project:string_kit:*:*:*:*:*:node.js:*:*"
+      ],
+      "string-math": [
+        "cpe:2.3:a:devrafalko:string-math:*:*:*:*:*:node.js:*:*"
       ],
       "striptags": [
         "cpe:2.3:a:striptags_project:striptags:*:*:*:*:*:node.js:*:*"
@@ -6235,6 +6332,9 @@
       "tsup": [
         "cpe:2.3:a:egoist:tsup:*:*:*:*:*:node.js:*:*"
       ],
+      "tsup/": [
+        "cpe:2.3:a:egoist:tsup:*:*:*:*:*:node.js:*:*"
+      ],
       "turbo-stream": [
         "cpe:2.3:a:turbo-stream:turbo_stream:*:*:*:*:*:node.js:*:*"
       ],
@@ -6359,6 +6459,7 @@
         "cpe:2.3:a:shepherdwind:velocity.js:*:*:*:*:*:node.js:*:*"
       ],
       "vercel": [
+        "cpe:2.3:a:vercel:vercel:*:*:*:*:*:*:*:*",
         "cpe:2.3:a:vercel:vercel:*:*:*:*:*:node.js:*:*"
       ],
       "vite": [
@@ -6397,6 +6498,9 @@
       ],
       "weather.swlyons": [
         "cpe:2.3:a:weather.swlyons_project:weather.swlyons:*:*:*:*:*:node.js:*:*"
+      ],
+      "web3-core-method": [
+        "cpe:2.3:a:web3js:web3-core-method:*:*:*:*:*:node.js:*:*"
       ],
       "webcrack": [
         "cpe:2.3:a:j4k0xb:webcrack:*:*:*:*:*:node.js:*:*"
@@ -6902,6 +7006,9 @@
       "eth-account": [
         "cpe:2.3:a:ethereum:eth-account:*:*:*:*:*:python:*:*"
       ],
+      "ethyca-fides": [
+        "cpe:2.3:a:ethyca:fides:*:*:*:*:*:*:*:*"
+      ],
       "exotel": [
         "cpe:2.3:a:exotel_project:exotel:*:*:*:*:*:python:*:*"
       ],
@@ -7124,6 +7231,9 @@
       ],
       "openssl-encrypt": [
         "cpe:2.3:a:jahlives:openssl_encrypt:*:*:*:*:*:python:*:*"
+      ],
+      "orjson": [
+        "cpe:2.3:a:ijl:orjson:*:*:*:*:*:python:*:*"
       ],
       "ormar": [
         "cpe:2.3:a:collerek:ormar:*:*:*:*:*:python:*:*"
@@ -8046,6 +8156,7 @@
         "cpe:2.3:a:array-tools_project:array-tools:*:*:*:*:*:rust:*:*"
       ],
       "ash": [
+        "cpe:2.3:a:ash-rs:ash:*:*:*:*:*:rust:*:*",
         "cpe:2.3:a:ash_project:ash:*:*:*:*:*:rust:*:*"
       ],
       "asn1_der": [
@@ -8129,6 +8240,9 @@
       "bronzedb-protocol": [
         "cpe:2.3:a:bronzedb-protocol_project:bronzedb-protocol:*:*:*:*:*:rust:*:*"
       ],
+      "buffered-reader": [
+        "cpe:2.3:a:sequoia-pgp:buffered-reader:*:*:*:*:*:rust:*:*"
+      ],
       "buffoon": [
         "cpe:2.3:a:buffoon_project:buffoon:*:*:*:*:*:rust:*:*"
       ],
@@ -8191,6 +8305,9 @@
       ],
       "coreutils": [
         "cpe:2.3:a:uutils:coreutils:*:*:*:*:*:rust:*:*"
+      ],
+      "cosmwasm-std": [
+        "cpe:2.3:a:cosmwasm:cosmwasm-std:*:*:*:*:*:rust:*:*"
       ],
       "cranelift-codegen": [
         "cpe:2.3:a:bytecodealliance:cranelift-codegen:*:*:*:*:*:rust:*:*"
@@ -8492,6 +8609,9 @@
       "rkyv": [
         "cpe:2.3:a:rkyv_project:rkyv:*:*:*:*:*:rust:*:*"
       ],
+      "rosenpass": [
+        "cpe:2.3:a:rosenpass:rosenpass:*:*:*:*:*:rust:*:*"
+      ],
       "rsa": [
         "cpe:2.3:a:rustcrypto:rsa:*:*:*:*:*:rust:*:*"
       ],
@@ -8512,6 +8632,12 @@
       ],
       "scratchpad": [
         "cpe:2.3:a:scratchpad_project:scratchpad:*:*:*:*:*:rust:*:*"
+      ],
+      "sequoia-openpgp": [
+        "cpe:2.3:a:sequoia-pgp:sequoia-openpgp:*:*:*:*:*:rust:*:*"
+      ],
+      "serde-json-wasm": [
+        "cpe:2.3:a:cosmwasm:serde-json-wasm:*:*:*:*:*:rust:*:*"
       ],
       "serde_v8": [
         "cpe:2.3:a:deno:serde_v8:*:*:*:*:*:rust:*:*"
@@ -8539,6 +8665,9 @@
       ],
       "smallvec": [
         "cpe:2.3:a:servo:smallvec:*:*:*:*:*:rust:*:*"
+      ],
+      "snow": [
+        "cpe:2.3:a:mcginty:snow:*:*:*:*:*:rust:*:*"
       ],
       "spiral-rs": [
         "cpe:2.3:a:blyssprivacy:spiral-rs:*:*:*:*:*:rust:*:*"
@@ -8605,6 +8734,9 @@
       ],
       "traitobject": [
         "cpe:2.3:a:traitobject_project:traitobject:*:*:*:*:*:rust:*:*"
+      ],
+      "transpose": [
+        "cpe:2.3:a:ejmahler:transpose:*:*:*:*:*:rust:*:*"
       ],
       "tremor-script": [
         "cpe:2.3:a:linuxfoundation:tremor-script:*:*:*:*:*:rust:*:*"
@@ -9133,6 +9265,9 @@
       "adsense-plugin": [
         "cpe:2.3:a:bestwebsoft:google_adsense:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:google_adsense_project:google_adsense:*:*:*:*:*:wordpress:*:*"
+      ],
+      "adsensei-b30": [
+        "cpe:2.3:a:adsplugin:adsmonetizer:*:*:*:*:*:wordpress:*:*"
       ],
       "advance-post-prefix": [
         "cpe:2.3:a:niceit:advance_post_prefix:*:*:*:*:*:wordpress:*:*"
@@ -15442,6 +15577,9 @@
       "limit-login-attempts": [
         "cpe:2.3:a:limit_login_attempts_project:limit_login_attempts:*:*:*:*:*:wordpress:*:*"
       ],
+      "limit-login-attempts-plus": [
+        "cpe:2.3:a:devfelixmoira:limit_login_attempts_plus:*:*:*:*:*:wordpress:*:*"
+      ],
       "limit-login-attempts-reloaded": [
         "cpe:2.3:a:limitloginattempts:limit_login_attempts_reloaded:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:miniorange:limit_login_attempts:*:*:*:*:*:wordpress:*:*"
@@ -16383,6 +16521,9 @@
       "music-player-for-elementor": [
         "cpe:2.3:a:smartwpress:music_player_for_elementor:*:*:*:*:*:wordpress:*:*"
       ],
+      "music-request-manager": [
+        "cpe:2.3:a:scriptonite:music_request_manager:*:*:*:*:*:wordpress:*:*"
+      ],
       "music-sheet-viewer": [
         "cpe:2.3:a:partitionnumerique:music_sheet_viewer:*:*:*:*:*:wordpress:*:*"
       ],
@@ -16459,6 +16600,9 @@
       ],
       "mycred": [
         "cpe:2.3:a:wpexperts:mycred:*:*:*:*:*:wordpress:*:*"
+      ],
+      "mycred-for-elementor": [
+        "cpe:2.3:a:mycred:mycred_elementor:*:*:*:*:*:wordpress:*:*"
       ],
       "mycryptocheckout": [
         "cpe:2.3:a:plainviewplugins:mycryptocheckout:*:*:*:*:*:wordpress:*:*"
@@ -17308,6 +17452,9 @@
       "picture-gallery": [
         "cpe:2.3:a:videowhisper:picture_gallery:*:*:*:*:*:wordpress:*:*"
       ],
+      "pie-calendar": [
+        "cpe:2.3:a:jonathanjernigan:pie_calendar:*:*:*:*:*:wordpress:*:*"
+      ],
       "pie-forms-for-wp": [
         "cpe:2.3:a:pieforms:drag_\\\u0026_drop_builder:*:*:*:*:*:wordpress:*:*"
       ],
@@ -17616,6 +17763,9 @@
       ],
       "postaffiliatepro": [
         "cpe:2.3:a:qualityunit:post_affiliate_pro:*:*:*:*:*:wordpress:*:*"
+      ],
+      "postcasa": [
+        "cpe:2.3:a:miloco:postcasa_shortcode:*:*:*:*:*:wordpress:*:*"
       ],
       "postie": [
         "cpe:2.3:a:postieplugin:postie:*:*:*:*:*:wordpress:*:*"
@@ -19702,6 +19852,9 @@
       "solidres": [
         "cpe:2.3:a:solidres:solidres:*:*:*:*:*:wordpress:*:*"
       ],
+      "soliloquy-lite": [
+        "cpe:2.3:a:soliloquywp:slider:*:*:*:*:*:wordpress:*:*"
+      ],
       "soundcloud-is-gold": [
         "cpe:2.3:a:mightymess:soundcloud_is_gold:*:*:*:*:*:wordpress:*:*"
       ],
@@ -20790,6 +20943,9 @@
       ],
       "ultimate-woocommerce-auction-pro": [
         "cpe:2.3:a:auctionplugin:ultimate_wordpress_auction_plugin:*:*:*:*:pro:wordpress:*:*"
+      ],
+      "ultimate-wp-mail": [
+        "cpe:2.3:a:rustaurius:ultimate_wp_mail:*:*:*:*:*:wordpress:*:*"
       ],
       "ultimate-wp-query-search-filter": [
         "cpe:2.3:a:ultimate_wp_query_search_filter_project:ultimate_wp_query_search_filter:*:*:*:*:*:wordpress:*:*"
