@@ -348,7 +348,7 @@ func Test_toBomDescriptor(t *testing.T) {
 					Components: &[]cyclonedx.Component{
 						{
 							Type:    cyclonedx.ComponentTypeApplication,
-							Author:  "anchore",
+							Author:  "",
 							Name:    "test-image",
 							Version: "1.0.0",
 						},
@@ -411,7 +411,7 @@ func Test_toBomDescriptor(t *testing.T) {
 					Components: &[]cyclonedx.Component{
 						{
 							Type:    cyclonedx.ComponentTypeApplication,
-							Author:  "anchore",
+							Author:  "",
 							Name:    "test-image",
 							Version: "1.0.0",
 						},
@@ -669,4 +669,87 @@ func Test_nestedArchiveFiles(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []file.Coordinates{top, war, a, b, inA, inB, inWar}, got)
 	assert.Equal(t, map[file.Coordinates][]file.Digest{inA: sha}, decoded.Artifacts.FileDigests)
+}
+
+func Test_toBomDescriptor_toolAttribution(t *testing.T) {
+	tests := []struct {
+		name       string
+		descriptor sbom.Descriptor
+		wantAuthor string
+	}{
+		{
+			name:       "third-party tool omits anchore author",
+			descriptor: sbom.Descriptor{Name: "cdxgen", Version: "12.9.3"},
+			wantAuthor: "",
+		},
+		{
+			name:       "syft descriptor keeps anchore author",
+			descriptor: sbom.Descriptor{Name: "syft", Version: "1.57.2"},
+			wantAuthor: "anchore",
+		},
+		{
+			name:       "syft descriptor comparison is case-insensitive",
+			descriptor: sbom.Descriptor{Name: "Syft", Version: "1.57.2"},
+			wantAuthor: "anchore",
+		},
+		{
+			name:       "empty descriptor defaults to anchore author",
+			descriptor: sbom.Descriptor{},
+			wantAuthor: "anchore",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bom := ToFormatModel(sbom.SBOM{
+				Descriptor: tt.descriptor,
+				Artifacts:  sbom.Artifacts{Packages: pkg.NewCollection()},
+			})
+			require.NotNil(t, bom.Metadata)
+			require.NotNil(t, bom.Metadata.Tools)
+			require.NotNil(t, bom.Metadata.Tools.Components)
+			require.Len(t, *bom.Metadata.Tools.Components, 1)
+			got := (*bom.Metadata.Tools.Components)[0]
+			assert.Equal(t, tt.wantAuthor, got.Author)
+			assert.Equal(t, tt.descriptor.Name, got.Name)
+			assert.Equal(t, tt.descriptor.Version, got.Version)
+		})
+	}
+}
+
+func Test_roundTripThirdPartyToolAttribution(t *testing.T) {
+	in := &cyclonedx.BOM{
+		BOMFormat:   "CycloneDX",
+		SpecVersion: cyclonedx.SpecVersion1_5,
+		Components:  &[]cyclonedx.Component{},
+		Metadata: &cyclonedx.Metadata{
+			Tools: &cyclonedx.ToolsChoice{
+				Components: &[]cyclonedx.Component{
+					{
+						Type:      cyclonedx.ComponentTypeApplication,
+						Name:      "cdxgen",
+						Version:   "12.9.3",
+						Publisher: "OWASP Foundation",
+						Authors: &[]cyclonedx.OrganizationalContact{
+							{Name: "OWASP Foundation"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	decoded, err := helpers.ToSyftModel(in)
+	require.NoError(t, err)
+	require.NotNil(t, decoded)
+
+	reencoded := ToFormatModel(*decoded)
+	require.NotNil(t, reencoded.Metadata)
+	require.NotNil(t, reencoded.Metadata.Tools)
+	require.NotNil(t, reencoded.Metadata.Tools.Components)
+	require.Len(t, *reencoded.Metadata.Tools.Components, 1)
+	tool := (*reencoded.Metadata.Tools.Components)[0]
+	assert.Equal(t, "cdxgen", tool.Name)
+	assert.Equal(t, "12.9.3", tool.Version)
+	assert.Empty(t, tool.Author)
 }
