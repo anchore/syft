@@ -32,7 +32,8 @@ func (b *Budget) take(n int64) bool {
 	return true
 }
 
-var errBudgetSpent = errors.New("archive tree decompression budget spent")
+// ErrBudgetSpent reports that an archive tree exceeded its decompression budget.
+var ErrBudgetSpent = errors.New("archive tree decompression budget spent")
 
 // ErrDiskLimitReached reports that placing an archive's content would exceed the disk limit.
 var ErrDiskLimitReached = errors.New("archive content would exceed the disk limit")
