@@ -1,10 +1,44 @@
 package binary
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/pkgtest"
 )
+
+func Test_JavaClassifiers_RejectUnrelatedVersionStrings(t *testing.T) {
+	for _, name := range []string{"java", "jdb"} {
+		for _, fixture := range []struct {
+			name    string
+			content string
+		}{
+			{"version only", "\x001.10.0\x00"},
+			{"openjdk and version", "\x00openjdk\x001.10.0\x00"},
+			{"openjdk and build version", "\x00openjdk\x0019.0.1+10-21\x00"},
+		} {
+			t.Run(name+"/"+fixture.name, func(t *testing.T) {
+				path := filepath.ToSlash(filepath.Join(t.TempDir(), name))
+				require.NoError(t, os.WriteFile(path, []byte(fixture.content), 0600))
+				resolver := file.NewMockResolverForPaths(path)
+				locations, err := resolver.FilesByGlob("**/" + name)
+				require.NoError(t, err)
+				require.Len(t, locations, 1)
+				cataloger := NewClassifierCataloger(ClassifierCatalogerConfig{
+					Classifiers: defaultJavaClassifiers(),
+				})
+				packages, _, err := cataloger.Catalog(context.Background(), resolver)
+				require.NoError(t, err)
+				require.Empty(t, packages)
+			})
+		}
+	}
+}
 
 func Test_JavaBinaryImage(t *testing.T) {
 	tests := []struct {
