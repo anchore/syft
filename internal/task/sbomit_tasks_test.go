@@ -3,7 +3,11 @@ package task
 import (
 	"context"
 	"crypto"
+	"encoding/json"
+	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -324,5 +328,267 @@ func Test_sbomitTask_ExplicitAttestations(t *testing.T) {
 		_, err := run(t, build)
 		require.NoError(t, err)
 		assert.Equal(t, before, attestationGlobs)
+	})
+}
+
+// witnessAttestation is a helper function that generates a minimal witness-style in-toto attestation with the given
+// files and downloaded URLs.
+func witnessAttestation(t *testing.T, paths, downloads []string) []byte {
+	t.Helper()
+	openedFiles := map[string]map[string]string{}
+	for _, p := range paths {
+		openedFiles[p] = map[string]string{"sha256": "00"}
+	}
+	userAgents := map[string]string{"registry.npmjs.org": "npm/11.0.0", "files.pythonhosted.org": "pip/25.0"}
+	var connections []any
+	for _, d := range downloads {
+		u, err := url.Parse(d)
+		require.NoError(t, err)
+		connections = append(connections, map[string]any{
+			"protocol":    "https",
+			"destination": map[string]any{"hostname": u.Hostname()},
+			"http_exchanges": []any{map[string]any{
+				"request":  map[string]any{"method": "GET", "url": d, "headers": map[string]any{"User-Agent": []string{userAgents[u.Hostname()]}}},
+				"response": map[string]any{"status_code": 200, "body": map[string]any{"hash": "00", "size": 1}},
+			}},
+		})
+	}
+	data, err := json.Marshal(map[string]any{
+		"_type":         "https://in-toto.io/Statement/v0.1",
+		"predicateType": "https://witness.testifysec.com/attestation-collection/v0.1",
+		"predicate": map[string]any{"name": "build", "attestations": []any{
+			map[string]any{"type": "https://witness.dev/attestations/command-run/v0.1", "attestation": map[string]any{"cmd": []string{}, "processes": []any{map[string]any{"openedfiles": openedFiles}}}},
+			map[string]any{"type": "https://witness.dev/attestations/network-trace/v0.1", "attestation": map[string]any{"network_trace": map[string]any{"connections": connections}}},
+		}},
+	})
+	require.NoError(t, err)
+	return data
+}
+
+// Ensure that each package manager scenario covers the motivating examples. Each test covers a single package manager
+// scenario (converting in-toto and syft's cataloger inputs into the final set of SBOMit compliant packages)
+func Test_sbomitTask_PackageManagers(t *testing.T) {
+	type outcome int
+	const (
+		attested outcome = iota // the cataloged package gets an attested-by edge and is not duplicated
+		added                   // a new package with wantPURL is added and attested
+		ignored                 // nothing is added or attested
+	)
+	catalog := func(name, version string, typ pkg.Type) *pkg.Package {
+		p := pkg.Package{Name: name, Version: version, Type: typ}
+		p.SetID()
+		return &p
+	}
+
+	tests := []struct {
+		name      string
+		paths     []string
+		downloads []string
+		cataloged *pkg.Package
+		want      outcome
+		wantPURL  string
+	}{
+		{
+			name:      "pip: dist-info directory (name normalized to the cataloged one)",
+			paths:     []string{"/venv/lib/python3.12/site-packages/python_dateutil-2.9.0.post0.dist-info/METADATA"},
+			cataloged: catalog("python-dateutil", "2.9.0.post0", pkg.PythonPkg),
+			want:      attested,
+		},
+		{
+			name:      "pip: the build used another version than the one cataloged, so both are kept",
+			paths:     []string{"/venv/lib/python3.12/site-packages/hatchling-1.32.4.dist-info/METADATA"},
+			cataloged: catalog("hatchling", "1.28.0", pkg.PythonPkg),
+			want:      added,
+			wantPURL:  "pkg:pypi/hatchling@1.32.4",
+		},
+		{
+			name:      "pip: a download alone is not enough by default",
+			downloads: []string{"https://files.pythonhosted.org:443/packages/5f/80/91f/hatchling-1.32.4-py3-none-any.whl"},
+			want:      ignored,
+		},
+		{
+			name:      "conda: package cache index.json",
+			paths:     []string{"/opt/conda/pkgs/affine-3.0.1-pyhecae5ae_0/info/index.json"},
+			cataloged: catalog("affine", "3.0.1", pkg.CondaPkg),
+			want:      attested,
+		},
+		{
+			name:      "npm: installs flat, so the download is the only evidence, which is enough for npm",
+			downloads: []string{"https://registry.npmjs.org:443/@actions/exec/-/exec-3.0.0.tgz"},
+			want:      added,
+			wantPURL:  "pkg:npm/@actions/exec@3.0.0",
+		},
+		{
+			name:      "pnpm: virtual store directory",
+			paths:     []string{"/app/node_modules/.pnpm/@actions+core@1.11.1/node_modules/@actions/core/package.json"},
+			cataloged: catalog("@actions/core", "1.11.1", pkg.NpmPkg),
+			want:      attested,
+		},
+		{
+			name:      "yarn berry: cache zip, with the scope recovered from node_modules",
+			paths:     []string{"/app/.yarn/cache/@aashutoshrathi-word-wrap-npm-1.2.6-5b1d95e487-6eebd12a5c.zip", "/app/node_modules/@aashutoshrathi/word-wrap/index.js"},
+			cataloged: catalog("@aashutoshrathi/word-wrap", "1.2.6", pkg.NpmPkg),
+			want:      attested,
+		},
+		{
+			name:     "go modules: module cache (case-encoded path)",
+			paths:    []string{"/root/go/pkg/mod/cache/download/github.com/!burnt!sushi/toml/@v/v1.6.0.zip"},
+			want:     added,
+			wantPURL: "pkg:golang/github.com/BurntSushi/toml@v1.6.0",
+		},
+		{
+			name:      "go vendor: modules.txt names no versions sbomit can use, so vendored modules are left to syft",
+			paths:     []string{"/src/vendor/modules.txt"},
+			cataloged: catalog("github.com/pkg/errors", "v0.9.1", pkg.GoModulePkg),
+			want:      ignored,
+		},
+		{
+			name:      "cargo: registry cache crate",
+			paths:     []string{"/root/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/anstream-0.6.17.crate"},
+			cataloged: catalog("anstream", "0.6.17", pkg.RustPkg),
+			want:      attested,
+		},
+		{
+			name:      "maven: local repository",
+			paths:     []string{"/root/.m2/repository/org/apache/commons/commons-lang3/3.12.0/commons-lang3-3.12.0.jar"},
+			cataloged: catalog("commons-lang3", "3.12.0", pkg.JavaPkg),
+			want:      attested,
+		},
+		{
+			name:     "gradle: module cache",
+			paths:    []string{"/home/u/.gradle/caches/modules-2/files-2.1/antlr/antlr/2.7.7/83cd2cd674a217ade95a4bb83a8a14f351f48bd0/antlr-2.7.7.jar"},
+			want:     added,
+			wantPURL: "pkg:maven/antlr/antlr@2.7.7",
+		},
+		{
+			name:      "untested package managers (dpkg, apk, rpm): nothing sbomit can resolve",
+			paths:     []string{"/var/lib/dpkg/status", "/lib/apk/db/installed", "/var/lib/rpm/rpmdb.sqlite"},
+			cataloged: catalog("libc6", "2.36", pkg.DebPkg),
+			want:      ignored,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			attestation := filepath.Join(t.TempDir(), "build.intoto.json")
+			require.NoError(t, os.WriteFile(attestation, witnessAttestation(t, tt.paths, tt.downloads), 0o600))
+
+			s := &sbom.SBOM{Artifacts: sbom.Artifacts{Packages: pkg.NewCollection()}}
+			if tt.cataloged != nil {
+				s.Artifacts.Packages.Add(*tt.cataloged)
+			}
+			before := s.Artifacts.Packages.PackageCount()
+			cfg := enabledSBOMit(false)
+			cfg.Attestations = []string{attestation}
+			require.NoError(t, NewSBOMitTask(CatalogingFactoryConfig{}, cfg).Execute(context.Background(), file.NewMockResolverForPaths(), sbomsync.NewBuilder(s)))
+
+			attestedIDs := map[artifact.ID]bool{}
+			for _, r := range s.Relationships {
+				require.Equal(t, artifact.AttestedByRelationship, r.Type)
+				attestedIDs[r.From.ID()] = true
+			}
+
+			switch tt.want {
+			case attested:
+				assert.Equal(t, before, s.Artifacts.Packages.PackageCount(), "no package is added")
+				assert.True(t, attestedIDs[tt.cataloged.ID()], "the cataloged package is attested")
+			case added:
+				assert.Equal(t, before+1, s.Artifacts.Packages.PackageCount(), "one package is added beside any cataloged one")
+				var purls []string
+				for p := range s.Artifacts.Packages.Enumerate() {
+					if p.FoundBy == "sbomit" {
+						purls = append(purls, p.PURL)
+						assert.True(t, attestedIDs[p.ID()], "the added package is attested")
+					}
+				}
+				assert.Equal(t, []string{tt.wantPURL}, purls)
+			case ignored:
+				assert.Equal(t, before, s.Artifacts.Packages.PackageCount(), "no package is added")
+				assert.Empty(t, attestedIDs, "nothing is attested")
+			}
+		})
+	}
+}
+
+// Cross package manager cases.
+func Test_sbomitTask_Reconcile(t *testing.T) {
+	newPkg := func(name, version string, typ pkg.Type, locations ...file.Location) pkg.Package {
+		p := pkg.Package{Name: name, Version: version, Type: typ, Locations: file.NewLocationSet(locations...)}
+		p.SetID()
+		return p
+	}
+	run := func(t *testing.T, attestations [][]byte, cataloged ...pkg.Package) *sbom.SBOM {
+		t.Helper()
+		dir := t.TempDir()
+		cfg := enabledSBOMit(false)
+		for i, data := range attestations {
+			path := filepath.Join(dir, fmt.Sprintf("build-%d.intoto.json", i))
+			require.NoError(t, os.WriteFile(path, data, 0o600))
+			cfg.Attestations = append(cfg.Attestations, path)
+		}
+		s := &sbom.SBOM{Artifacts: sbom.Artifacts{Packages: pkg.NewCollection(cataloged...)}}
+		require.NoError(t, NewSBOMitTask(CatalogingFactoryConfig{}, cfg).Execute(context.Background(), file.NewMockResolverForPaths(), sbomsync.NewBuilder(s)))
+		return s
+	}
+	// the attested-by relationships from a package
+	attestedBy := func(s *sbom.SBOM, id artifact.ID) []artifact.Relationship {
+		var out []artifact.Relationship
+		for _, r := range s.Relationships {
+			if r.From.ID() == id && r.Type == artifact.AttestedByRelationship {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	sixPath := []string{"/venv/lib/python3.12/site-packages/six-1.16.0.dist-info/METADATA"}
+
+	t.Run("every cataloged copy of the attested package is attested", func(t *testing.T) {
+		a := newPkg("six", "1.16.0", pkg.PythonPkg, file.NewLocation("/app/requirements.txt"))
+		b := newPkg("six", "1.16.0", pkg.PythonPkg, file.NewLocation("/app/poetry.lock"))
+		require.NotEqual(t, a.ID(), b.ID())
+		s := run(t, [][]byte{witnessAttestation(t, sixPath, nil)}, a, b)
+		assert.Equal(t, 2, s.Artifacts.Packages.PackageCount(), "no package is added")
+		assert.Len(t, attestedBy(s, a.ID()), 1)
+		assert.Len(t, attestedBy(s, b.ID()), 1)
+	})
+
+	t.Run("the same name and version in another ecosystem is not a match", func(t *testing.T) {
+		npmSix := newPkg("six", "1.16.0", pkg.NpmPkg)
+		s := run(t, [][]byte{witnessAttestation(t, sixPath, nil)}, npmSix)
+		assert.Empty(t, attestedBy(s, npmSix.ID()), "the npm package is not attested by a pip install")
+		var added []string
+		for p := range s.Artifacts.Packages.Enumerate() {
+			if p.FoundBy == "sbomit" {
+				added = append(added, p.PURL)
+			}
+		}
+		assert.Equal(t, []string{"pkg:pypi/six@1.16.0"}, added)
+	})
+
+	t.Run("a package two attestations show is added once and attested by both", func(t *testing.T) {
+		att := witnessAttestation(t, sixPath, nil)
+		s := run(t, [][]byte{att, att})
+		six := s.Artifacts.Packages.PackagesByName("six")
+		require.Len(t, six, 1, "the second attestation finds the package the first added")
+		assert.Len(t, attestedBy(s, six[0].ID()), 2)
+	})
+
+	t.Run("the artifact digest is recorded where the registry publishes a comparable one", func(t *testing.T) {
+		crate := newPkg("anstream", "0.6.17", pkg.RustPkg)
+		jar := newPkg("commons-lang3", "3.12.0", pkg.JavaPkg)
+		s := run(t, [][]byte{witnessAttestation(t, []string{
+			"/root/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/anstream-0.6.17.crate",
+			"/root/.m2/repository/org/apache/commons/commons-lang3/3.12.0/commons-lang3-3.12.0.jar",
+		}, nil)}, crate, jar)
+
+		metadataOf := func(id artifact.ID) artifact.AttestedByMetadata {
+			rels := attestedBy(s, id)
+			require.Len(t, rels, 1)
+			md, ok := rels[0].Data.(artifact.AttestedByMetadata)
+			require.True(t, ok)
+			return md
+		}
+		assert.Equal(t, &artifact.AttestationDigest{Algorithm: "sha256", Value: "00"}, metadataOf(crate.ID()).ArtifactDigest, "crates.io publishes the crate's sha256")
+		assert.Nil(t, metadataOf(jar.ID()).ArtifactDigest, "a jar's digest stays on its observation")
 	})
 }
