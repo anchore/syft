@@ -61,6 +61,9 @@ syft <image> -o cyclonedx-json
 syft <image> -o spdx-json=./spdx.json -o cyclonedx-json=./cdx.json
 ```
 
+CycloneDX and SPDX can include SHA-256 on single-file GGUF and SafeTensors model entries.
+Syft uses a recorded file digest when SHA-256 is available or the weight layer digest from an OCI model manifest.
+
 ### Local containers-storage images
 
 On Linux, syft can scan images from a local containers-storage store (e.g. built with Buildah or Podman) when asked explicitly; plain image references never look there:
