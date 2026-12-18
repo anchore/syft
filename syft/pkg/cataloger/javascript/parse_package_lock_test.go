@@ -482,3 +482,80 @@ func Test_corruptPackageLock(t *testing.T) {
 		WithError().
 		TestParser(t, gap.parsePackageLock)
 }
+
+func TestParsePackageLockV3ScopedMultiVersionDependencies(t *testing.T) {
+	fixture := "testdata/pkg-lock/scoped-multi-version-lock-3.json"
+	expectedPkgs := []pkg.Package{
+		{
+			Name:     "body-parser",
+			Version:  "2.2.0",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			PURL:     "pkg:npm/body-parser@2.2.0",
+			Metadata: pkg.NpmPackageLockEntry{
+				Resolved:     "https://registry.npmjs.org/body-parser/-/body-parser-2.2.0.tgz",
+				Integrity:    "sha512-body-parser",
+				Dependencies: map[string]string{"content-type": "^2.0.0"},
+			},
+		},
+		{
+			Name:     "content-type",
+			Version:  "1.0.5",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			PURL:     "pkg:npm/content-type@1.0.5",
+			Metadata: pkg.NpmPackageLockEntry{
+				Resolved:  "https://registry.npmjs.org/content-type/-/content-type-1.0.5.tgz",
+				Integrity: "sha512-ct-105",
+			},
+		},
+		{
+			Name:     "content-type",
+			Version:  "2.1.0",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			PURL:     "pkg:npm/content-type@2.1.0",
+			Metadata: pkg.NpmPackageLockEntry{
+				Resolved:  "https://registry.npmjs.org/content-type/-/content-type-2.1.0.tgz",
+				Integrity: "sha512-ct-210",
+			},
+		},
+		{
+			Name:     "express",
+			Version:  "5.1.0",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			PURL:     "pkg:npm/express@5.1.0",
+			Metadata: pkg.NpmPackageLockEntry{
+				Resolved:     "https://registry.npmjs.org/express/-/express-5.1.0.tgz",
+				Integrity:    "sha512-express",
+				Dependencies: map[string]string{"body-parser": "^2.2.0", "content-type": "^1.0.5"},
+			},
+		},
+		{
+			Name:     "scoped-multi-version-fixture",
+			Version:  "1.0.0",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			PURL:     "pkg:npm/scoped-multi-version-fixture@1.0.0",
+			Metadata: pkg.NpmPackageLockEntry{
+				Dependencies: map[string]string{"express": "5.1.0"},
+			},
+		},
+	}
+	for i := range expectedPkgs {
+		expectedPkgs[i].Locations.Add(file.NewLocation(fixture))
+	}
+
+	// express@5.1.0 must link ONLY to hoisted content-type@1.0.5 (not nested 2.1.0),
+	// and body-parser@2.2.0 must link ONLY to nested content-type@2.1.0 (not hoisted 1.0.5).
+	expectedRelationships := []artifact.Relationship{
+		{From: expectedPkgs[3], To: expectedPkgs[4], Type: artifact.DependencyOfRelationship}, // express -> root
+		{From: expectedPkgs[2], To: expectedPkgs[0], Type: artifact.DependencyOfRelationship}, // content-type@2.1.0 -> body-parser
+		{From: expectedPkgs[0], To: expectedPkgs[3], Type: artifact.DependencyOfRelationship}, // body-parser -> express
+		{From: expectedPkgs[1], To: expectedPkgs[3], Type: artifact.DependencyOfRelationship}, // content-type@1.0.5 -> express
+	}
+
+	adapter := newGenericPackageLockAdapter(CatalogerConfig{})
+	pkgtest.TestFileParser(t, fixture, adapter.parsePackageLock, expectedPkgs, expectedRelationships)
+}
