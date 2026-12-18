@@ -1,0 +1,8 @@
+[requires]
+catch2/2.13.8
+zlib/[>=1.2.11 <2]
+fmt/[~8.1]@my_user/my_channel
+docopt.cpp/0.6.3
+
+[generators]
+cmake_find_package_multi

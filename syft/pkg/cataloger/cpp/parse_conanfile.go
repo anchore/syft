@@ -38,16 +38,19 @@ func parseConanfile(_ context.Context, _ file.Resolver, _ *generic.Environment, 
 			continue
 		}
 
-		switch {
-		case strings.Contains(line, "[requires]"):
-			inRequirements = true
-			continue
-		case strings.ContainsAny(line, "[]"):
-			inRequirements = false
+		// a section header starts with "[", while a requirement such as "zlib/[>=1.2 <2]"
+		// only has brackets around its version range
+		if strings.HasPrefix(trimmed, "[") {
+			inRequirements = strings.HasPrefix(trimmed, "[requires]")
 			continue
 		}
 
 		if !inRequirements {
+			continue
+		}
+
+		// a version range is not a resolved version, so there is nothing to report for it
+		if _, version, _ := strings.Cut(trimmed, "/"); strings.HasPrefix(version, "[") {
 			continue
 		}
 
