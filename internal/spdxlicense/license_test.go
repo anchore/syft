@@ -64,6 +64,21 @@ func TestSPDXIDRecognition(t *testing.T) {
 			true,
 		},
 		{
+			"Apache 2.0",
+			"Apache-2.0",
+			true,
+		},
+		{
+			"Apache 2",
+			"Apache-2.0",
+			true,
+		},
+		{
+			"BSD 3 Clause",
+			"BSD-3-Clause",
+			true,
+		},
+		{
 			"Unknown",
 			"",
 			false,

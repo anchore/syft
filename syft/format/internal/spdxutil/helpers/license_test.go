@@ -54,6 +54,16 @@ func Test_License(t *testing.T) {
 			},
 		},
 		{
+			name: "with space-separated SPDX license",
+			input: pkg.Package{
+				Licenses: pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "Apache 2.0")),
+			},
+			expected: expected{
+				concluded: "NOASSERTION",
+				declared:  "Apache-2.0",
+			},
+		},
+		{
 			name: "with SPDX license expression",
 			input: pkg.Package{
 				Licenses: pkg.NewLicenseSet(
