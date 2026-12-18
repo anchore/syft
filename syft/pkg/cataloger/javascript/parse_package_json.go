@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -69,6 +70,10 @@ func parsePackageJSON(ctx context.Context, resolver file.Resolver, _ *generic.En
 			break
 		} else if err != nil {
 			return nil, nil, fmt.Errorf("failed to parse package.json file: %w", err)
+		}
+
+		if isNonPackageStubOrFixture(reader.Location.RealPath, p) || isNonPackageStubOrFixture(reader.Location.AccessPath, p) {
+			continue
 		}
 
 		// always create a package, regardless of having a valid name and/or version,
@@ -244,4 +249,64 @@ func (p people) String() string {
 		authorStrings[i] = auth.AuthorString()
 	}
 	return strings.Join(authorStrings, ", ")
+}
+
+// isNonPackageStubOrFixture reports whether a versionless package.json nested inside an
+// installed node_modules package is a bundler subpath stub (e.g. @firebase/auth/cordova)
+// or a test-fixture manifest (e.g. resolve/test/resolver/baz/package.json).
+func isNonPackageStubOrFixture(locationPath string, p packageJSON) bool {
+	if p.Version != "" || locationPath == "" {
+		return false
+	}
+
+	normalized := path.Clean(strings.ReplaceAll(locationPath, "\\", "/"))
+	parts := strings.Split(normalized, "/")
+
+	// Locate the innermost node_modules segment.
+	nmIdx := -1
+	for i := len(parts) - 1; i >= 0; i-- {
+		if parts[i] == "node_modules" {
+			nmIdx = i
+			break
+		}
+	}
+	if nmIdx == -1 || nmIdx+1 >= len(parts) {
+		return false
+	}
+
+	// Determine the enclosing package root under node_modules (handle @scope/pkg vs pkg).
+	pkgStart := nmIdx + 1
+	var parentPkgName string
+	var subStart int
+	if strings.HasPrefix(parts[pkgStart], "@") {
+		if pkgStart+1 >= len(parts) {
+			return false
+		}
+		parentPkgName = parts[pkgStart] + "/" + parts[pkgStart+1]
+		subStart = pkgStart + 2
+	} else {
+		parentPkgName = parts[pkgStart]
+		subStart = pkgStart + 1
+	}
+
+	// Ignore the trailing "package.json" filename; require at least one nested directory.
+	if subStart >= len(parts)-1 {
+		return false
+	}
+	subDirs := parts[subStart : len(parts)-1]
+
+	for _, dir := range subDirs {
+		switch strings.ToLower(dir) {
+		case "test", "tests", "fixtures", "__fixtures__", "__tests__":
+			return true
+		}
+	}
+
+	if p.Name != "" {
+		if strings.HasPrefix(p.Name, parentPkgName+"/") || strings.HasPrefix(p.Name, parentPkgName+"-") {
+			return true
+		}
+	}
+
+	return false
 }
