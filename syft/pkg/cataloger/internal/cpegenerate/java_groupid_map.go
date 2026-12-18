@@ -1925,6 +1925,10 @@ var defaultArtifactIDToGroupID = map[string]string{
 	"jackson-jaxrs":      "org.codehaus.jackson",
 	"jackson-xc":         "org.codehaus.jackson",
 	"jackson-smile":      "org.codehaus.jackson",
+
+	// gradle-core is on Maven Central as org.gradle:gradle-core, but the jar in Gradle distributions older
+	// than 9.8.0 has no pom.properties, so the group ID would fall back to the artifact name.
+	"gradle-core": "org.gradle",
 }
 
 // groupIDMigration describes an artifact that moved from one group ID to another at a major version.
