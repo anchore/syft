@@ -56,7 +56,8 @@ type Vcpkg struct {
 // Confusingly not the same as Feature Object
 // see https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-json#feature vs https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-json#feature-object
 type vcpkgFeatureEntry struct {
-	Description string `json:"description"`
+	// string or []string
+	Description any `json:"description"`
 	// string or []VcpkgDependency
 	Dependencies []any `json:"dependencies,omitempty"`
 	// "Platform expression"
