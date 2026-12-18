@@ -21,7 +21,7 @@ func (c binaryCataloger) Name() string {
 	return "dotnet-portable-executable-cataloger"
 }
 
-func (c binaryCataloger) Catalog(_ context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
+func (c binaryCataloger) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
 	var unknowns error
 	peFiles, ldpeUnknownErr, err := findPEFiles(resolver)
 	if err != nil {
@@ -35,6 +35,8 @@ func (c binaryCataloger) Catalog(_ context.Context, resolver file.Resolver) ([]p
 	for _, pe := range peFiles {
 		pkgs = append(pkgs, newDotnetBinaryPackage(pe.VersionResources, pe.Location))
 	}
+
+	enrichPackagesWithNuspecLicenses(ctx, resolver, pkgs, nil)
 
 	return pkgs, nil, unknowns
 }
