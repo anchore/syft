@@ -451,6 +451,9 @@ func toPackages(rels *relationship.Index, catalog *pkg.Collection, sbom sbom.SBO
 		// 1. syft has generated a sha1 digest for the package itself - usually in the java cataloger
 		// 2. syft has generated a sha1 digest for the package's contents
 		packageChecksums, filesAnalyzed := toPackageChecksums(p)
+		if sha := formatInternal.ModelSHA256(p, &sbom); sha != "" {
+			packageChecksums = append(packageChecksums, spdx.Checksum{Algorithm: spdx.SHA256, Value: sha})
+		}
 
 		packageVerificationCode := newPackageVerificationCode(rels, p, sbom)
 		if packageVerificationCode != nil {
