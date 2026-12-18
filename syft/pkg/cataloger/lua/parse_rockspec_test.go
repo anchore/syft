@@ -170,6 +170,34 @@ func TestParseRockspec(t *testing.T) {
 				},
 			},
 		},
+		{
+			// LuaRocks accepts dependency constraints without whitespace after the name
+			Fixture: "testdata/rockspec/compact-deps-1.0-1.rockspec",
+			ExpectedPkg: pkg.Package{
+				Name:     "baz",
+				Version:  "1.0-1",
+				PURL:     "pkg:luarocks/baz@1.0-1",
+				Type:     pkg.LuaRocksPkg,
+				Language: pkg.Lua,
+				Licenses: pkg.NewLicenseSet(
+					pkg.NewLicenseFromLocationsWithContext(ctx, "MIT", file.NewLocation("testdata/rockspec/compact-deps-1.0-1.rockspec")),
+				),
+				Metadata: pkg.LuaRocksPackage{
+					Name:        "baz",
+					Version:     "1.0-1",
+					License:     "MIT",
+					Homepage:    "https://github.com/example/baz",
+					Description: "an example rock with compact dependency constraints",
+					URL:         "git+https://github.com/example/baz.git",
+					Dependencies: map[string]string{
+						"lua":           ">=5.1, <5.5",
+						"luafilesystem": "~>1.8",
+						"penlight":      "==1.13.1",
+						"lpeg":          "",
+					},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -248,6 +276,36 @@ func Test_parseDependency(t *testing.T) {
 			input:           "  kong-pgmoon   ==   1.16.2  ",
 			expectedName:    "kong-pgmoon",
 			expectedVersion: "==   1.16.2",
+		},
+		{
+			name:            "dependency without whitespace before constraint",
+			input:           "lua>=5.1",
+			expectedName:    "lua",
+			expectedVersion: ">=5.1",
+		},
+		{
+			name:            "dependency without whitespace and complex constraint",
+			input:           "lua>=5.1, <5.5",
+			expectedName:    "lua",
+			expectedVersion: ">=5.1, <5.5",
+		},
+		{
+			name:            "dependency without whitespace and pessimistic constraint",
+			input:           "luafilesystem~>1.8",
+			expectedName:    "luafilesystem",
+			expectedVersion: "~>1.8",
+		},
+		{
+			name:            "dependency without whitespace and not-equal constraint",
+			input:           "lua~=5.4",
+			expectedName:    "lua",
+			expectedVersion: "~=5.4",
+		},
+		{
+			name:            "dependency separated by a tab",
+			input:           "lua\t>= 5.1",
+			expectedName:    "lua",
+			expectedVersion: ">= 5.1",
 		},
 		{
 			name:            "empty string",
