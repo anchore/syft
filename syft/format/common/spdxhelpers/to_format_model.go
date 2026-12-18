@@ -65,7 +65,7 @@ func ToFormatModel(s sbom.SBOM) *spdx.Document {
 	if rootPackage != nil {
 		describesID = rootPackage.PackageSPDXIdentifier
 
-		allRelationships = append(allRelationships, toRootRelationships(rootPackage, sourceFile, packages, files, allRelationships)...)
+		allRelationships = append(allRelationships, toRootRelationships(s, rootPackage, sourceFile, packages, files, allRelationships)...)
 
 		// append the root package
 		packages = append(packages, rootPackage)
@@ -167,7 +167,7 @@ func ToFormatModel(s sbom.SBOM) *spdx.Document {
 // within an archive is reached only through the archive's file, and an owned file through its package. When the
 // source is itself a file, the root package DESCRIBES it, and a scanned directory CONTAINS those files instead. A
 // package containing files must have analyzed them, so the root package then gets a verification code over them.
-func toRootRelationships(rootPackage *spdx.Package, sourceFile *file.Coordinates, packages []*spdx.Package, files []*spdx.File, relationships []*spdx.Relationship) (out []*spdx.Relationship) {
+func toRootRelationships(s sbom.SBOM, rootPackage *spdx.Package, sourceFile *file.Coordinates, packages []*spdx.Package, files []*spdx.File, relationships []*spdx.Relationship) (out []*spdx.Relationship) {
 	contained := map[spdx.ElementID]struct{}{}
 	for _, r := range relationships {
 		if r.Relationship == string(helpers.ContainsRelationship) {
@@ -195,7 +195,13 @@ func toRootRelationships(rootPackage *spdx.Package, sourceFile *file.Coordinates
 	for _, p := range packages {
 		relate(rootPackage.PackageSPDXIdentifier, helpers.ContainsRelationship, p.PackageSPDXIdentifier)
 	}
+	coordinatesByID := map[spdx.ElementID]file.Coordinates{}
+	for _, c := range s.AllCoordinates() {
+		coordinatesByID[toSPDXID(c)] = c
+	}
 	var sha1s []string
+	containsFiles := false
+	complete := true
 	for _, f := range files {
 		if _, has := contained[f.FileSPDXIdentifier]; has {
 			continue
@@ -204,16 +210,30 @@ func toRootRelationships(rootPackage *spdx.Package, sourceFile *file.Coordinates
 		if fileContainer != rootPackage.PackageSPDXIdentifier {
 			continue
 		}
-		for _, c := range f.Checksums {
-			if c.Algorithm == spdx.SHA1 {
-				sha1s = append(sha1s, c.Value)
-				break
-			}
+		containsFiles = true
+		coordinate, ok := coordinatesByID[f.FileSPDXIdentifier]
+		if !ok {
+			complete = false
+			continue
 		}
+		digest, ok := sha1Digest(s.Artifacts.FileDigests[coordinate])
+		if !ok {
+			complete = false
+			continue
+		}
+		sha1s = append(sha1s, digest)
+	}
+	if !complete {
+		// a code over only the files that happen to have a SHA1 would describe
+		// partial contents; 7.9 permits omitting it instead (7.8 keeps the package
+		// marked as analyzed because it still contains files)
+		sha1s = nil
 	}
 
 	rootPackage.PackageVerificationCode = toVerificationCode(sha1s)
-	rootPackage.FilesAnalyzed = rootPackage.PackageVerificationCode != nil
+	// 7.8: a package with filesAnalyzed=false shall not contain files. 7.9 makes the
+	// verification code optional in that case, so it is omitted when no SHA1 is available.
+	rootPackage.FilesAnalyzed = rootPackage.PackageVerificationCode != nil || containsFiles
 	return out
 }
 
@@ -452,17 +472,20 @@ func toPackages(rels *relationship.Index, catalog *pkg.Collection, sbom sbom.SBO
 		// 2. syft has generated a sha1 digest for the package's contents
 		packageChecksums, filesAnalyzed := toPackageChecksums(p)
 
-		packageVerificationCode := newPackageVerificationCode(rels, p, sbom)
+		coordinates := rels.Coordinates(p, artifact.ContainsRelationship)
+		packageVerificationCode := newPackageVerificationCode(coordinates, sbom)
 		if packageVerificationCode != nil {
 			filesAnalyzed = true
 		}
 
-		// invalid SPDX document state
-		if filesAnalyzed && packageVerificationCode == nil {
-			// this is an invalid document state
-			// we reset the filesAnalyzed flag to false to avoid
-			// cases where a package digest was generated but there was
-			// not enough metadata to generate a verification code regarding the files
+		if len(coordinates) > 0 {
+			// 7.8: a package with filesAnalyzed=false shall not contain files. The
+			// verification code is optional in SPDX 2.3 (7.9), so a package that contains
+			// files keeps filesAnalyzed=true even when the code cannot be computed.
+			filesAnalyzed = true
+		} else if filesAnalyzed && packageVerificationCode == nil {
+			// a package digest was generated but there was no file metadata to generate
+			// a verification code, and the package contains no files
 			filesAnalyzed = false
 		}
 
@@ -963,29 +986,50 @@ func toFileTypes(metadata *file.Metadata) (ty []string) {
 // f file is an "excludes" file, skip it /* exclude SPDX analysis file(s) */
 // see: https://spdx.github.io/spdx-spec/v2.3/package-information/#79-package-verification-code-field
 // the above link contains the SPDX algorithm for a package verification code
-func newPackageVerificationCode(rels *relationship.Index, p pkg.Package, sbom sbom.SBOM) *spdx.PackageVerificationCode {
+func newPackageVerificationCode(coordinates []file.Coordinates, sbom sbom.SBOM) *spdx.PackageVerificationCode {
 	// key off of the spdx contains relationship;
 	// spdx validator will fail if a package claims to contain a file, but no sha1 provided
 	// if a sha1 for a file is provided, then the validator will fail if the package does not have
 	// a package verification code
-	coordinates := rels.Coordinates(p, artifact.ContainsRelationship)
 	var sha1s []string
 	for _, c := range coordinates {
-		digest := sbom.Artifacts.FileDigests[c]
-		if len(digest) == 0 {
-			continue
+		digest, ok := sha1Digest(sbom.Artifacts.FileDigests[c])
+		if !ok {
+			// without a SHA1 for every file the code cannot be computed; emitting the
+			// SHA1 of an empty or partial input would describe no package contents (7.9)
+			return nil
 		}
-
-		var d file.Digest
-		for _, digest := range digest {
-			if digest.Algorithm == "sha1" {
-				d = digest
-				break
-			}
-		}
-		sha1s = append(sha1s, d.Value)
+		sha1s = append(sha1s, digest)
 	}
 	return toVerificationCode(sha1s)
+}
+
+// sha1Digest returns the first valid SHA1 digest. SPDX 2.3 requires the
+// lowercase 40-hex form for the verification code algorithm; empty or malformed
+// values are treated as unavailable rather than silently folded into the code.
+func sha1Digest(digests []file.Digest) (string, bool) {
+	for _, digest := range digests {
+		if !strings.EqualFold(digest.Algorithm, "sha1") {
+			continue
+		}
+		if isSHA1Hex(digest.Value) {
+			return strings.ToLower(digest.Value), true
+		}
+	}
+	return "", false
+}
+
+func isSHA1Hex(value string) bool {
+	if len(value) != 40 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 func toVerificationCode(sha1s []string) *spdx.PackageVerificationCode {
