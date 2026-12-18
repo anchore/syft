@@ -111,7 +111,9 @@ catalogers:
           - name: package_manager.files.digests
             default: false
           - name: package_manager.package_integrity_hash
-            default: false
+            default: true
+            evidence:
+              - PythonPdmLockEntry.Digests
       - function: parseUvLock
         detector: # AUTO-GENERATED
           method: glob # AUTO-GENERATED
@@ -145,7 +147,9 @@ catalogers:
           - name: package_manager.files.digests
             default: false
           - name: package_manager.package_integrity_hash
-            default: false
+            default: true
+            evidence:
+              - PythonUvLockEntry.Digests
       - function: parseSetupFile
         detector: # AUTO-GENERATED
           method: glob # AUTO-GENERATED
@@ -204,7 +208,9 @@ catalogers:
             evidence:
               - PythonPipfileLockEntry.Hashes
           - name: package_manager.package_integrity_hash
-            default: false
+            default: true
+            evidence:
+              - PythonPipfileLockEntry.Digests
       - function: parsePoetryLock
         detector: # AUTO-GENERATED
           method: glob # AUTO-GENERATED
@@ -237,7 +243,9 @@ catalogers:
           - name: package_manager.files.digests
             default: false
           - name: package_manager.package_integrity_hash
-            default: false
+            default: true
+            evidence:
+              - PythonPoetryLockEntry.Digests
       - function: parseRequirementsTxt
         detector: # AUTO-GENERATED
           method: glob # AUTO-GENERATED
@@ -267,4 +275,6 @@ catalogers:
           - name: package_manager.files.digests
             default: false
           - name: package_manager.package_integrity_hash
-            default: false
+            default: true
+            evidence:
+              - PythonRequirementsEntry.Digests

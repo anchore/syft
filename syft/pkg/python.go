@@ -4,6 +4,8 @@ import (
 	"sort"
 
 	"github.com/scylladb/go-set/strset"
+
+	"github.com/anchore/syft/syft/file"
 )
 
 var _ FileOwner = (*PythonPackage)(nil)
@@ -94,6 +96,8 @@ type PythonPdmLockExtraVariant struct {
 
 // PythonPdmLockEntry represents a single package entry within a pdm.lock file.
 type PythonPdmLockEntry struct {
+	// Digests are the package archive hashes recorded in the dependency file.
+	Digests []file.Digest `json:"digests,omitempty"`
 	// Summary provides a description of the package
 	Summary string `mapstructure:"summary" json:"summary"`
 	// Files are the package files with their paths and hash digests (for the base package without extras)
@@ -117,6 +121,8 @@ type PythonPdmFileEntry struct {
 
 // PythonPipfileLockEntry represents a single package entry within a Pipfile.lock file.
 type PythonPipfileLockEntry struct {
+	// Digests are the package archive hashes recorded in the dependency file.
+	Digests []file.Digest `json:"digests,omitempty"`
 	// Hashes are the package file hash values in the format "algorithm:digest" for integrity verification.
 	Hashes []string `mapstructure:"hashes" json:"hashes"`
 	// Index is the PyPI index name where the package should be fetched from.
@@ -125,6 +131,8 @@ type PythonPipfileLockEntry struct {
 
 // PythonPoetryLockEntry represents a single package entry within a Pipfile.lock file.
 type PythonPoetryLockEntry struct {
+	// Digests are the package archive hashes recorded in the dependency file.
+	Digests []file.Digest `json:"digests,omitempty"`
 	// Index is the package repository name where the package should be fetched from.
 	Index string `mapstructure:"index" json:"index"`
 	// Dependencies are the package's runtime dependencies with version constraints.
@@ -157,6 +165,8 @@ type PythonPoetryLockExtraEntry struct {
 
 // PythonRequirementsEntry represents a single entry within a [*-]requirements.txt file.
 type PythonRequirementsEntry struct {
+	// Digests are the package archive hashes recorded in the dependency file.
+	Digests []file.Digest `json:"digests,omitempty"`
 	// Name is the package name from the requirements file.
 	Name string `json:"name" mapstructure:"Name"`
 	// Extras are the optional features to install from the package (e.g., package[dev,test]).
@@ -191,6 +201,8 @@ type PythonUvLockExtraEntry struct {
 
 // PythonUvLockEntry represents a single package entry within a uv.lock file.
 type PythonUvLockEntry struct {
+	// Digests are the package archive hashes recorded in the dependency file.
+	Digests []file.Digest `json:"digests,omitempty"`
 	// Index is the package repository name where the package should be fetched from.
 	Index string `mapstructure:"index" json:"index"`
 	// Dependencies are the package's runtime dependencies with version constraints.
