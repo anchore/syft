@@ -1599,3 +1599,67 @@ func Test_stdlibSymbolsFor_isolation(t *testing.T) {
 
 	assert.Equal(t, map[string][]string{"net/http": {"Get"}}, c.stdlibSymbolsFor(coord), "internal state must be unaffected by caller mutation")
 }
+
+func Test_versionOnlyStdlib(t *testing.T) {
+	loc := file.NewLocation("/opt/app/bin/tool")
+	mod := func(goVersion string) *extendedBuildInfo {
+		return &extendedBuildInfo{BuildInfo: &debug.BuildInfo{GoVersion: goVersion}}
+	}
+	tests := []struct {
+		name        string
+		mods        []*extendedBuildInfo
+		wantVersion string
+		wantPURL    string
+		wantCPE     string
+	}{
+		{
+			name:        "version only",
+			mods:        []*extendedBuildInfo{mod("go1.26.10")},
+			wantVersion: "go1.26.10",
+			wantPURL:    "pkg:golang/stdlib@1.26.10",
+			wantCPE:     "cpe:2.3:a:golang:go:1.26.10:-:*:*:*:*:*:*",
+		},
+		{
+			name: "no version",
+			mods: []*extendedBuildInfo{mod("")},
+		},
+		{
+			name: "devel version",
+			mods: []*extendedBuildInfo{mod("devel go1.27-abcdef")},
+		},
+		{
+			name:        "experiment suffix",
+			mods:        []*extendedBuildInfo{mod("go1.22.1 X:boringcrypto")},
+			wantVersion: "go1.22.1",
+			wantPURL:    "pkg:golang/stdlib@1.22.1",
+			wantCPE:     "cpe:2.3:a:golang:go:1.22.1:-:*:*:*:*:*:*",
+		},
+		{
+			name:        "first non-empty version wins",
+			mods:        []*extendedBuildInfo{mod(""), mod("go1.25.14")},
+			wantVersion: "go1.25.14",
+			wantPURL:    "pkg:golang/stdlib@1.25.14",
+			wantCPE:     "cpe:2.3:a:golang:go:1.25.14:-:*:*:*:*:*:*",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newGoBinaryCataloger(DefaultCatalogerConfig())
+			got := c.versionOnlyStdlib(context.Background(), loc, tt.mods)
+			if tt.wantVersion == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, "stdlib", got.Name)
+			assert.Equal(t, tt.wantVersion, got.Version)
+			assert.Equal(t, tt.wantPURL, got.PURL)
+			require.Len(t, got.CPEs, 1)
+			assert.Equal(t, tt.wantCPE, got.CPEs[0].Attributes.String())
+			locs := got.Locations.ToSlice()
+			require.Len(t, locs, 1)
+			assert.Equal(t, "/opt/app/bin/tool", locs[0].RealPath)
+			assert.Equal(t, pkg.PrimaryEvidenceAnnotation, locs[0].Annotations[pkg.EvidenceAnnotationKey])
+		})
+	}
+}

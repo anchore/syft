@@ -70,6 +70,21 @@ func Test_stdlibPackageAndRelationships(t *testing.T) {
 			wantRels: 1,
 		},
 		{
+			name: "skip existing stdlib",
+			pkgs: []pkg.Package{
+				{
+					Name:      "stdlib",
+					Version:   "go1.26.10",
+					Locations: file.NewLocationSet(file.NewLocation("/bin/my-app")),
+					Metadata: pkg.GolangBinaryBuildinfoEntry{
+						GoCompiledVersion: "go1.26.10",
+					},
+				},
+			},
+			wantPkgs: 0,
+			wantRels: 0,
+		},
+		{
 			name: "go binary package with devel stdlib",
 			pkgs: []pkg.Package{
 				{

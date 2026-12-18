@@ -141,7 +141,31 @@ func (c *goBinaryCataloger) parseGoBinary(ctx context.Context, resolver file.Res
 		pkgs = append(pkgs, depPkgs...)
 	}
 
+	// binaries built without module info (for example by Bazel rules_go) still record the Go version
+	if len(pkgs) == 0 {
+		if stdlib := c.versionOnlyStdlib(ctx, reader.Location, mods); stdlib != nil {
+			pkgs = append(pkgs, *stdlib)
+		}
+	}
+
 	return pkgs, rels, errs
+}
+
+// versionOnlyStdlib returns the stdlib package for a binary whose build info holds a Go version but no modules,
+// from the first build info that carries one, or nil when none does.
+func (c *goBinaryCataloger) versionOnlyStdlib(ctx context.Context, location file.Location, mods []*extendedBuildInfo) *pkg.Package {
+	for _, mod := range mods {
+		if mod == nil || mod.BuildInfo == nil {
+			continue
+		}
+		gover, _ := getExperimentsFromVersion(mod.GoVersion)
+		if gover == "" {
+			continue
+		}
+		locations := file.NewLocationSet(location.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation))
+		return newGoStdLib(ctx, gover, locations, c.stdlibSymbolsFor(location.Coordinates))
+	}
+	return nil
 }
 
 func createModuleRelationships(main pkg.Package, deps []pkg.Package) []artifact.Relationship {

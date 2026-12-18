@@ -26,6 +26,10 @@ func (c *goBinaryCataloger) stdlibPackageAndRelationships(ctx context.Context, p
 		if !ok {
 			continue
 		}
+		// never derive a stdlib package from another stdlib package
+		if goPkg.Name == "stdlib" && mValue.MainModule == "" {
+			continue
+		}
 
 		// go binary packages should only contain a single location
 		for _, location := range goPkg.Locations.ToSlice() {
