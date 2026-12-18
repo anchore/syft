@@ -898,6 +898,79 @@ catalogers:
             type: BinaryPkg
       - method: glob
         criteria:
+          - '**/libcrypto.so*'
+        packages:
+          - class: openssl-library
+            name: ""
+            purl: pkg:/
+            cpes: []
+            type: BinaryPkg
+          - class: openssl-library-aws-lc
+            name: aws-lc
+            purl: pkg:generic/aws-lc
+            cpes:
+              - cpe:2.3:a:amazon:aws_libcrypto:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+          - class: openssl-library
+            name: openssl
+            purl: pkg:generic/openssl
+            cpes:
+              - cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
+          - '**/libcurl.so*'
+        packages:
+          - class: curl-library
+            name: curl
+            purl: pkg:generic/curl
+            cpes:
+              - cpe:2.3:a:haxx:curl:*:*:*:*:*:*:*:*
+              - cpe:2.3:a:haxx:libcurl:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
+          - '**/libz.so*'
+        packages:
+          - class: zlib-library
+            name: zlib
+            purl: pkg:generic/zlib
+            cpes:
+              - cpe:2.3:a:zlib:zlib:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
+          - '**/libsqlite3.so*'
+        packages:
+          - class: sqlite-library
+            name: sqlite
+            purl: pkg:generic/sqlite
+            cpes:
+              - cpe:2.3:a:sqlite:sqlite:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
+          - '**/libexpat.so*'
+        packages:
+          - class: expat-library
+            name: expat
+            purl: pkg:generic/expat
+            cpes:
+              - cpe:2.3:a:libexpat_project:libexpat:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
+          - '**/libcares.so*'
+        packages:
+          - class: c-ares-library
+            name: c-ares
+            purl: pkg:generic/c-ares
+            cpes:
+              - cpe:2.3:a:c-ares:c-ares:*:*:*:*:*:*:*:*
+              - cpe:2.3:a:c-ares_project:c-ares:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
           - '**/java'
         packages:
           - class: java-binary
