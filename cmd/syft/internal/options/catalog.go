@@ -246,7 +246,7 @@ func (cfg *Catalog) AddFlags(flags clio.FlagSet) {
 		"an optional platform specifier for container image sources (e.g. 'linux/arm64', 'linux/arm64/v8', 'arm64', 'linux')")
 
 	flags.StringArrayVarP(&cfg.Exclusions, "exclude", "",
-		"exclude paths from being scanned using a glob expression")
+		"exclude paths from being scanned using a glob expression (a leading '!' re-includes paths matched by an earlier pattern)")
 
 	flags.IntVarP(&cfg.Parallelism, "parallelism", "",
 		"number of cataloger workers to run in parallel")
