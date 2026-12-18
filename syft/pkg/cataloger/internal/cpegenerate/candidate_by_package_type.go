@@ -691,6 +691,13 @@ var defaultCandidateRemovals = buildCandidateRemovalLookup(
 			candidateKey{PkgName: "redis"},
 			candidateRemovals{ProductsToRemove: []string{"redis"}},
 		},
+		// R packages
+		{
+			pkg.Rpkg,
+			candidateKey{PkgName: "openssl"},
+			// R bindings to OpenSSL are versioned independently of the OpenSSL C library
+			candidateRemovals{VendorsToRemove: []string{"openssl"}},
+		},
 	})
 
 // buildCandidateLookup is a convenience function for creating the defaultCandidateAdditions set
