@@ -3,6 +3,7 @@ package java
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -118,6 +119,165 @@ func Test_parsePomXML(t *testing.T) {
 			})
 
 			pkgtest.TestCataloger(t, test.dir, cat, test.expected, test.expectedRelationships)
+		})
+	}
+}
+
+func Test_parsePomXML_excludeScopes(t *testing.T) {
+	const mainPkg = "scopes-app"
+
+	// the declared scope of each dependency in the fixture:
+	//   compile-explicit: compile, compile-implicit: (none), provided-dep: provided, provided-capitalized: Provided,
+	//   runtime-dep: runtime, system-dep: system, test-dep: test, property-scope-dep: ${dep.scope} (which is test)
+	allDependencies := []string{
+		"compile-explicit",
+		"compile-implicit",
+		"property-scope-dep",
+		"provided-capitalized",
+		"provided-dep",
+		"runtime-dep",
+		"system-dep",
+		"test-dep",
+	}
+
+	without := func(excluded ...string) []string {
+		var out []string
+		for _, name := range allDependencies {
+			if !slices.Contains(excluded, name) {
+				out = append(out, name)
+			}
+		}
+		return out
+	}
+
+	tests := []struct {
+		name          string
+		excludeScopes []string
+		expected      []string // names of the dependencies that remain
+	}{
+		{
+			name:     "nil exclusions keep everything",
+			expected: allDependencies,
+		},
+		{
+			name:          "empty exclusions keep everything",
+			excludeScopes: []string{},
+			expected:      allDependencies,
+		},
+		{
+			name:          "exclude test, including a scope set from a property",
+			excludeScopes: []string{"test"},
+			expected:      without("test-dep", "property-scope-dep"),
+		},
+		{
+			name:          "exclude test and provided",
+			excludeScopes: []string{"test", "provided"},
+			expected:      without("test-dep", "property-scope-dep", "provided-dep", "provided-capitalized"),
+		},
+		{
+			name:          "exclusions are case-insensitive and ignore surrounding whitespace",
+			excludeScopes: []string{"TEST", " Provided "},
+			expected:      without("test-dep", "property-scope-dep", "provided-dep", "provided-capitalized"),
+		},
+		{
+			name:          "a dependency without a scope is a compile dependency",
+			excludeScopes: []string{"compile"},
+			expected:      without("compile-explicit", "compile-implicit"),
+		},
+		{
+			name:          "runtime and system are ordinary scopes",
+			excludeScopes: []string{"runtime", "system"},
+			expected:      without("runtime-dep", "system-dep"),
+		},
+		{
+			name:          "scopes not used by any dependency exclude nothing",
+			excludeScopes: []string{"import", "unknown", ""},
+			expected:      allDependencies,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			expectedPackages := []string{mainPkg}
+			var expectedRelationships []string
+			for _, name := range test.expected {
+				expectedPackages = append(expectedPackages, name)
+				expectedRelationships = append(expectedRelationships, name+" [dependency-of] "+mainPkg)
+			}
+
+			cat := NewPomCataloger(ArchiveCatalogerConfig{
+				MavenExcludeScopes: test.excludeScopes,
+			})
+
+			pkgtest.NewCatalogTester().
+				FromDirectory(t, "testdata/pom/maven-scopes").
+				WithPackageStringer(func(p pkg.Package) string { return p.Name }).
+				ExpectsPackageStrings(expectedPackages).
+				ExpectsRelationshipStrings(expectedRelationships).
+				TestCataloger(t, cat)
+		})
+	}
+}
+
+func Test_parsePomXML_excludeScopesTransitive(t *testing.T) {
+	mavenLocalRepoDir := "internal/maven/testdata/maven-repo"
+
+	tests := []struct {
+		name                  string
+		excludeScopes         []string
+		expectedPackages      []string
+		expectedRelationships []string
+	}{
+		{
+			name: "no exclusions follow every dependency",
+			expectedPackages: []string{
+				"transitive-top-level @ 99",
+				"child-one @ 1.3.6",
+				"child-two @ 2.1.90",
+				"commons-lang3 @ 3.12.0",
+				"commons-lang3 @ 3.113.7.8.0",
+				"commons-math3.11.0 @ 3.5",
+				"commons-exec @ 1.3",
+			},
+			expectedRelationships: []string{
+				"child-one @ 1.3.6 [dependency-of] transitive-top-level @ 99",
+				"child-two @ 2.1.90 [dependency-of] transitive-top-level @ 99",
+				"commons-lang3 @ 3.12.0 [dependency-of] child-one @ 1.3.6",
+				"commons-lang3 @ 3.113.7.8.0 [dependency-of] child-two @ 2.1.90",
+				"commons-math3.11.0 @ 3.5 [dependency-of] child-two @ 2.1.90",
+				"commons-exec @ 1.3 [dependency-of] child-two @ 2.1.90",
+			},
+		},
+		{
+			name:          "an excluded dependency's own pom is not followed",
+			excludeScopes: []string{"test"},
+			expectedPackages: []string{
+				"transitive-top-level @ 99",
+				"child-one @ 1.3.6",
+				"commons-lang3 @ 3.12.0",
+			},
+			expectedRelationships: []string{
+				"child-one @ 1.3.6 [dependency-of] transitive-top-level @ 99",
+				"commons-lang3 @ 3.12.0 [dependency-of] child-one @ 1.3.6",
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cat := NewPomCataloger(ArchiveCatalogerConfig{
+				UseMavenLocalRepository:       true,
+				MavenLocalRepositoryDir:       mavenLocalRepoDir,
+				ResolveTransitiveDependencies: true,
+				MavenExcludeScopes:            test.excludeScopes,
+			})
+
+			pkgtest.NewCatalogTester().
+				FromDirectory(t, "testdata/pom/transitive-top-level").
+				WithPackageStringer(func(p pkg.Package) string { return p.Name + " @ " + p.Version }).
+				ExpectsPackageStrings(test.expectedPackages).
+				ExpectsRelationshipStrings(test.expectedRelationships).
+				TestCataloger(t, cat)
 		})
 	}
 }
