@@ -61,7 +61,16 @@ func parseFormulaFile(reader file.LocationReadCloser) (*parsedHomebrewData, erro
 		case matchesVariable(line, "homepage"):
 			pd.Homepage = getQuotedValue(line)
 		case matchesVariable(line, "license"):
-			pd.License = getQuotedValue(line)
+			stanza := stripRubyComment(strings.TrimPrefix(line, "license"))
+			// compound license stanzas may span several lines, e.g.
+			//   license any_of: [
+			//     "MIT",
+			//     "Apache-2.0",
+			//   ]
+			for i := 0; i < maxLicenseStanzaLines && !bracketsBalanced(stanza) && scanner.Scan(); i++ {
+				stanza += " " + stripRubyComment(scanner.Text())
+			}
+			pd.License = licenseExpressionFromStanza(stanza)
 		case matchesVariable(line, "name"):
 			pd.Name = getQuotedValue(line)
 		case matchesVariable(line, "version"):
