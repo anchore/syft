@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -122,7 +123,7 @@ func readPackageJSONDeps(resolver file.Resolver, lockfileLocation file.Location)
 
 // findReachable returns all package names reachable from the given roots via BFS
 // through the dependency graph.
-func findReachable(roots map[string]string, pkgByName map[string]yarnPackage) map[string]bool {
+func findReachable(roots map[string]string, depsByName map[string]*strset.Set) map[string]bool {
 	visited := make(map[string]bool)
 	queue := make([]string, 0, len(roots))
 
@@ -139,11 +140,13 @@ func findReachable(roots map[string]string, pkgByName map[string]yarnPackage) ma
 		}
 		visited[name] = true
 
-		if pkg, exists := pkgByName[name]; exists {
-			for depName := range pkg.Dependencies {
-				if !visited[depName] {
-					queue = append(queue, depName)
-				}
+		deps, exists := depsByName[name]
+		if !exists {
+			continue
+		}
+		for _, depName := range deps.List() {
+			if !visited[depName] {
+				queue = append(queue, depName)
 			}
 		}
 	}
@@ -151,14 +154,32 @@ func findReachable(roots map[string]string, pkgByName map[string]yarnPackage) ma
 	return visited
 }
 
+// findDevOnlyPkgs returns the package names reachable from devDependencies but not
+// from dependencies.
+//
+// A lockfile can pin several versions of one package name, each with its own
+// dependencies. The graph is keyed by name, so the edges of every version of a name
+// are unioned rather than letting one version's dependencies replace another's.
+// Without the union the surviving entry depends on map iteration order, and a
+// package required only by the version that lost would be reported as dev-only at
+// random. Unioning keeps anything required by any version of a production dependency
+// out of the dev-only set, matching the preference elsewhere in this file for
+// including a package over filtering it out incorrectly.
 func findDevOnlyPkgs(yarnPkgs []yarnPackage, prodDeps, devDeps map[string]string) map[string]bool {
-	pkgByName := make(map[string]yarnPackage)
+	depsByName := make(map[string]*strset.Set)
 	for _, p := range yarnPkgs {
-		pkgByName[p.Name] = p
+		deps, exists := depsByName[p.Name]
+		if !exists {
+			deps = strset.New()
+			depsByName[p.Name] = deps
+		}
+		for depName := range p.Dependencies {
+			deps.Add(depName)
+		}
 	}
 
-	prodTransitive := findReachable(prodDeps, pkgByName)
-	devTransitive := findReachable(devDeps, pkgByName)
+	prodTransitive := findReachable(prodDeps, depsByName)
+	devTransitive := findReachable(devDeps, depsByName)
 
 	devOnly := make(map[string]bool)
 	for name := range devTransitive {
@@ -265,8 +286,18 @@ func parseYarnLockYaml(reader io.ReadCloser) ([]yarnPackage, error) {
 
 	var seenPkgs = strset.New()
 
+	// the decoded lockfile is a map, so walk it in a stable order: the first entry
+	// seen for a name and version wins the dedup below, and that choice must not
+	// change between runs.
+	keys := make([]string, 0, len(lockfile))
+	for key := range lockfile {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
 	pkgs := []yarnPackage{}
-	for key, value := range lockfile {
+	for _, key := range keys {
+		value := lockfile[key]
 		packageName := findPackageName(key)
 		if packageName == "" {
 			log.WithFields("key", key).Error("unable to parse yarn v2 package key")
