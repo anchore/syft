@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -521,6 +522,161 @@ func TestArchiveCataloger_javaParentLinkageMatchesTheLegacyPath(t *testing.T) {
 				}
 			}
 			assert.Equal(t, "app", parent)
+		})
+	}
+}
+
+func TestArchiveCataloger_javaOwnershipMatchesLegacy(t *testing.T) {
+	// The package manager owns every bundled dependency, whether Java's legacy
+	// recursion or the general archive cataloger discovers it.
+	dir := t.TempDir()
+	files := map[string][]byte{
+		"lib/apk/db/installed": []byte("P:app-owner\nV:1.0-r0\nA:x86_64\nL:Apache-2.0\nF:opt\nR:app.jar\n\n"),
+		"opt/app.jar": testutils.Jar(t, "app", "1.0", map[string][]byte{
+			"lib/dependency.jar": testutils.Jar(t, "dependency", "2.0", map[string][]byte{
+				"lib/transitive.jar": testutils.Jar(t, "transitive", "3.0", nil),
+			}),
+		}),
+		"opt/other.jar": testutils.Jar(t, "other", "1.0", map[string][]byte{
+			"lib/unowned.jar": testutils.Jar(t, "unowned", "1.0", nil),
+		}),
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, content, 0o644))
+	}
+
+	for name, depth := range map[string]int{"legacy": 0, "three archive levels": 3} {
+		t.Run(name, func(t *testing.T) {
+			cfg := DefaultCreateSBOMConfig().
+				WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("apk-db-cataloger", "java-archive-cataloger")).
+				WithArchiveConfig(cataloging.DefaultArchiveSearchConfig().WithMaxDepth(depth))
+			s := scanDirWithExclusions(t, dir, cfg)
+
+			// The unrelated archive is also scanned, so missing ownership cannot be hidden by
+			// failing to discover the packages it contains.
+			for _, name := range []string{"app-owner", "app", "dependency", "transitive", "other", "unowned"} {
+				require.Len(t, s.Artifacts.Packages.PackagesByName(name), 1, name)
+			}
+			var edges []string
+			for _, rel := range s.Relationships {
+				if rel.Type != artifact.OwnershipByFileOverlapRelationship {
+					continue
+				}
+				from, fromOK := rel.From.(pkg.Package)
+				to, toOK := rel.To.(pkg.Package)
+				require.True(t, fromOK && toOK)
+				edges = append(edges, from.Name+" -> "+to.Name)
+			}
+			assert.ElementsMatch(t, []string{
+				"app-owner -> app", "app-owner -> dependency", "app-owner -> transitive",
+			}, edges)
+		})
+	}
+}
+
+func TestArchiveCataloger_packageManagerOwnsNestedArchiveContents(t *testing.T) {
+	const (
+		jsPath     = "node_modules/library/package.json"
+		pythonPath = "site-packages/middle_lib-2.0.dist-info/METADATA"
+		deepPath   = "nested/middle.tar.gz!/nested/deep.zip!/" + jsPath
+	)
+	js := []byte(`{"name":"library","version":"1.0.0"}`)
+	// Real archives put packages at each of three levels, with mixed formats and
+	// ecosystems. The same JS package occurs at both the first and third levels.
+	contents := map[string][]byte{
+		jsPath: js,
+		"nested/middle.tar.gz": testutils.TarGz(t, map[string][]byte{
+			pythonPath:        []byte("Metadata-Version: 2.1\nName: middle-lib\nVersion: 2.0\n"),
+			"nested/deep.zip": testutils.Zip(t, map[string][]byte{jsPath: js}),
+		}),
+	}
+	for _, tc := range []struct {
+		name      string
+		extension string
+		cataloger string
+		ownerType pkg.Type
+		archive   []byte
+		dbFiles   map[string][]byte
+	}{
+		{
+			name: "APK owns ZIP", extension: ".zip", cataloger: "apk-db-cataloger", ownerType: pkg.ApkPkg,
+			archive: testutils.Zip(t, contents),
+			dbFiles: map[string][]byte{
+				"lib/apk/db/installed": []byte("P:bundle-owner\nV:1.0-r0\nA:x86_64\nL:MIT\nF:opt\nR:owned.zip\n\n"),
+			},
+		},
+		{
+			name: "Debian owns TAR.GZ", extension: ".tar.gz", cataloger: "dpkg-db-cataloger", ownerType: pkg.DebPkg,
+			archive: testutils.TarGz(t, contents),
+			dbFiles: map[string][]byte{
+				"var/lib/dpkg/status":                    []byte("Package: bundle-owner\nStatus: install ok installed\nArchitecture: all\nVersion: 1.0\nDescription: test bundle\n\n"),
+				"var/lib/dpkg/info/bundle-owner.md5sums": []byte("00000000000000000000000000000000  opt/owned.tar.gz\n"),
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(name string, content []byte) {
+				t.Helper()
+				path := filepath.Join(dir, name)
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.WriteFile(path, content, 0o644))
+			}
+			for name, content := range tc.dbFiles {
+				write(name, content)
+			}
+			owned := "opt/owned" + tc.extension
+			unowned := "opt/unowned" + tc.extension
+			write(owned, tc.archive)
+			write(unowned, tc.archive)
+			// Identical metadata outside the owned archive must remain unowned,
+			// including a directory whose name starts with the archive's path.
+			nearby := owned + ".d/" + jsPath
+			write(nearby, js)
+
+			for _, depth := range []int{2, 3} {
+				t.Run(fmt.Sprintf("depth=%d", depth), func(t *testing.T) {
+					cfg := DefaultCreateSBOMConfig().
+						WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults(
+							tc.cataloger, "javascript-package-cataloger", "python-installed-package-cataloger",
+						)).
+						WithArchiveConfig(cataloging.DefaultArchiveSearchConfig().WithMaxDepth(depth))
+					s := scanDirWithExclusions(t, dir, cfg)
+					owners := s.Artifacts.Packages.PackagesByName("bundle-owner")
+					require.Len(t, owners, 1)
+					require.Equal(t, tc.ownerType, owners[0].Type)
+
+					wantJS := []string{owned + "!/" + jsPath, unowned + "!/" + jsPath, nearby}
+					wantOwned := []string{owned + "!/" + jsPath, owned + "!/nested/middle.tar.gz!/" + pythonPath}
+					if depth == 3 {
+						wantJS = append(wantJS, owned+"!/"+deepPath, unowned+"!/"+deepPath)
+						wantOwned = append(wantOwned, owned+"!/"+deepPath)
+					}
+					// Assert discovery independently, so missing packages cannot make
+					// the ownership or negative-control assertions pass vacuously.
+					require.ElementsMatch(t, wantJS, packageLocations(s, "library"))
+					require.ElementsMatch(t, []string{
+						owned + "!/nested/middle.tar.gz!/" + pythonPath,
+						unowned + "!/nested/middle.tar.gz!/" + pythonPath,
+					}, packageLocations(s, "middle-lib"))
+
+					var ownedLocations []string
+					for _, rel := range s.Relationships {
+						if rel.Type != artifact.OwnershipByFileOverlapRelationship {
+							continue
+						}
+						require.Equal(t, owners[0].ID(), rel.From.ID())
+						child, ok := rel.To.(pkg.Package)
+						require.True(t, ok)
+						locations := child.Locations.ToSlice()
+						require.Len(t, locations, 1)
+						ownedLocations = append(ownedLocations, locations[0].FullNestedPath())
+					}
+					assert.ElementsMatch(t, wantOwned, ownedLocations)
+				})
+			}
 		})
 	}
 }
