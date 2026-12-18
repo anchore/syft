@@ -181,6 +181,45 @@ func Test_invalidSdkEntryPubspecLock(t *testing.T) {
 	pkgtest.TestFileParser(t, fixture, parsePubspecLock, expected, expectedRelationships)
 }
 
+func Test_exactSdkVersionPubspecLock(t *testing.T) {
+	fixture := "testdata/exact-sdk/pubspec.lock"
+	fixtureLocationSet := file.NewLocationSet(file.NewLocation(fixture))
+
+	// since Dart 3.9, pub writes an SDK pinned to an exact version as a bare
+	// version string, which is the version of the SDK packages.
+	expected := []pkg.Package{
+		{
+			Name:      "args",
+			Version:   "1.6.0",
+			PURL:      "pkg:pub/args@1.6.0",
+			Locations: fixtureLocationSet,
+			Language:  pkg.Dart,
+			Type:      pkg.DartPubPkg,
+			Metadata: pkg.DartPubspecLockEntry{
+				Name:    "args",
+				Version: "1.6.0",
+			},
+		},
+		{
+			Name:      "flutter",
+			Version:   "3.35.0",
+			PURL:      "pkg:pub/flutter@3.35.0",
+			Locations: fixtureLocationSet,
+			Language:  pkg.Dart,
+			Type:      pkg.DartPubPkg,
+			Metadata: pkg.DartPubspecLockEntry{
+				Name:    "flutter",
+				Version: "3.35.0",
+			},
+		},
+	}
+
+	// TODO: relationships are not under test
+	var expectedRelationships []artifact.Relationship
+
+	pkgtest.TestFileParser(t, fixture, parsePubspecLock, expected, expectedRelationships)
+}
+
 func Test_sdkVersionLookup(t *testing.T) {
 	psl := &pubspecLock{
 		Sdks: make(map[string]string, 5),
@@ -189,6 +228,7 @@ func Test_sdkVersionLookup(t *testing.T) {
 	psl.Sdks["minVersionSdk"] = ">=0.1.2"
 	psl.Sdks["rangeVersionSdk"] = ">=1.2.3 <2.0.0"
 	psl.Sdks["caretVersionSdk"] = "^2.3.4"
+	psl.Sdks["exactVersionSdk"] = "3.35.0"
 	psl.Sdks["emptyVersionSdk"] = ""
 	psl.Sdks["invalidVersionSdk"] = "not a constraint"
 
@@ -206,6 +246,10 @@ func Test_sdkVersionLookup(t *testing.T) {
 	version, err = psl.getSdkVersion("caretVersionSdk")
 	assert.NoError(t, err)
 	assert.Equal(t, "2.3.4", version)
+
+	version, err = psl.getSdkVersion("exactVersionSdk")
+	assert.NoError(t, err)
+	assert.Equal(t, "3.35.0", version)
 
 	version, err = psl.getSdkVersion("emptyVersionSdk")
 	assert.Error(t, err)
@@ -243,6 +287,9 @@ func Test_sdkVersionParser_valid(t *testing.T) {
 		">=1.2.3-rc4":           "1.2.3-rc4",
 		"^2.34.5+hotfix6":       "2.34.5+hotfix6",
 		">=2.34.5+hotfix6":      "2.34.5+hotfix6",
+		"1.2.34":                "1.2.34",
+		"3.35.0":                "3.35.0",
+		"1.2":                   "1.2",
 	}
 
 	for constraint, expected := range patterns {
@@ -265,7 +312,6 @@ func Test_sdkVersionParser_invalid(t *testing.T) {
 		">=abc",
 		"^a.b.c",
 		">=a.b.c",
-		"1.2.34",
 		">1.2.34",
 		"<=1.2.34",
 		"<1.2.34",
@@ -278,6 +324,8 @@ func Test_sdkVersionParser_invalid(t *testing.T) {
 		"^1.-2.3",
 		">=1.-2.3",
 		"abc <1.2.34",
+		"<1.2.34 >=1.0.0",
+		"any",
 		"^2.3.45hotfix6",
 		">=2.3.45hotfix6",
 	}
