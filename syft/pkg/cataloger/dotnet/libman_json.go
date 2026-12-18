@@ -36,28 +36,18 @@ func (l *libmanJSON) packages() []pkg.Package {
 			// there is no name and version with filesystem providers
 			continue
 		}
-		fields := strings.Split(lib.Library, "@")
-		if len(fields) != 2 {
+		name, version, ok := splitLibmanLibrary(lib.Library)
+		if !ok {
 			continue
 		}
-
-		name := fields[0]
-		version := fields[1]
 
 		p := pkg.Package{
 			Name:      name,
 			Version:   version,
 			Locations: file.NewLocationSet(l.Location),
 			Type:      pkg.NpmPkg,
-			PURL: packageurl.NewPackageURL(
-				packageurl.TypeNPM,
-				"",
-				name,
-				version,
-				nil,
-				"",
-			).ToString(),
-			Language: pkg.JavaScript,
+			PURL:      libmanPackageURL(name, version),
+			Language:  pkg.JavaScript,
 		}
 
 		p.SetID()
@@ -65,6 +55,52 @@ func (l *libmanJSON) packages() []pkg.Package {
 	}
 
 	return pkgs
+}
+
+// splitLibmanLibrary splits a libman library ID into a name and a version. The separator is the
+// last "@" that is not the first character, so a scoped npm name such as "@popperjs/core@2.11.8"
+// keeps its scope. A library ID with no version pinned (e.g. "@aspnet/signalr") is reported as
+// not-ok, matching the existing handling of unversioned IDs.
+func splitLibmanLibrary(library string) (name, version string, ok bool) {
+	if library == "" {
+		return "", "", false
+	}
+
+	// search past a leading "@" so that a scope is not mistaken for the version separator
+	idx := strings.LastIndex(library[1:], "@")
+	if idx < 0 {
+		return "", "", false
+	}
+	idx++
+
+	name = library[:idx]
+	version = library[idx+1:]
+
+	if name == "" || version == "" {
+		return "", "", false
+	}
+
+	return name, version, true
+}
+
+// libmanPackageURL builds the npm PURL for a library, carrying a scope in the namespace so that
+// "@popperjs/core" yields pkg:npm/%40popperjs/core (see https://github.com/package-url/purl-spec).
+func libmanPackageURL(name, version string) string {
+	var namespace string
+
+	if fields := strings.SplitN(name, "/", 2); len(fields) > 1 {
+		namespace = fields[0]
+		name = fields[1]
+	}
+
+	return packageurl.NewPackageURL(
+		packageurl.TypeNPM,
+		namespace,
+		name,
+		version,
+		nil,
+		"",
+	).ToString()
 }
 
 func newLibmanJSON(reader file.LocationReadCloser) (*libmanJSON, error) {
