@@ -327,14 +327,17 @@ func parseRockspecValue(data []byte, i *int, locals map[string]string, initialVa
 
 	var value string
 
-	switch c {
-	case '"', '\'':
+	switch {
+	case c == '"' || c == '\'':
 		str, err := parseRockspecString(data, i, locals)
 
 		if err != nil {
 			return "", err
 		}
 		value = str.value.(string)
+	case isDigit(c):
+		// number literals (e.g. "timeout = 10" or "ratio = 0.5") are kept as their textual value
+		value = parseRockspecNumber(data, i)
 	default:
 		local, err := parseRockspecLiteral(data, i, locals)
 
@@ -344,11 +347,15 @@ func parseRockspecValue(data []byte, i *int, locals map[string]string, initialVa
 
 		l, ok := locals[local]
 
-		if !ok {
+		switch {
+		case ok:
+			value = l
+		case local == "true" || local == "false" || local == "nil":
+			// boolean and nil literals (e.g. "deploy = { wrap_bin_scripts = false }") are kept as their textual value
+			value = local
+		default:
 			return "", fmt.Errorf("unknown local: %s", local)
 		}
-
-		value = l
 	}
 
 	value = fmt.Sprintf("%s%s", initialValue, value)
@@ -619,6 +626,35 @@ func skipFunction(data []byte, i *int) error {
 
 func skipExpression(data []byte, i *int) {
 	parseComment(data, i)
+}
+
+// parseRockspecNumber consumes a Lua number literal (e.g. 10, 0.5, 1e3, 0x1F) and returns its textual value.
+// The caller must ensure data[*i] is a digit.
+func parseRockspecNumber(data []byte, i *int) string {
+	start := *i
+	for *i < len(data) {
+		c := data[*i]
+		switch {
+		case c == '.' && *i+1 < len(data) && data[*i+1] == '.':
+			// start of a concatenation operator, not part of the number
+			return string(data[start:*i])
+		case parsing.IsLiteral(c): // digits, letters (hex digits, exponent markers) and '.'
+		case (c == '+' || c == '-') && isExponentMarker(data[*i-1]):
+			// signed exponent, e.g. 1e-3
+		default:
+			return string(data[start:*i])
+		}
+		*i++
+	}
+	return string(data[start:*i])
+}
+
+func isDigit(c byte) bool {
+	return c >= '0' && c <= '9'
+}
+
+func isExponentMarker(c byte) bool {
+	return c == 'e' || c == 'E' || c == 'p' || c == 'P'
 }
 
 func skipWhitespaceNoNewLine(data []byte, i *int) {
