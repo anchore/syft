@@ -256,15 +256,7 @@ func (r *Resolver) FindManifests(dependency any, df bool, builtinBaseline string
 	}
 	child := &ResolvedManifest{Vcpkg: vcpkg, Registry: reg}
 	// need to add dependency to map, even if it doesn't find its manifest, to avoid infinite loops caused by circular depenencies
-	switch reg.Kind {
-	case pkg.Git:
-		r.resolved[ID{reg.Repository, reg.Baseline, name, fullVersion}] = child
-	case pkg.Builtin:
-		vcpkgRoot := os.Getenv("VCPKG_ROOT")
-		r.resolved[ID{vcpkgRoot, reg.Baseline, name, fullVersion}] = child
-	case pkg.FileSystem:
-		r.resolved[ID{reg.Path, reg.Baseline, name, fullVersion}] = child
-	}
+	r.resolved[ID{registryLocation(reg), reg.Baseline, name, fullVersion}] = child
 	vcpkg.appendFtrDepsToDeps(defaultFeatures, features)
 
 	manNodes := []ManifestNode{}
@@ -274,7 +266,7 @@ func (r *Resolver) FindManifests(dependency any, df bool, builtinBaseline string
 	})
 	if len(vcpkg.Dependencies) != 0 {
 		for _, dep := range vcpkg.Dependencies {
-			resolvedManifest, ok := r.depResolved(dep, builtinBaseline)
+			resolvedManifest, ok := r.depResolved(dep, builtinBaseline, overrides)
 			if ok {
 				// this is to catch duplicates
 				manNodes = append(manNodes, ManifestNode{
@@ -396,8 +388,22 @@ func (r *Resolver) depRegistry(name string, builtinBaseline string) *pkg.VcpkgRe
 	return reg
 }
 
+// registryLocation returns the location used to key a registry in the resolver cache.
+// Builtin registries have neither a repository nor a path, so they are keyed by the
+// builtin vcpkg repository just like the default git registry.
+func registryLocation(reg *pkg.VcpkgRegistryEntry) string {
+	switch {
+	case reg.Repository != "":
+		return reg.Repository
+	case reg.Path != "":
+		return reg.Path
+	default:
+		return vcpkgRepo
+	}
+}
+
 // checks if dependency has been retrieved already this run. Without this check, there were infinite loops from circular dependencies
-func (r *Resolver) depResolved(dep any, builtinBaseline string) (*ResolvedManifest, bool) {
+func (r *Resolver) depResolved(dep any, builtinBaseline string, overrides []vcpkgOverrideEntry) (*ResolvedManifest, bool) {
 	var name string
 	var version string
 	switch d := dep.(type) {
@@ -411,17 +417,11 @@ func (r *Resolver) depResolved(dep any, builtinBaseline string) (*ResolvedManife
 			version = v
 		}
 	}
-	reg := r.depRegistry(name, builtinBaseline)
-	var location string
-	switch {
-	case reg.Repository != "":
-		location = reg.Repository
-	case reg.Path != "":
-		location = reg.Path
-	default:
-		location = vcpkgRepo
+	if over, ok := depVerOverriden(name, overrides); ok {
+		version = over.Version
 	}
-	resolved, ok := r.resolved[ID{location, reg.Baseline, name, version}]
+	reg := r.depRegistry(name, builtinBaseline)
+	resolved, ok := r.resolved[ID{registryLocation(reg), reg.Baseline, name, version}]
 	return resolved, ok
 }
 
