@@ -99,7 +99,7 @@ jobs:
       # go-make's setup only (not ./.github/actions/bootstrap): binny ships no windows release, so binny tools
       # are unavailable here (`make unit` skips the fixture refresh on windows)
       - name: Setup go + go-make tooling
-        uses: anchore/go-make/.github/actions/setup@e98832b8bbb5fc2e357da01c407e45c843bfa366 # v0.9.7
+        uses: anchore/go-make/.github/actions/setup@c04b2aba7d50a15f4e15c7e0ca3a716ace5b8496 # v0.9.8-0.20261218100859-c04b2aba7d50
 
       # the binny-free version of `make download-test-fixture-cache` (keep the oras version in sync with .binny.yaml)
       # extract with windows' own bsdtar: git for windows dropped unzip in 2.56.1.windows.2
@@ -194,7 +194,7 @@ jobs:
 
       # go-make's setup only (not ./.github/actions/bootstrap): the test only needs make + the snapshot binary
       - name: Setup go + go-make tooling
-        uses: anchore/go-make/.github/actions/setup@e98832b8bbb5fc2e357da01c407e45c843bfa366 # v0.9.7
+        uses: anchore/go-make/.github/actions/setup@c04b2aba7d50a15f4e15c7e0ca3a716ace5b8496 # v0.9.8-0.20261218100859-c04b2aba7d50
 
       - name: Install Podman
         run: |
@@ -224,7 +224,7 @@ jobs:
 
       # go-make's setup only (not ./.github/actions/bootstrap): the test only needs make + the snapshot binary
       - name: Setup go + go-make tooling
-        uses: anchore/go-make/.github/actions/setup@e98832b8bbb5fc2e357da01c407e45c843bfa366 # v0.9.7
+        uses: anchore/go-make/.github/actions/setup@c04b2aba7d50a15f4e15c7e0ca3a716ace5b8496 # v0.9.8-0.20261218100859-c04b2aba7d50
 
       - name: Install Buildah
         run: |
