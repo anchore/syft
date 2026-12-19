@@ -433,8 +433,12 @@ func v3collectDocRelationships(spdxMap ptrMap[any], doc *spdx.Document) (out []a
 					to = toLocation
 				case spdx.RelationshipType_Other:
 					// Encoding uses a specifically formatted comment...
-					if strings.HasPrefix(r.GetComment(), string(artifact.EvidentByRelationship)) {
+					switch {
+					case strings.HasPrefix(r.GetComment(), string(artifact.EvidentByRelationship)):
 						typ = artifact.EvidentByRelationship
+						to = toLocation
+					case strings.HasPrefix(r.GetComment(), string(artifact.AttestedByRelationship)):
+						typ = artifact.AttestedByRelationship
 						to = toLocation
 					}
 				}
