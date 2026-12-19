@@ -20,6 +20,7 @@ import (
 	"github.com/anchore/syft/internal/testutils"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
+	"github.com/anchore/syft/syft/internal/fileresolver"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/pkgtest"
 )
@@ -43,6 +44,26 @@ func buildSafeTensorsFile(t *testing.T, metadata map[string]string, tensors map[
 	binary.LittleEndian.PutUint64(out[:8], uint64(len(body)))
 	copy(out[8:], body)
 	return out
+}
+
+func TestSafeTensorsCatalogerStandaloneFile(t *testing.T) {
+	dir := t.TempDir()
+	model := filepath.Join(dir, "tiny.v2.safetensors")
+	data := buildSafeTensorsFile(t, nil, map[string]safeTensorsEntry{
+		"weight": {DType: "F32", Shape: []int64{1}, DataOffsets: []int64{0, 4}},
+	})
+	require.NoError(t, os.WriteFile(model, data, 0o600))
+	// A file scan must not use the host directory or an unselected sibling.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"_name_or_path":"org/Other"}`), 0o600))
+
+	resolver, err := fileresolver.NewFromFile(model)
+	require.NoError(t, err)
+	packages, _, err := NewSafeTensorsCataloger().Catalog(t.Context(), resolver)
+	require.NoError(t, err)
+	require.Len(t, packages, 1)
+	assert.Equal(t, "tiny.v2", packages[0].Name)
+	assert.Equal(t, pkg.ModelPkg, packages[0].Type)
+	assert.Len(t, packages[0].Locations.ToSlice(), 1)
 }
 
 // TestSafeTensorsCataloger is the end-to-end `dir:` scan naming matrix: it walks
