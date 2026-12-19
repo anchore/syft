@@ -86,6 +86,9 @@ func toFileComponents(artifacts sbom.Artifacts, entries map[file.Coordinates][]f
 			Name:   coordinate.LocalPath(),
 			Hashes: &cdxHashes,
 		}
+		if executable, ok := artifacts.Executables[coordinate]; ok {
+			component.Properties = helpers.EncodeExecutable(executable)
+		}
 		if len(nested) > 0 {
 			component.Components = &nested
 		}
