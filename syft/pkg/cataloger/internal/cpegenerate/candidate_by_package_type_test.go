@@ -252,3 +252,28 @@ func Test_defaultCandidateAdditions_conan_expat(t *testing.T) {
 	products := findAdditionalProducts(defaultCandidateAdditions, pkg.ConanPkg, "expat")
 	assert.Contains(t, products, "libexpat")
 }
+
+func Test_defaultCandidateAdditions_vcpkg(t *testing.T) {
+	tests := []struct {
+		name     string
+		pkgName  string
+		expected string
+	}{
+		{
+			name:     "botan",
+			pkgName:  "botan",
+			expected: "botan_project",
+		},
+		{
+			name:     "poco",
+			pkgName:  "poco",
+			expected: "pocoproject",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			vendors := findAdditionalVendors(defaultCandidateAdditions, pkg.VcpkgPkg, test.pkgName, test.pkgName)
+			assert.Contains(t, vendors, test.expected)
+		})
+	}
+}

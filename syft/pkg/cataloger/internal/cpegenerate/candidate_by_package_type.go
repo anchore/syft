@@ -523,6 +523,17 @@ var defaultCandidateAdditions = buildCandidateLookup(
 			candidateKey{PkgName: "expat"},
 			candidateAddition{AdditionalVendors: []string{"libexpat_project"}, AdditionalProducts: []string{"libexpat"}},
 		},
+		// Vcpkg packages
+		{
+			pkg.VcpkgPkg,
+			candidateKey{PkgName: "botan"},
+			candidateAddition{AdditionalVendors: []string{"botan_project"}},
+		},
+		{
+			pkg.VcpkgPkg,
+			candidateKey{PkgName: "poco"},
+			candidateAddition{AdditionalVendors: []string{"pocoproject"}},
+		},
 	})
 
 var defaultCandidateRemovals = buildCandidateRemovalLookup(
