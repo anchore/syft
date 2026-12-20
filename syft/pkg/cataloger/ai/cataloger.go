@@ -20,11 +20,11 @@ const (
 )
 
 // NewGGUFCataloger returns a new cataloger instance for GGUF model files.
-// It supports both traditional file-based discovery and OCI layer-aware discovery
-// when the source for the SBOM is the oci model source
+// It supports standalone files, local Ollama model stores, and OCI model layers.
 func NewGGUFCataloger() pkg.Cataloger {
 	return generic.NewCataloger(catalogerName).
 		WithParserByGlobs(parseGGUFModel, "**/*.gguf").
+		WithParserByGlobs(parseOllamaGGUFManifest, "**/manifests/*/*/*/*").
 		WithParserByMediaType(parseGGUFModel, dockerAIGGUFMediaType).
 		WithProcessors(ggufMergeProcessor)
 }
