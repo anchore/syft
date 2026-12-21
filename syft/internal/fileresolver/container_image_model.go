@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	stereoscopeFile "github.com/anchore/stereoscope/pkg/file"
 	"github.com/anchore/syft/syft/file"
 )
 
@@ -17,6 +18,7 @@ var _ file.OCIMediaTypeResolver = (*ContainerImageModel)(nil)
 type LayerInfo struct {
 	TempPath  string // Path to the temp file on disk
 	MediaType string // OCI media type of the layer
+	Size      int64  // Total size of the layer blob in bytes
 }
 
 // ContainerImageModel is a file.Resolver implementation that provides access to
@@ -96,8 +98,20 @@ func (r *ContainerImageModel) FileContentsByLocation(location file.Location) (io
 }
 
 // FileMetadataByLocation returns metadata for the file at the given location.
-func (r *ContainerImageModel) FileMetadataByLocation(_ file.Location) (m file.Metadata, err error) {
-	return m, nil
+func (r *ContainerImageModel) FileMetadataByLocation(location file.Location) (file.Metadata, error) {
+	info, ok := r.layerFiles[location.FileSystemID]
+	if !ok {
+		return file.Metadata{}, fmt.Errorf("no file found for digest %q", location.FileSystemID)
+	}
+	return file.Metadata{
+		Path: location.RealPath,
+		Type: stereoscopeFile.TypeRegular,
+		FileInfo: stereoscopeFile.ManualInfo{
+			NameValue: filepath.Base(info.TempPath),
+			ModeValue: 0644,
+			SizeValue: info.Size,
+		},
+	}, nil
 }
 
 // HasPath checks if the given path exists in the resolver.
