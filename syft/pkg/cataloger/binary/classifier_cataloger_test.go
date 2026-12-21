@@ -931,6 +931,17 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			// Homebrew bottle: bin/node is a launcher, the version is in the shared library
+			logicalFixture: "node/26.13.0/darwin-arm64",
+			expected: pkg.Package{
+				Name:      "node",
+				Version:   "26.13.0",
+				PURL:      "pkg:generic/node@26.13.0",
+				Locations: locations("libnode.147.dylib"),
+				Metadata:  metadata("nodejs-binary-lib"),
+			},
+		},
+		{
 			// TODO: find original binary...
 			// note: cannot find the original binary, using a custom snippet based on the original snippet in the repo
 			logicalFixture: "go-version-hint/1.15-dev/any",
@@ -1665,6 +1676,19 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 				Version:   "1.3.5",
 				Type:      "binary",
 				PURL:      "pkg:generic/bun@1.3.5",
+				Locations: locations("bun"),
+				Metadata:  metadata("bun-binary"),
+			},
+		},
+		{
+			// a compiled executable that mentions older Bun versions in embedded
+			// text ("bun 1.0.0 to 1.3.9") before the runtime banner
+			logicalFixture: "bun/1.4.4/darwin-arm64",
+			expected: pkg.Package{
+				Name:      "bun",
+				Version:   "1.4.4",
+				Type:      "binary",
+				PURL:      "pkg:generic/bun@1.4.4",
 				Locations: locations("bun"),
 				Metadata:  metadata("bun-binary"),
 			},
@@ -3015,6 +3039,17 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			logicalFixture: "julia/1.13.0-beta3/linux-amd64",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.13.0-beta3",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.13.0-beta3",
+				Locations: locations("libjulia-internal.so.1.13.0"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
 			logicalFixture: "julia/1.13.0-alpha2/linux-amd64",
 			expected: pkg.Package{
 				Name:      "julia",
@@ -3037,6 +3072,17 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			logicalFixture: "julia/1.12.4/linux-arm64",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.12.4",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.12.4",
+				Locations: locations("libjulia-internal.so.1.12.4"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
 			logicalFixture: "julia/1.11.9/linux-amd64",
 			expected: pkg.Package{
 				Name:      "julia",
@@ -3044,6 +3090,17 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 				Type:      "binary",
 				PURL:      "pkg:generic/julia@1.11.9",
 				Locations: locations("libjulia-internal.so.1.11.9"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
+			logicalFixture: "julia/1.11.6/linux-ppc64le",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.11.6",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.11.6",
+				Locations: locations("libjulia-internal.so.1.11.6"),
 				Metadata:  metadata("julia-binary"),
 			},
 		},
@@ -3059,6 +3116,50 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			logicalFixture: "julia/1.10.4/linux-arm64",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.10.4",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.10.4",
+				Locations: locations("libjulia-internal.so.1.10.4"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
+			logicalFixture: "julia/1.9.0-beta3/linux-amd64",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.9.0-beta3",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.9.0-beta3",
+				Locations: locations("libjulia-internal.so.1.9"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
+			logicalFixture: "julia/1.9.0-beta3/linux-ppc64le",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.9.0-beta3",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.9.0-beta3",
+				Locations: locations("libjulia-internal.so.1.9"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
+			logicalFixture: "julia/1.9.0-beta2/linux-amd64",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.9.0-beta2",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.9.0-beta2",
+				Locations: locations("libjulia-internal.so.1.9"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
 			logicalFixture: "julia/1.9.0-alpha1/linux-amd64",
 			expected: pkg.Package{
 				Name:      "julia",
@@ -3070,7 +3171,29 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			logicalFixture: "julia/1.9.0-alpha1/linux-arm64",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.9.0-alpha1",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.9.0-alpha1",
+				Locations: locations("libjulia-internal.so.1.9"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
 			logicalFixture: "julia/1.8.5/linux-amd64",
+			expected: pkg.Package{
+				Name:      "julia",
+				Version:   "1.8.5",
+				Type:      "binary",
+				PURL:      "pkg:generic/julia@1.8.5",
+				Locations: locations("libjulia-internal.so.1.8"),
+				Metadata:  metadata("julia-binary"),
+			},
+		},
+		{
+			logicalFixture: "julia/1.8.5/linux-arm64",
 			expected: pkg.Package{
 				Name:      "julia",
 				Version:   "1.8.5",
@@ -3324,6 +3447,7 @@ func Test_Cataloger_DefaultClassifiers_PositiveCases_Image(t *testing.T) {
 // must stay truncated: it sorts below the release in semver and would corrupt
 // version-range matching. Suffix-free binaries match exactly as before, and
 // trailing non-version text (or NUL padding) is never absorbed into the version.
+// Libraries that only carry libavcodec/libavformat API idents are not reported.
 func Test_Cataloger_ffmpeg_versionSuffix(t *testing.T) {
 	// collect the ffmpeg classifiers under test, keyed by their FileGlob
 	classifiers := map[string]binutils.Classifier{}
@@ -3390,6 +3514,27 @@ func Test_Cataloger_ffmpeg_versionSuffix(t *testing.T) {
 			fileGlob: "**/libav*",
 			data:     "FFmpeg version 9.0.3\x00libavformat.so",
 			want:     "9.0.3",
+		},
+		{
+			// "Lavc"/"Lavf" idents carry the libavcodec/libavformat API version, which is
+			// versioned independently of FFmpeg releases, so they must not be reported as
+			// the ffmpeg version. The diagnostic text has no release number either.
+			name:     "library with only libavcodec and libavformat idents not reported",
+			fileGlob: "**/libav*",
+			data:     "Lavc62.28.102\x00Lavf62.12.102\x00Please update your FFmpeg version to the newest one from Git",
+			want:     "",
+		},
+		{
+			name:     "library with only libavformat ident not reported",
+			fileGlob: "**/libav*",
+			data:     "Lavf62.12.102",
+			want:     "",
+		},
+		{
+			name:     "library release version used even when libavcodec ident appears first",
+			fileGlob: "**/libav*",
+			data:     "Lavc61.19.101\x00FFmpeg version 7.1.1",
+			want:     "7.1.1",
 		},
 		{
 			name:     "libswresample build metadata preserved",

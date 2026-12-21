@@ -6,6 +6,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/anchore/syft/syft/exp/capabilities"
 )
 
 func TestConfigSchemaExtensions(t *testing.T) {
@@ -48,7 +50,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 				DefaultValue: false,
 			},
 		},
-		Catalogers: []CatalogerEntry{
+		Catalogers: []capabilities.CatalogerEntry{
 			{
 				Name:   "go-module-binary-cataloger",
 				Type:   "generic",
@@ -88,7 +90,7 @@ func TestConfigSchemaExtensions(t *testing.T) {
 func TestConfigSchemaOmitEmpty(t *testing.T) {
 	// create a document with no configs or app-configs
 	doc := Document{
-		Catalogers: []CatalogerEntry{
+		Catalogers: []capabilities.CatalogerEntry{
 			{
 				Name: "test-cataloger",
 				Type: "generic",
@@ -108,7 +110,7 @@ func TestConfigSchemaOmitEmpty(t *testing.T) {
 
 func TestCatalogerConfigField(t *testing.T) {
 	// create a cataloger with config field
-	entry := CatalogerEntry{
+	entry := capabilities.CatalogerEntry{
 		Name:   "test-cataloger",
 		Type:   "generic",
 		Config: "test.CatalogerConfig",
@@ -123,7 +125,7 @@ func TestCatalogerConfigField(t *testing.T) {
 	require.Contains(t, yamlStr, "config: test.CatalogerConfig")
 
 	// unmarshal back
-	var unmarshaled CatalogerEntry
+	var unmarshaled capabilities.CatalogerEntry
 	err = yaml.Unmarshal(yamlData, &unmarshaled)
 	require.NoError(t, err)
 
@@ -133,7 +135,7 @@ func TestCatalogerConfigField(t *testing.T) {
 
 func TestCatalogerConfigFieldOmitEmpty(t *testing.T) {
 	// create a cataloger without config field
-	entry := CatalogerEntry{
+	entry := capabilities.CatalogerEntry{
 		Name: "test-cataloger",
 		Type: "generic",
 	}

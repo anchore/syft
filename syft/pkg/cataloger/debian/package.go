@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -288,9 +287,9 @@ func fetchMd5Contents(resolver file.Resolver, dbLocation file.Location, m pkg.Dp
 	// and the md5sum information is under /var/lib/dpkg/info/; however, for distroless the installed
 	// package info is across multiple files under /var/lib/dpkg/status.d/ and the md5sums are contained in
 	// the same directory
-	searchPath := filepath.Dir(dbLocation.LocalPath())
+	searchPath := path.Dir(dbLocation.LocalPath())
 
-	if !strings.HasSuffix(searchPath, "status.d") {
+	if !strings.HasSuffix(searchPath, statusDirName) {
 		searchPath = path.Join(searchPath, "info")
 	}
 
@@ -327,7 +326,7 @@ func fetchConffileContents(resolver file.Resolver, dbLocation file.Location, m p
 		return nil, nil
 	}
 
-	parentPath := filepath.Dir(dbLocation.LocalPath())
+	parentPath := path.Dir(dbLocation.LocalPath())
 
 	// look for /var/lib/dpkg/info/NAME:ARCH.conffiles
 	name := md5Key(m)

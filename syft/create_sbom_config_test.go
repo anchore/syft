@@ -358,17 +358,12 @@ func TestCreateSBOMConfig_makeTaskGroups(t *testing.T) {
 
 func pkgCatalogerNamesWithTagOrName(t *testing.T, token string) []string {
 	var names []string
-	cfg := task.DefaultCatalogingFactoryConfig()
 	for _, factory := range task.DefaultPackageTaskFactories() {
-		cat := factory(cfg)
+		name := factory.Name()
 
-		name := cat.Name()
-
-		if selector, ok := cat.(task.Selector); ok {
-			if selector.HasAllSelectors(token) {
-				names = append(names, name)
-				continue
-			}
+		if strset.New(factory.Selectors()...).Has(token) {
+			names = append(names, name)
+			continue
 		}
 		if name == token {
 			names = append(names, name)
@@ -391,16 +386,9 @@ func pkgCatalogerNamesWithTagOrName(t *testing.T, token string) []string {
 
 func fileCatalogerNames(tokens ...string) []string {
 	var names []string
-	cfg := task.DefaultCatalogingFactoryConfig()
 topLoop:
 	for _, factory := range task.DefaultFileTaskFactories() {
-		cat := factory(cfg)
-
-		if cat == nil {
-			continue
-		}
-
-		name := cat.Name()
+		name := factory.Name()
 
 		if len(tokens) == 0 {
 			names = append(names, name)
@@ -408,12 +396,9 @@ topLoop:
 		}
 
 		for _, token := range tokens {
-			if selector, ok := cat.(task.Selector); ok {
-				if selector.HasAllSelectors(token) {
-					names = append(names, name)
-					continue topLoop
-				}
-
+			if strset.New(factory.Selectors()...).Has(token) {
+				names = append(names, name)
+				continue topLoop
 			}
 			if name == token {
 				names = append(names, name)
@@ -650,4 +635,58 @@ func TestCreateSBOMConfig_archiveTaskGroup(t *testing.T) {
 		assert.Zero(t, cfg.Packages.JavaArchive.MaxDepth,
 			"java's own squash-inlined depth must not be written to either")
 	})
+}
+
+// the exp listing goes through the task.SelectConfigPackageCatalogers bridge, this keeps it in lockstep with what
+// makeTaskGroups actually runs.
+func TestSelectConfigPackageCatalogersMatchesMakeTaskGroups(t *testing.T) {
+	imgSrc := source.Description{Metadata: source.ImageMetadata{}}
+	dirSrc := source.Description{Metadata: source.DirectoryMetadata{}}
+
+	tests := []struct {
+		name string
+		cfg  *CreateSBOMConfig
+		src  source.Description
+	}{
+		{name: "image defaults", cfg: DefaultCreateSBOMConfig(), src: imgSrc},
+		{name: "directory defaults", cfg: DefaultCreateSBOMConfig(), src: dirSrc},
+		{
+			name: "removal only",
+			cfg:  DefaultCreateSBOMConfig().WithCatalogerSelection(cataloging.NewSelectionRequest().WithRemovals("java")),
+			src:  dirSrc,
+		},
+		{
+			name: "sub-select with file tokens",
+			cfg:  DefaultCreateSBOMConfig().WithCatalogerSelection(cataloging.NewSelectionRequest().WithRemovals("file").WithSubSelections("python")),
+			src:  imgSrc,
+		},
+		{
+			name: "user catalogers",
+			cfg: DefaultCreateSBOMConfig().WithCatalogers(
+				pkgcataloging.NewAlwaysEnabledCatalogerReference(newDummyCataloger("persistent")),
+				pkgcataloging.NewCatalogerReference(newDummyCataloger("selectable"), []string{"directory"}),
+			),
+			src: dirSrc,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pkgTasks, _, _, err := tt.cfg.selectTasks(tt.src)
+			require.NoError(t, err)
+
+			catalogers, err := task.SelectConfigPackageCatalogers(tt.cfg, tt.src)
+			require.NoError(t, err)
+
+			var want, got []string
+			for _, tsk := range pkgTasks {
+				want = append(want, tsk.Name())
+			}
+			for _, tsk := range catalogers {
+				got = append(got, tsk.Name())
+			}
+			require.NotEmpty(t, got)
+			assert.Equal(t, want, got)
+		})
+	}
 }
