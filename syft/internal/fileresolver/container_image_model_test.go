@@ -130,3 +130,27 @@ func TestOCIModelResolver_FileContentsByLocation(t *testing.T) {
 		})
 	}
 }
+
+
+func TestOCIModelResolver_FileMetadataByLocation(t *testing.T) {
+	tempDir := t.TempDir()
+	tempFile := filepath.Join(tempDir, "model.gguf")
+	require.NoError(t, os.WriteFile(tempFile, []byte("header"), 0600))
+
+	const digest = "sha256:abc123"
+	const fullSize = int64(89941248)
+	resolver := NewContainerImageModel(tempDir, map[string]LayerInfo{
+		digest: {TempPath: tempFile, MediaType: ggufLayerMediaType, Size: fullSize},
+	}, "")
+
+	loc := file.NewVirtualLocationFromCoordinates(file.NewCoordinates("/", digest), "/")
+	meta, err := resolver.FileMetadataByLocation(loc)
+	require.NoError(t, err)
+	require.NotNil(t, meta.FileInfo)
+	assert.Equal(t, fullSize, meta.Size())
+
+	missingLoc := file.NewVirtualLocationFromCoordinates(file.NewCoordinates("/", "sha256:missing"), "/")
+	_, err = resolver.FileMetadataByLocation(missingLoc)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no file found for digest")
+}
