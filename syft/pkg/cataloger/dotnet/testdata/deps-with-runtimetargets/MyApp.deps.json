@@ -1,0 +1,84 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "MyApp/1.0.0": {
+        "dependencies": {
+          "SkiaSharp.NativeAssets.Linux": "4.159.0",
+          "System.Management": "10.0.16"
+        },
+        "runtime": {
+          "MyApp.dll": {}
+        }
+      },
+      "SkiaSharp.NativeAssets.Linux/4.159.0": {
+        "runtimeTargets": {
+          "runtimes/linux-x64/native/libSkiaSharp.so": {
+            "rid": "linux-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          }
+        }
+      },
+      "System.CodeDom/10.0.16": {
+        "runtime": {
+          "lib/net10.0/System.CodeDom.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.1626.57010"
+          }
+        }
+      },
+      "System.Management/10.0.16": {
+        "dependencies": {
+          "System.CodeDom": "10.0.16"
+        },
+        "runtime": {
+          "lib/net10.0/System.Management.dll": {
+            "assemblyVersion": "10.0.0.16",
+            "fileVersion": "10.0.1626.57010"
+          }
+        },
+        "runtimeTargets": {
+          "runtimes/win/lib/net10.0/System.Management.dll": {
+            "rid": "win",
+            "assetType": "runtime",
+            "assemblyVersion": "10.0.0.16",
+            "fileVersion": "10.0.1626.57010"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "MyApp/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "SkiaSharp.NativeAssets.Linux/4.159.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-a",
+      "path": "skiasharp.nativeassets.linux/4.159.0",
+      "hashPath": "skiasharp.nativeassets.linux.4.159.0.nupkg.sha512"
+    },
+    "System.CodeDom/10.0.16": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-b",
+      "path": "system.codedom/10.0.16",
+      "hashPath": "system.codedom.10.0.16.nupkg.sha512"
+    },
+    "System.Management/10.0.16": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-c",
+      "path": "system.management/10.0.16",
+      "hashPath": "system.management.10.0.16.nupkg.sha512"
+    }
+  }
+}
