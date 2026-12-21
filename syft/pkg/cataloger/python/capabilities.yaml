@@ -79,6 +79,36 @@ catalogers:
       - package
       - python
     parsers: # AUTO-GENERATED structure
+      - function: parsePylock
+        detector: # AUTO-GENERATED
+          method: glob # AUTO-GENERATED
+          criteria: # AUTO-GENERATED
+            - '**/pylock.toml'
+            - '**/pylock.*.toml'
+        package_types: # AUTO-GENERATED
+          - python
+        purl_types: # AUTO-GENERATED
+          - pypi
+        capabilities: # MANUAL - preserved across regeneration
+          - name: license
+            default: false
+          - name: dependency.depth
+            default:
+              - direct
+              - indirect
+          - name: dependency.edges
+            default: ""
+          - name: dependency.kinds
+            default:
+              - runtime
+              - dev
+              - optional
+          - name: package_manager.files.listing
+            default: false
+          - name: package_manager.files.digests
+            default: false
+          - name: package_manager.package_integrity_hash
+            default: false
       - function: parsePdmLock
         detector: # AUTO-GENERATED
           method: glob # AUTO-GENERATED
