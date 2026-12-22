@@ -36,7 +36,7 @@ func TestParseVcpkgManifest(t *testing.T) {
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseFromLocationsWithContext(ctx, "MIT", fileLocs...)),
 		Language:  pkg.CPP,
 		Type:      pkg.VcpkgPkg,
-		Metadata: &pkg.VcpkgManifest{
+		Metadata: pkg.VcpkgManifest{
 			Description: []string{"{fmt} is an open-source formatting library providing a fast and safe alternative to C stdio and C++ iostreams."},
 			FullVersion: "11.0.2#1",
 			Version:     "11.0.2",
@@ -57,7 +57,7 @@ func TestParseVcpkgManifest(t *testing.T) {
 		Locations: fixtureLocationSet,
 		Language:  pkg.CPP,
 		Type:      pkg.VcpkgPkg,
-		Metadata: &pkg.VcpkgManifest{
+		Metadata: pkg.VcpkgManifest{
 			FullVersion: "0.1.0",
 			Version:     "0.1.0",
 			Name:        "hello",
@@ -73,7 +73,7 @@ func TestParseVcpkgManifest(t *testing.T) {
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseFromLocationsWithContext(ctx, "MIT", fileLocs...)),
 		Language:  pkg.CPP,
 		Type:      pkg.VcpkgPkg,
-		Metadata: &pkg.VcpkgManifest{
+		Metadata: pkg.VcpkgManifest{
 			Documentation: "https://learn.microsoft.com/vcpkg/maintainers/functions/vcpkg_cmake_config_fixup",
 			FullVersion:   "2024-05-23",
 			Version:       "2024-05-23",
@@ -94,7 +94,7 @@ func TestParseVcpkgManifest(t *testing.T) {
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseFromLocationsWithContext(ctx, "MIT", fileLocs...)),
 		Language:  pkg.CPP,
 		Type:      pkg.VcpkgPkg,
-		Metadata: &pkg.VcpkgManifest{
+		Metadata: pkg.VcpkgManifest{
 			Documentation: "https://learn.microsoft.com/vcpkg/maintainers/functions/vcpkg_cmake_configure",
 			FullVersion:   "2024-04-23",
 			Version:       "2024-04-23",
@@ -115,7 +115,7 @@ func TestParseVcpkgManifest(t *testing.T) {
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseFromLocationsWithContext(ctx, "MIT", fileLocs...)),
 		Language:  pkg.CPP,
 		Type:      pkg.VcpkgPkg,
-		Metadata: &pkg.VcpkgManifest{
+		Metadata: pkg.VcpkgManifest{
 			Description: []string{"A sample C++ library designed to serve as a foundational example for a tutorial on packaging libraries with vcpkg."},
 			FullVersion: "1.0.2",
 			Version:     "1.0.2",

@@ -969,6 +969,18 @@ func TestGeneratePackageCPEs(t *testing.T) {
 				"cpe:2.3:a:libexpat_project:libexpat:2.5.0:*:*:*:*:*:*:*",
 			},
 		},
+		{
+			name: "vcpkg port revision is not part of the CPE version",
+			p: pkg.Package{
+				Name:     "libssh2",
+				Version:  "1.11.1#3",
+				Type:     pkg.VcpkgPkg,
+				Metadata: pkg.VcpkgManifest{Name: "libssh2", FullVersion: "1.11.1#3", Version: "1.11.1", PortVersion: 3},
+			},
+			expected: []string{
+				"cpe:2.3:a:libssh2:libssh2:1.11.1:*:*:*:*:*:*:*",
+			},
+		},
 	}
 
 	for _, test := range tests {
