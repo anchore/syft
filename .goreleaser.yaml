@@ -8,6 +8,8 @@ release:
 env:
   - DOCKER_CLI_EXPERIMENTAL=enabled
   - CGO_ENABLED=0
+  # use the NIST-certified Go Cryptographic Module (FIPS 140-3); binaries default to GODEBUG=fips140=on
+  - GOFIPS140=certified
 
 builds:
   - id: linux-build
