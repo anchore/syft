@@ -17,7 +17,8 @@ import (
 var frozenFIPSModuleVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9a-f]+)?$`)
 
 // TestSnapshotBinariesAreFIPSBuilds verifies every snapshot binary was built against a frozen Go
-// Cryptographic Module (GOFIPS140 in .goreleaser.yaml) and enables FIPS 140-3 mode by default.
+// Cryptographic Module (GOFIPS140 in .goreleaser.yaml) but leaves FIPS 140-3 mode off by default
+// (go:debug directive in cmd/syft/main.go), so that users must opt in with GODEBUG=fips140=on.
 func TestSnapshotBinariesAreFIPSBuilds(t *testing.T) {
 	hostBin := os.Getenv("SYFT_BINARY_LOCATION")
 	if hostBin == "" {
@@ -26,8 +27,13 @@ func TestSnapshotBinariesAreFIPSBuilds(t *testing.T) {
 	}
 
 	// the snapshot dir holds one dir per target: snapshot/<id>_<os>_<arch>/syft[.exe]
-	bins, err := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(hostBin)), "*", "syft*"))
-	require.NoError(t, err)
+	// (match the binaries exactly: goreleaser also writes non-binaries here, e.g. snapshot/homebrew/syft.rb)
+	var bins []string
+	for _, name := range []string{"syft", "syft.exe"} {
+		matches, err := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(hostBin)), "*", name))
+		require.NoError(t, err)
+		bins = append(bins, matches...)
+	}
 	require.Contains(t, bins, hostBin)
 
 	for _, bin := range bins {
@@ -41,12 +47,12 @@ func TestSnapshotBinariesAreFIPSBuilds(t *testing.T) {
 			}
 
 			assert.Regexp(t, frozenFIPSModuleVersion, settings["GOFIPS140"], "binary must be built with a frozen FIPS module (GOFIPS140)")
-			assert.Contains(t, strings.Split(settings["DefaultGODEBUG"], ","), "fips140=on", "binary must enable FIPS mode by default")
+			assert.Contains(t, strings.Split(settings["DefaultGODEBUG"], ","), "fips140=off", "FIPS mode must be opt-in, not on by default")
 		})
 	}
 }
 
-// TestFIPSModeAtRuntime verifies the binary starts in each FIPS mode: with fips140 enabled the module runs its
+// TestFIPSModeAtRuntime verifies the binary starts in each FIPS mode: when the user opts in the module runs its
 // integrity check and known-answer self-tests during init and aborts the process if any fail.
 func TestFIPSModeAtRuntime(t *testing.T) {
 	if os.Getenv("SYFT_BINARY_LOCATION") == "" {
@@ -58,15 +64,15 @@ func TestFIPSModeAtRuntime(t *testing.T) {
 		env  map[string]string
 	}{
 		{
-			name: "default (fips140=on from the build)",
+			name: "default (fips140=off from the build)",
 		},
 		{
-			name: "explicitly on",
+			name: "opt in",
 			env:  map[string]string{"GODEBUG": "fips140=on"},
 		},
 		{
-			name: "opt out",
-			env:  map[string]string{"GODEBUG": "fips140=off"},
+			name: "opt in, strict",
+			env:  map[string]string{"GODEBUG": "fips140=only"},
 		},
 	}
 
