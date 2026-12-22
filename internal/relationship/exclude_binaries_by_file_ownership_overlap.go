@@ -43,6 +43,59 @@ func ExcludeBinariesByFileOwnershipOverlap(accessor sbomsync.Accessor) {
 	})
 }
 
+// ExcludeLanguagePackagesByFileOwnershipOverlap removes non-OS, non-binary packages (such as language packages
+// discovered via Python egg-info/dist-info) when they are owned by an OS package via file ownership overlap.
+func ExcludeLanguagePackagesByFileOwnershipOverlap(accessor sbomsync.Accessor) {
+	accessor.WriteToSBOM(func(s *sbom.SBOM) {
+		for _, r := range s.Relationships {
+			if idToRemove := excludeLanguagePackageByFileOwnershipOverlap(r, s.Artifacts.Packages); idToRemove != "" {
+				s.Artifacts.Packages.Delete(idToRemove)
+				s.Relationships = RemoveRelationshipsByID(s.Relationships, idToRemove)
+			}
+		}
+	})
+}
+
+func excludeLanguagePackageByFileOwnershipOverlap(r artifact.Relationship, c *pkg.Collection) artifact.ID {
+	if artifact.OwnershipByFileOverlapRelationship != r.Type {
+		return ""
+	}
+
+	parent := c.Package(r.From.ID())
+	if parent == nil {
+		return ""
+	}
+
+	child := c.Package(r.To.ID())
+	if child == nil {
+		return ""
+	}
+
+	return identifyOverlappingOSLanguageRelationship(parent, child)
+}
+
+// identifyOverlappingOSLanguageRelationship returns the child package ID if this is an
+// OS package -> non-OS, non-binary (language) package relationship.
+func identifyOverlappingOSLanguageRelationship(parent *pkg.Package, child *pkg.Package) artifact.ID {
+	if !slices.Contains(osCatalogerTypes, parent.Type) {
+		return ""
+	}
+
+	if slices.Contains(osCatalogerTypes, child.Type) {
+		return ""
+	}
+
+	if slices.Contains(binaryCatalogerTypes, child.Type) {
+		return ""
+	}
+
+	if child.Metadata != nil && slices.Contains(binaryMetadataTypes, reflect.TypeOf(child.Metadata).Name()) {
+		return ""
+	}
+
+	return child.ID()
+}
+
 // excludeByFileOwnershipOverlap will remove packages that should be overridden by a more authoritative package,
 // such as an OS package or a package from a cataloger with more specific information being raised up.
 func excludeByFileOwnershipOverlap(r artifact.Relationship, c *pkg.Collection) artifact.ID {
