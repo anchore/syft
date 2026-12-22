@@ -306,8 +306,19 @@ func extractComponents(meta *cyclonedx.Metadata) source.Description {
 			Supplier: supplier,
 			Metadata: source.FileMetadata{Path: c.Name},
 		}
+	default:
+		if c.Type == "" && c.Name == "" && c.Version == "" && c.BOMRef == "" && c.PackageURL == "" {
+			return source.Description{}
+		}
+		comp := *c
+		return source.Description{
+			ID:       c.BOMRef,
+			Name:     c.Name,
+			Version:  c.Version,
+			Supplier: supplier,
+			Metadata: comp,
+		}
 	}
-	return source.Description{}
 }
 
 // if there is more than one tool in meta.Tools' list the last item will be used
