@@ -14,6 +14,7 @@ type filterFn func(cpe cpe.Attributes, p pkg.Package) bool
 
 var cpeFilters = []filterFn{
 	disallowJiraClientServerMismatch,
+	disallowNettyCPEForIntegrations,
 	disallowTomcatServerCPEForEmbeddedEL,
 	disallowJenkinsServerCPEForPluginPackage,
 	disallowJenkinsCPEsNotAssociatedWithJenkins,
@@ -69,6 +70,18 @@ func disallowJiraClientServerMismatch(c cpe.Attributes, p pkg.Package) bool {
 		if c.Vendor == cpe.Any || c.Vendor == "jira" || c.Vendor == "atlassian" {
 			return true
 		}
+	}
+	return false
+}
+
+// These integrations use Netty but their versions don't describe the Netty dependency.
+func disallowNettyCPEForIntegrations(c cpe.Attributes, p pkg.Package) bool {
+	if p.Type != pkg.JavaPkg || c.Vendor != "netty" || c.Product != "netty" {
+		return false
+	}
+	switch p.Name {
+	case "reactor-netty-core", "reactor-netty-http", "grpc-netty":
+		return true
 	}
 	return false
 }
