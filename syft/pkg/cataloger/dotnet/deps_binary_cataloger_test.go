@@ -95,3 +95,54 @@ func Test_packagesFromLogicalDepsJSON_fixture_referenceassembly(t *testing.T) {
 		assert.NotEqual(t, "10.0.0.0", p.Version, "no 10.0.0.0 phantom")
 	}
 }
+
+func Test_runtimeTargets(t *testing.T) {
+	deps := depsJSON{
+		Location: file.NewLocation("/app/App.deps.json"),
+		Targets: map[string]map[string]depsTarget{
+			".NETCoreApp,Version=v10.0": {
+				"App/1.0.0": {
+					Dependencies: map[string]string{
+						"System.Management":            "10.0.16",
+						"SkiaSharp.NativeAssets.Linux": "4.159.0",
+					},
+					Runtime: map[string]map[string]string{"App.dll": {}},
+				},
+				"System.Management/10.0.16": {
+					Runtime: map[string]map[string]string{"lib/net10.0/System.Management.dll": {}},
+					RuntimeTargets: map[string]map[string]string{
+						"runtimes/win/lib/net10.0/System.Management.dll": {"rid": "win", "assetType": "runtime"},
+					},
+				},
+				"SkiaSharp.NativeAssets.Linux/4.159.0": {
+					RuntimeTargets: map[string]map[string]string{
+						"runtimes/linux-x64/native/libSkiaSharp.so": {"rid": "linux-x64", "assetType": "native"},
+					},
+				},
+			},
+		},
+		Libraries: map[string]depsLibrary{
+			"App/1.0.0":                            {Type: "project"},
+			"System.Management/10.0.16":            {Type: "package", Sha512: "sha512-a", Path: "system.management/10.0.16"},
+			"SkiaSharp.NativeAssets.Linux/4.159.0": {Type: "package", Sha512: "sha512-b", Path: "skiasharp.nativeassets.linux/4.159.0"},
+		},
+	}
+	doc := getLogicalDepsJSON(deps, nil)
+
+	// a RID-specific DLL kept at its runtimes/<rid>/... path is evidence for its package
+	pe := logicalPE{}
+	pe.Location = file.NewLocation("/app/runtimes/win/lib/net10.0/System.Management.dll")
+	require.True(t, attachAssociatedExecutables(&doc, pe))
+	executables := doc.PackagesByNameVersion["System.Management/10.0.16"].Executables
+	require.Len(t, executables, 1)
+	assert.Equal(t, "runtimes/win/lib/net10.0/System.Management.dll", executables[0].TargetPath)
+
+	// a package whose only assets are native runtimeTargets claims them, so the default config keeps it
+	_, pkgs, _ := packagesFromLogicalDepsJSON(doc, DefaultCatalogerConfig())
+	names := make(map[string]string)
+	for _, p := range pkgs {
+		names[p.Name] = p.Version
+	}
+	assert.Equal(t, "4.159.0", names["SkiaSharp.NativeAssets.Linux"])
+	assert.Equal(t, "10.0.16", names["System.Management"])
+}
