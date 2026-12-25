@@ -2,8 +2,10 @@ package sbom
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/anchore/syft/syft/artifact"
@@ -257,19 +259,18 @@ func Test_parseSBOM(t *testing.T) {
 		},
 	}
 
-	apkgdbLocation := file.NewLocationSet(file.Location{
-		LocationData: file.LocationData{
-			Coordinates: file.NewCoordinates("/lib/apk/db/installed", "sha256:e5e13b0c77cbb769548077189c3da2f0a764ceca06af49d8d558e759f5c232bd"),
-		},
-	})
+	// the relationships this cataloger reports refer to the packages it reports, which
+	// carry the SBOM file as their location and this cataloger as the finder rather than
+	// the location and cataloger recorded inside the document.
+	sbomLocation := file.NewLocationSet(file.NewLocation("sbom.syft.json"))
 
 	libSSL := pkg.Package{
 		Name:      "libssl1.1",
 		Version:   "1.1.1s-r0",
 		Type:      "apk",
-		Locations: apkgdbLocation,
+		Locations: sbomLocation,
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "OpenSSL")),
-		FoundBy:   "apkdb-cataloger",
+		FoundBy:   "sbom-cataloger",
 		PURL:      "pkg:apk/alpine/libssl1.1@1.1.1s-r0?arch=x86_64&upstream=openssl&distro=alpine-3.16.3",
 		CPEs: mustCPEs(
 			"cpe:2.3:a:libssl1.1:libssl1.1:1.1.1s-r0:*:*:*:*:*:*:*",
@@ -280,9 +281,9 @@ func Test_parseSBOM(t *testing.T) {
 		Name:      "ssl_client",
 		Version:   "1.35.0-r17",
 		Type:      "apk",
-		Locations: apkgdbLocation,
+		Locations: sbomLocation,
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "GPL-2.0-only")),
-		FoundBy:   "apkdb-cataloger",
+		FoundBy:   "sbom-cataloger",
 		PURL:      "pkg:apk/alpine/ssl_client@1.35.0-r17?arch=x86_64&upstream=busybox&distro=alpine-3.16.3",
 		CPEs: mustCPEs(
 			"cpe:2.3:a:ssl-client:ssl-client:1.35.0-r17:*:*:*:*:*:*:*",
@@ -298,9 +299,9 @@ func Test_parseSBOM(t *testing.T) {
 		Name:      "alpine-baselayout",
 		Version:   "3.2.0-r23",
 		Type:      "apk",
-		Locations: apkgdbLocation,
+		Locations: sbomLocation,
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "GPL-2.0-only")),
-		FoundBy:   "apkdb-cataloger",
+		FoundBy:   "sbom-cataloger",
 		PURL:      "pkg:apk/alpine/alpine-baselayout@3.2.0-r23?arch=x86_64&upstream=alpine-baselayout&distro=alpine-3.16.3",
 		CPEs: mustCPEs(
 			"cpe:2.3:a:alpine-baselayout:alpine-baselayout:3.2.0-r23:*:*:*:*:*:*:*",
@@ -316,9 +317,9 @@ func Test_parseSBOM(t *testing.T) {
 		Name:      "busybox",
 		Version:   "1.35.0-r17",
 		Type:      "apk",
-		Locations: apkgdbLocation,
+		Locations: sbomLocation,
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "GPL-2.0-only")),
-		FoundBy:   "apkdb-cataloger",
+		FoundBy:   "sbom-cataloger",
 		PURL:      "pkg:apk/alpine/busybox@1.35.0-r17?arch=x86_64&upstream=busybox&distro=alpine-3.16.3",
 		CPEs: mustCPEs(
 			"cpe:2.3:a:busybox:busybox:1.35.0-r17:*:*:*:*:*:*:*",
@@ -329,9 +330,9 @@ func Test_parseSBOM(t *testing.T) {
 		Name:      "musl",
 		Version:   "1.2.3-r1",
 		Type:      "apk",
-		Locations: apkgdbLocation,
+		Locations: sbomLocation,
 		Licenses:  pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "MIT")),
-		FoundBy:   "apkdb-cataloger",
+		FoundBy:   "sbom-cataloger",
 		PURL:      "pkg:apk/alpine/musl@1.2.3-r1?arch=x86_64&upstream=musl&distro=alpine-3.16.3",
 		CPEs: mustCPEs(
 			"cpe:2.3:a:musl:musl:1.2.3-r1:*:*:*:*:*:*:*",
@@ -444,4 +445,36 @@ func Test_corruptSBOM(t *testing.T) {
 		FromFile(t, "testdata/glob-paths/app.spdx.json").
 		WithError().
 		TestParser(t, parseSBOM)
+}
+
+// SPDX element ids only need to be unique within one document, so two SBOMs in a
+// single scan may describe different packages under the same id. The packages this
+// cataloger reports have to stay distinct, otherwise the collection keys them to the
+// same entry and one package is lost along with its licenses.
+func Test_parseSBOM_duplicateSPDXIDsAcrossDocuments(t *testing.T) {
+	pkgtest.NewCatalogTester().
+		FromDirectory(t, "testdata/duplicate-spdx-ids").
+		ExpectsAssertion(func(t *testing.T, pkgs []pkg.Package, _ []artifact.Relationship) {
+			// the collection is keyed by package id, which is where the merge happened
+			collection := pkg.NewCollection(pkgs...)
+
+			var got []string
+			for _, p := range collection.Sorted() {
+				var licenses []string
+				for _, l := range p.Licenses.ToSlice() {
+					licenses = append(licenses, l.Value)
+				}
+				var locations []string
+				for _, l := range p.Locations.ToSlice() {
+					locations = append(locations, l.RealPath)
+				}
+				got = append(got, fmt.Sprintf("%s@%s %s licenses=%v locations=%v", p.Name, p.Version, p.PURL, licenses, locations))
+			}
+
+			assert.Equal(t, []string{
+				"alpha@1.0 pkg:pypi/alpha@1.0 licenses=[MIT] locations=[alpha.spdx.json]",
+				"beta@2.0 pkg:pypi/beta@2.0 licenses=[Apache-2.0] locations=[beta.spdx.json]",
+			}, got)
+		}).
+		TestCataloger(t, NewCataloger())
 }
