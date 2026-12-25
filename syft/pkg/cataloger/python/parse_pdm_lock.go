@@ -87,6 +87,7 @@ func mergePdmLockPackages(packages []pdmLockPackage) pkg.PythonPdmLockEntry {
 	}
 
 	var entry pkg.PythonPdmLockEntry
+	var hashes []string
 	var baseFiles []pkg.PythonPdmFileEntry
 
 	// Separate base package from extras variants
@@ -96,6 +97,7 @@ func mergePdmLockPackages(packages []pdmLockPackage) pkg.PythonPdmLockEntry {
 		// Convert files format
 		var files []pkg.PythonPdmFileEntry
 		for _, f := range p.Files {
+			hashes = append(hashes, f.Hash)
 			// skip files with invalid hash format (missing colon separator between algorithm and value)
 			if colonIndex := strings.Index(f.Hash, ":"); colonIndex != -1 {
 				algorithm := f.Hash[:colonIndex]
@@ -138,6 +140,7 @@ func mergePdmLockPackages(packages []pdmLockPackage) pkg.PythonPdmLockEntry {
 
 	// Store base files
 	entry.Files = baseFiles
+	entry.Digests = parseDigests(hashes)
 
 	// If no base package was found but we have extras, use first package's metadata as base
 	if entry.Summary == "" && len(packages) > 0 {
