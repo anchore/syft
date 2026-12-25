@@ -30,6 +30,16 @@ type depsTarget struct {
 	Resources    map[string]map[string]string `json:"resources"`
 	Compile      map[string]map[string]string `json:"compile"`
 	Native       map[string]map[string]string `json:"native"`
+
+	RuntimeTargets map[string]map[string]string `json:"runtimeTargets"`
+}
+
+func (t depsTarget) runtimeTargetPaths() map[string]string {
+	result := make(map[string]string)
+	for path := range t.RuntimeTargets {
+		result[path] = path
+	}
+	return result
 }
 
 func (t depsTarget) nativePaths() *strset.Set {
@@ -113,6 +123,11 @@ type logicalDepsJSONPackage struct {
 	// any runtime references to trim from the front of the path.
 	NativePaths *strset.Set
 
+	// RuntimeTargetPathsByRelativeDLLPath is a map of the relative path to the file relative to the deps.json file
+	// to the target path as described in the deps.json target entry under "runtimeTargets". The paths are kept as
+	// declared (e.g. "runtimes/win/lib/net10.0/Foo.dll") since that is where the file lives on disk.
+	RuntimeTargetPathsByRelativeDLLPath map[string]string
+
 	// Executables is a list of all the executables that are part of this package. This is populated by the PE cataloger
 	// and not something that is found in the deps.json file. This allows us to associate the PE files with this package
 	// based on the relative path to the DLL.
@@ -136,7 +151,7 @@ func (l *logicalDepsJSONPackage) dependencyNameVersions() []string {
 
 // ClaimsDLLs indicates if this package has any DLLs associated with it (directly or indirectly with a dependency).
 func (l *logicalDepsJSONPackage) ClaimsDLLs(includeChildren bool) bool {
-	selfClaim := len(l.RuntimePathsByRelativeDLLPath) > 0 || len(l.ResourcePathsByRelativeDLLPath) > 0 || len(l.CompilePathsByRelativeDLLPath) > 0 || len(l.NativePaths.List()) > 0
+	selfClaim := len(l.RuntimePathsByRelativeDLLPath) > 0 || len(l.ResourcePathsByRelativeDLLPath) > 0 || len(l.CompilePathsByRelativeDLLPath) > 0 || len(l.NativePaths.List()) > 0 || len(l.RuntimeTargetPathsByRelativeDLLPath) > 0
 	if !includeChildren {
 		return selfClaim
 	}
@@ -222,6 +237,7 @@ func getLogicalDepsJSON(deps depsJSON, lm *libmanJSON) logicalDepsJSON {
 				p.ResourcePathsByRelativeDLLPath = mergeMaps(p.ResourcePathsByRelativeDLLPath, target.resourcePaths())
 				p.CompilePathsByRelativeDLLPath = mergeMaps(p.CompilePathsByRelativeDLLPath, target.compilePaths())
 				p.NativePaths = mergeSets(p.NativePaths, target.nativePaths())
+				p.RuntimeTargetPathsByRelativeDLLPath = mergeMaps(p.RuntimeTargetPathsByRelativeDLLPath, target.runtimeTargetPaths())
 
 				continue
 			}
@@ -240,6 +256,8 @@ func getLogicalDepsJSON(deps depsJSON, lm *libmanJSON) logicalDepsJSON {
 				ResourcePathsByRelativeDLLPath: target.resourcePaths(),
 				CompilePathsByRelativeDLLPath:  target.compilePaths(),
 				NativePaths:                    target.nativePaths(),
+
+				RuntimeTargetPathsByRelativeDLLPath: target.runtimeTargetPaths(),
 			}
 			packageMap[libName] = p
 			nameVersions.Add(libName)
