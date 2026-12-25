@@ -30,12 +30,19 @@ type depsTarget struct {
 	Resources    map[string]map[string]string `json:"resources"`
 	Compile      map[string]map[string]string `json:"compile"`
 	Native       map[string]map[string]string `json:"native"`
+	// RuntimeTargets holds the RID-specific assets, which a publish without a RID keeps at their runtimes/<rid>/... path
+	RuntimeTargets map[string]map[string]string `json:"runtimeTargets"`
 }
 
 func (t depsTarget) nativePaths() *strset.Set {
 	results := strset.New()
 	for path := range t.Native {
 		results.Add(path)
+	}
+	for path, asset := range t.RuntimeTargets {
+		if asset["assetType"] == "native" {
+			results.Add(path)
+		}
 	}
 	return results
 }
@@ -72,6 +79,11 @@ func (t depsTarget) runtimePaths() map[string]string {
 			continue
 		}
 		result[trimmedPath] = path
+	}
+	for path, asset := range t.RuntimeTargets {
+		if asset["assetType"] == "runtime" {
+			result[path] = path
+		}
 	}
 	return result
 }
