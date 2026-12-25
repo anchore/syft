@@ -81,6 +81,30 @@ func Test_resolve(t *testing.T) {
 				// "b": /* depends on */ {"a", "a"},
 			},
 		},
+		{
+			name: "package requiring its own resource does not depend on itself",
+			s: newSpecifierBuilder().
+				WithProvides(a /* provides */, "shared-resource").
+				WithProvides(b /* provides */, "shared-resource").
+				WithRequires(a /* requires */, "shared-resource").
+				Specifier(),
+			want: map[string][]string{
+				"a": /* depends on */ {"b"},
+				// note: we're NOT seeing:
+				// "a": /* depends on */ {"a", "b"},
+			},
+		},
+		{
+			name: "package requiring its own variant keeps the variant dependencies",
+			s: newSpecifierBuilder().
+				WithRequires(a /* requires */, "a[variant]").
+				WithVariant(a /* provides */, "variant" /* which requires */, "c-resource").
+				WithProvides(c /* provides */, "c-resource").
+				Specifier(),
+			want: map[string][]string{
+				"a": /* depends on */ {"c"},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
