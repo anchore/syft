@@ -37,6 +37,16 @@ def main():
                 " mypy1==v0.770",  # this is caught
                 " mypy2 == v0.770", ' mypy3== v0.770',  # this is caught
             ],
+            "versions": [
+                "torch==2.1.0+cu121",  # local version
+                "epoch==1!2.0",
+                "postrelease==1.0-1",
+                "templated==2.1.0+%s" % cuda,  # the separator before the template is not part of the version
+            ],
+            "unquoted": """
+                unquotedlocal==2.1.0+cu121
+                unquotedepoch==1!2.0
+            """,
         },
         install_requires=INSTALL_REQUIRES,
     )
