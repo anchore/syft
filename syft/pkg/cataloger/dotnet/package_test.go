@@ -370,6 +370,81 @@ func Test_NewDotnetBinaryPackage(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "System.Text.Json with CI-stamped FileVersion prefers ProductVersion",
+			versionResources: map[string]string{
+				"CompanyName":      "Microsoft Corporation",
+				"ProductName":      "Microsoft® .NET",
+				"OriginalFilename": "System.Text.Json.dll",
+				"FileVersion":      "8.0.324.11423",
+				"ProductVersion":   "8.0.3+9f4b1f5d664afdfc80e1508ab7ed099dff210fbd",
+			},
+			expectedPackage: pkg.Package{
+				Name:    "System.Text.Json.dll",
+				Version: "8.0.3",
+				Metadata: pkg.DotnetPortableExecutableEntry{
+					CompanyName:    "Microsoft Corporation",
+					ProductName:    "Microsoft® .NET",
+					ProductVersion: "8.0.3+9f4b1f5d664afdfc80e1508ab7ed099dff210fbd",
+				},
+			},
+		},
+		{
+			name: "Azure.Identity with minor*100 CI FileVersion prefers ProductVersion",
+			versionResources: map[string]string{
+				"CompanyName":      "Microsoft Corporation",
+				"ProductName":      "Azure .NET SDK",
+				"OriginalFilename": "Azure.Identity.dll",
+				"FileVersion":      "1.1100.324.25704",
+				"ProductVersion":   "1.11.3+06dd672e59d9bd6068e8ef282cb94ae17e6f75be",
+			},
+			expectedPackage: pkg.Package{
+				Name:    "Azure.Identity.dll",
+				Version: "1.11.3",
+				Metadata: pkg.DotnetPortableExecutableEntry{
+					CompanyName:    "Microsoft Corporation",
+					ProductName:    "Azure .NET SDK",
+					ProductVersion: "1.11.3+06dd672e59d9bd6068e8ef282cb94ae17e6f75be",
+				},
+			},
+		},
+		{
+			name: "Azure SDK with patch 0 and minor*100 CI FileVersion prefers ProductVersion",
+			versionResources: map[string]string{
+				"CompanyName":      "Microsoft Corporation",
+				"ProductName":      "Azure .NET SDK",
+				"OriginalFilename": "Azure.Core.dll",
+				"FileVersion":      "1.1200.24.30701",
+				"ProductVersion":   "1.12.0+abc1234",
+			},
+			expectedPackage: pkg.Package{
+				Name:    "Azure.Core.dll",
+				Version: "1.12.0",
+				Metadata: pkg.DotnetPortableExecutableEntry{
+					CompanyName:    "Microsoft Corporation",
+					ProductName:    "Azure .NET SDK",
+					ProductVersion: "1.12.0+abc1234",
+				},
+			},
+		},
+		{
+			name: "Microsoft assembly with mismatched patch does not trigger Azure minor*100 rule",
+			versionResources: map[string]string{
+				"CompanyName":    "Microsoft Corporation",
+				"ProductName":    "Azure .NET SDK",
+				"FileVersion":    "1.1100.924.25704",
+				"ProductVersion": "1.11.3+abc1234",
+			},
+			expectedPackage: pkg.Package{
+				Name:    "Azure .NET SDK",
+				Version: "1.1100.924.25704",
+				Metadata: pkg.DotnetPortableExecutableEntry{
+					CompanyName:    "Microsoft Corporation",
+					ProductName:    "Azure .NET SDK",
+					ProductVersion: "1.11.3+abc1234",
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
