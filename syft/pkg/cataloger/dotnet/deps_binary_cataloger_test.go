@@ -96,6 +96,27 @@ func Test_packagesFromLogicalDepsJSON_fixture_referenceassembly(t *testing.T) {
 	}
 }
 
+func Test_isParentOf(t *testing.T) {
+	tests := []struct {
+		parent, child string
+		want          bool
+	}{
+		{"/app/App.deps.json", "/app/App.dll", true},
+		{"/app/App.deps.json", "/app/runtimes/win/lib/net8.0/System.Management.dll", true},
+		{"/App.deps.json", "/runtimes/win/lib/net8.0/System.Management.dll", true},
+		{"/app/App.deps.json", "/other/App.dll", false},
+		// a resolver without a base path gives paths relative to the scan root
+		{"App.deps.json", "App.dll", true},
+		{"App.deps.json", "runtimes/win/lib/net8.0/System.Management.dll", true},
+		{"app/App.deps.json", "other/App.dll", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.parent+" "+tt.child, func(t *testing.T) {
+			assert.Equal(t, tt.want, isParentOf(tt.parent, tt.child))
+		})
+	}
+}
+
 func Test_runtimeTargets(t *testing.T) {
 	deps := depsJSON{
 		Location: file.NewLocation("/app/App.deps.json"),
