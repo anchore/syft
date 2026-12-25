@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/generic"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/dependency"
@@ -18,23 +17,8 @@ func NewDBCataloger() pkg.Cataloger {
 	return generic.NewCataloger("rpm-db-cataloger").
 		WithParserByGlobs(parseRpmDB, pkg.RpmDBGlob).
 		WithParserByGlobs(parseRpmManifest, pkg.RpmManifestGlob).
-		WithProcessors(dependency.Processor(dbEntryDependencySpecifier), denySelfReferences).
+		WithProcessors(dependency.Processor(dbEntryDependencySpecifier)).
 		WithChecks(ensureSqliteDriverAvailable)
-}
-
-func denySelfReferences(pkgs []pkg.Package, rels []artifact.Relationship, err error) ([]pkg.Package, []artifact.Relationship, error) {
-	// it can be common for dependency evidence to be self-referential (e.g. bash depends on bash), which is not useful
-	// for the dependency graph, thus we remove these cases
-	for i := 0; i < len(rels); i++ {
-		if rels[i].Type != artifact.DependencyOfRelationship {
-			continue
-		}
-		if rels[i].From.ID() == rels[i].To.ID() {
-			rels = append(rels[:i], rels[i+1:]...)
-			i--
-		}
-	}
-	return pkgs, rels, err
 }
 
 // NewArchiveCataloger returns a new RPM file cataloger object.

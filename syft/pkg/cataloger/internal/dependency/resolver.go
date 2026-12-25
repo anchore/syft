@@ -70,6 +70,12 @@ func Resolve(specifier Specifier, pkgs []pkg.Package) (relationships []artifact.
 		for _, spec := range specs {
 			for _, resource := range deduplicate(spec.Requires) {
 				for providingPkgID := range pkgsProvidingResource[resource] {
+					// a package may require a resource it provides itself (e.g. python extras that refer to other
+					// extras of the same package), which does not make it a dependency of itself
+					if providingPkgID == dependantPkg.ID() {
+						continue
+					}
+
 					// prevent creating duplicate relationships
 					pairKey := string(providingPkgID) + "-" + string(dependantPkg.ID())
 					if seen.Has(pairKey) {
