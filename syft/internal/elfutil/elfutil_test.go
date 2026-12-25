@@ -445,7 +445,7 @@ func TestNewFile_AcceptsWhatDebugELFWouldNotExpand(t *testing.T) {
 			why: "debug/elf refuses to decompress an allocable section",
 		},
 		{
-			// the hardest one to see: sh_offset points into .rodata's payload, so elf.NewFile reads that
+			// the hardest one to see: sh_offset points into .comment's payload, so elf.NewFile reads that
 			// compression header and .data comes back carrying an oversized Size of its own. Reading Size
 			// alone would reject here, but a SHT_NOBITS section holds no file bytes and its reader yields
 			// none, so the size is never allocated against. sh_size is set by hand because such a section
@@ -455,8 +455,8 @@ func TestNewFile_AcceptsWhatDebugELFWouldNotExpand(t *testing.T) {
 			// borrower rather than the donor, since the donor is unreachable by name and never checked.
 			name: "an SHT_NOBITS section borrowing another section's compression header",
 			secs: []section{
-				{name: ".rodata", typ: elf.SHT_PROGBITS, compressed: true, declaredSize: overLimit},
-				{name: ".data", typ: elf.SHT_NOBITS, flags: elf.SHF_COMPRESSED, offsetOf: ".rodata",
+				{name: ".comment", typ: elf.SHT_PROGBITS, compressed: true, declaredSize: overLimit},
+				{name: ".data", typ: elf.SHT_NOBITS, flags: elf.SHF_COMPRESSED, offsetOf: ".comment",
 					shSize: 4096},
 			},
 			why: "debug/elf never yields bytes for SHT_NOBITS, whatever Size it ends up carrying",
