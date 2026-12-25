@@ -98,6 +98,23 @@ func Test_writeSBOMToFormattedFile(t *testing.T) {
 	}
 }
 
+func Test_runAttest_rejectsFileOutput(t *testing.T) {
+	opts := defaultAttestOptions()
+	opts.Outputs = []string{"spdx-json=spdx.json"}
+	opts.From = []string{"docker"} // not supported by attest, so the image is never resolved if the output check is missed
+
+	err := runAttest(context.Background(), clio.Identification{}, &opts, "busybox:latest")
+	require.ErrorContains(t, err, "file output is not allowed ('-o spdx-json=spdx.json' should be '-o spdx-json')")
+}
+
+func Test_attestHelp_doesNotOfferFileOutput(t *testing.T) {
+	app := cliotestutils.NewApplication(t, internal.AppClioSetupConfig(clio.Identification{Name: "syft"}, io.Discard))
+
+	output := Attest(app).Flags().Lookup("output")
+	require.NotNil(t, output)
+	assert.NotContains(t, output.Usage, "<file>")
+}
+
 func Test_attestCommand(t *testing.T) {
 	cmdPrefix := cosignBinName
 	lp, err := exec.LookPath(cosignBinName)
