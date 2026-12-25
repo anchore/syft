@@ -152,6 +152,43 @@ func TestParseRequirementsTxt(t *testing.T) {
 				VersionConstraint: "== 1.2.3+gcr.2",
 			},
 		},
+		{
+			Name:      "paren-pin",
+			Version:   "2.31.0",
+			PURL:      "pkg:pypi/paren-pin@2.31.0",
+			Locations: locations,
+			Language:  pkg.Python,
+			Type:      pkg.PythonPkg,
+			Metadata: pkg.PythonRequirementsEntry{
+				Name:              "paren-pin",
+				VersionConstraint: "==2.31.0",
+			},
+		},
+		{
+			Name:      "paren-marker",
+			Version:   "2.31.0",
+			PURL:      "pkg:pypi/paren-marker@2.31.0",
+			Locations: locations,
+			Language:  pkg.Python,
+			Type:      pkg.PythonPkg,
+			Metadata: pkg.PythonRequirementsEntry{
+				Name:              "paren-marker",
+				VersionConstraint: "==2.31.0",
+				Markers:           `python_version < "3.9"`,
+			},
+		},
+		{
+			Name:      "paren-hash",
+			Version:   "2.31.0",
+			PURL:      "pkg:pypi/paren-hash@2.31.0",
+			Locations: locations,
+			Language:  pkg.Python,
+			Type:      pkg.PythonPkg,
+			Metadata: pkg.PythonRequirementsEntry{
+				Name:              "paren-hash",
+				VersionConstraint: "==2.31.0",
+			},
+		},
 	}
 
 	var testCases = []struct {
@@ -239,6 +276,18 @@ func TestParseRequirementsTxt(t *testing.T) {
 						Markers:           `python_version < "2.7" and sys_platform == "linux"`,
 					},
 				},
+				{
+					Name:      "paren-range",
+					Version:   "2.0",
+					PURL:      "pkg:pypi/paren-range@2.0",
+					Locations: locations,
+					Language:  pkg.Python,
+					Type:      pkg.PythonPkg,
+					Metadata: pkg.PythonRequirementsEntry{
+						Name:              "paren-range",
+						VersionConstraint: ">=2.0,<3",
+					},
+				},
 			}, pinnedPkgs...),
 		},
 	}
@@ -310,6 +359,28 @@ func Test_newRequirement(t *testing.T) {
 		raw  string
 		want *unprocessedRequirement
 	}{
+		{
+			name: "parenthesized constraint",
+			raw:  "requests (==2.31.0)",
+			want: &unprocessedRequirement{
+				Name:              "requests",
+				VersionConstraint: "==2.31.0",
+			},
+		},
+		{
+			name: "unbalanced opening parenthesis",
+			raw:  "requests (==2.31.0",
+			want: &unprocessedRequirement{
+				Name: "requests",
+			},
+		},
+		{
+			name: "parenthesized non-constraint",
+			raw:  "requests (2.31.0)",
+			want: &unprocessedRequirement{
+				Name: "requests",
+			},
+		},
 		{
 			name: "simple",
 			raw:  "requests==2.8",
