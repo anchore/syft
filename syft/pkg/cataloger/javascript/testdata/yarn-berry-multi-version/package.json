@@ -1,0 +1,11 @@
+{
+  "name": "test-project",
+  "version": "1.0.0",
+  "dependencies": {
+    "prod-root": "^1.0.0"
+  },
+  "devDependencies": {
+    "dev-root": "^1.0.0",
+    "prod-leaf": "^1.0.0"
+  }
+}
