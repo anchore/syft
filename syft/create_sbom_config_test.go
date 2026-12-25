@@ -637,6 +637,50 @@ func TestCreateSBOMConfig_archiveTaskGroup(t *testing.T) {
 	})
 }
 
+func TestCreateSBOMConfig_sbomitTaskGroup(t *testing.T) {
+	src := source.Description{Metadata: source.DirectoryMetadata{}}
+
+	// the index of the first group with a task by the given name or tag, or -1 if there is none
+	groupWith := func(groups [][]task.Task, nameOrTag string) int {
+		for i, group := range groups {
+			for _, tsk := range group {
+				if selector, ok := tsk.(task.Selector); ok && selector.HasAllSelectors(nameOrTag) {
+					return i
+				}
+				if tsk.Name() == nameOrTag {
+					return i
+				}
+			}
+		}
+		return -1
+	}
+
+	t.Run("no sbomit task by default", func(t *testing.T) {
+		groups, _, err := DefaultCreateSBOMConfig().makeTaskGroups(src, nil)
+		require.NoError(t, err)
+		assert.Equal(t, -1, groupWith(groups, "sbomit"))
+	})
+
+	t.Run("sbomit task runs after package cataloging, and before file cataloging and relationships", func(t *testing.T) {
+		groups, _, err := DefaultCreateSBOMConfig().WithSBOMitConfig(cataloging.SBOMitConfig{Enabled: true}).makeTaskGroups(src, nil)
+		require.NoError(t, err)
+
+		sbomit := groupWith(groups, "sbomit")
+		require.NotEqual(t, -1, sbomit)
+		assert.Less(t, groupWith(groups, pkgcataloging.PackageTag), sbomit, "sbomit should run after packages are cataloged")
+		assert.Greater(t, groupWith(groups, filecataloging.FileTag), sbomit, "file tasks should run after sbomit")
+		assert.Greater(t, groupWith(groups, "relationships-cataloger"), sbomit, "relationship tasks should run after sbomit")
+	})
+}
+
+func TestCreateSBOMConfig_validateSBOMit(t *testing.T) {
+	cfg := DefaultCreateSBOMConfig().WithSBOMitConfig(cataloging.SBOMitConfig{Enabled: true, Accept: map[string][]string{"*": {"path", "download"}}})
+	require.NoError(t, cfg.validate())
+
+	cfg.SBOMit.Accept["npm"] = []string{"downlaod"}
+	require.Error(t, cfg.validate())
+}
+
 // the exp listing goes through the task.SelectConfigPackageCatalogers bridge, this keeps it in lockstep with what
 // makeTaskGroups actually runs.
 func TestSelectConfigPackageCatalogersMatchesMakeTaskGroups(t *testing.T) {

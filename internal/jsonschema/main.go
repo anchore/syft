@@ -16,6 +16,7 @@ import (
 
 	"github.com/anchore/syft/internal"
 	"github.com/anchore/syft/internal/packagemetadata"
+	"github.com/anchore/syft/internal/relationshipmetadata"
 	syftJsonModel "github.com/anchore/syft/syft/format/syftjson/model"
 )
 
@@ -184,10 +185,54 @@ func build() *jsonschema.Schema {
 	// set the "anyOf" field for Package.Metadata to be a conjunction of several types
 	documentSchema.Definitions["Package"].Properties.Set("metadata", &jsonschema.Schema{AnyOf: metadataTypes})
 
+	// relationship metadata: the payload shape is determined by the relationship type
+	relationshipMetadataNames := addRelationshipMetadata(reflector, documentSchema)
+
 	// warn about missing descriptions
-	warnMissingDescriptions(documentSchema, metadataNames)
+	warnMissingDescriptions(documentSchema, append(metadataNames, relationshipMetadataNames...))
 
 	return documentSchema
+}
+
+// addRelationshipMetadata adds the definitions of every relationship payload type to the schema, and sets
+// Relationship.metadata to allow any of them. Returns the names of the payload definitions.
+func addRelationshipMetadata(reflector *jsonschema.Reflector, documentSchema *jsonschema.Schema) []string {
+	var names []string
+	for _, item := range relationshipmetadata.AllTypes() {
+		itemSchema := reflector.ReflectFromType(reflect.TypeOf(item))
+		for typeName, definition := range itemSchema.Definitions {
+			// definitions are keyed by type name, so a different type with the same name would silently replace one
+			if existing, ok := documentSchema.Definitions[typeName]; ok && !reflect.DeepEqual(existing, definition) {
+				fmt.Printf("relationship metadata definition %q conflicts with an existing definition of the same name\n", typeName)
+				os.Exit(1)
+			}
+			documentSchema.Definitions[typeName] = definition
+		}
+		names = append(names, reflector.Namer(reflect.TypeOf(item)))
+	}
+	sort.Strings(names)
+
+	metadataTypes := []*jsonschema.Schema{
+		// allow for no metadata to be provided
+		{Type: "null"},
+	}
+	for _, name := range names {
+		metadataTypes = append(metadataTypes, &jsonschema.Schema{
+			Ref: fmt.Sprintf("#/$defs/%s", name),
+		})
+	}
+
+	relationship, ok := documentSchema.Definitions["Relationship"]
+	if !ok {
+		fmt.Println("unable to find the Relationship definition in the document schema")
+		os.Exit(1)
+	}
+	relationship.Properties.Set("metadata", &jsonschema.Schema{
+		Description: "Metadata contains additional relationship-specific metadata, the shape is determined by the relationship type.",
+		AnyOf:       metadataTypes,
+	})
+
+	return names
 }
 
 func encode(schema *jsonschema.Schema) []byte {

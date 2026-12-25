@@ -572,8 +572,12 @@ func collectDocRelationships(spdxIDMap map[string]any, doc *spdx.Document) (out 
 				to = toLocation
 			case helpers.OtherRelationship:
 				// Encoding uses a specifically formatted comment...
-				if strings.HasPrefix(r.RelationshipComment, string(artifact.EvidentByRelationship)) {
+				switch {
+				case strings.HasPrefix(r.RelationshipComment, string(artifact.EvidentByRelationship)):
 					typ = artifact.EvidentByRelationship
+					to = toLocation
+				case strings.HasPrefix(r.RelationshipComment, string(artifact.AttestedByRelationship)):
+					typ = artifact.AttestedByRelationship
 					to = toLocation
 				}
 			}
