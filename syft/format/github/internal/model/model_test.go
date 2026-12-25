@@ -73,6 +73,14 @@ func sbomFixture() sbom.SBOM {
 	return s
 }
 
+func TestOCIImageDependencyNames(t *testing.T) {
+	const image = "pkg:oci/alpine?repository_url=docker.io%2Flibrary%2Falpine&tag="
+	for _, tag := range []string{"3.20", "3.21"} {
+		p := pkg.Package{PURL: image + tag}
+		assert.Equal(t, p.PURL, dependencyName(p))
+	}
+}
+
 func Test_toGithubModel(t *testing.T) {
 	tracker := sourcemetadata.NewCompletionTester(t)
 
