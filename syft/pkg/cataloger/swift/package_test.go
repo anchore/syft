@@ -103,3 +103,48 @@ func Test_cocoaPodsPackageURL(t *testing.T) {
 		})
 	}
 }
+
+func Test_detectCocoaPodLanguage(t *testing.T) {
+	tests := []struct {
+		name     string
+		podName  string
+		wantLang string
+	}{
+		{
+			name:     "known Objective-C pod: AFNetworking",
+			podName:  "AFNetworking",
+			wantLang: "Objective-C",
+		},
+		{
+			name:     "known Objective-C pod: SDWebImage",
+			podName:  "SDWebImage",
+			wantLang: "Objective-C",
+		},
+		{
+			name:     "pod with explicit Objective-C indicator",
+			podName:  "MyLib-Objective-C",
+			wantLang: "Objective-C",
+		},
+		{
+			name:     "unknown pod defaults to empty language",
+			podName:  "UnknownPod",
+			wantLang: "",
+		},
+		{
+			name:     "Swift pod no longer hardcoded as Swift",
+			podName:  "Alamofire",
+			wantLang: "",
+		},
+		{
+			name:     "mixed case ObjC indicator",
+			podName:  "MyobjCLibrary",
+			wantLang: "Objective-C",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := detectCocoaPodLanguage(tt.podName)
+			assert.Equal(t, tt.wantLang, got)
+		})
+	}
+}

@@ -33,7 +33,7 @@ func newCocoaPodsPackage(name, version, hash string, locations ...file.Location)
 		PURL:      cocoaPodsPackageURL(name, version),
 		Locations: file.NewLocationSet(locations...),
 		Type:      pkg.CocoapodsPkg,
-		Language:  pkg.Swift,
+		Language:  detectCocoaPodLanguage(name),
 		Metadata: pkg.CocoaPodfileLockEntry{
 			Checksum: hash,
 		},
@@ -42,6 +42,36 @@ func newCocoaPodsPackage(name, version, hash string, locations ...file.Location)
 	p.SetID()
 
 	return p
+}
+
+// detectCocoaPodLanguage attempts to infer the implementation language from the pod name.
+// Since Podfile.lock doesn't contain language information, we use heuristics:
+// - Pods with known Objective-C naming patterns are marked as such
+// - Otherwise, language is left empty to indicate it couldn't be determined
+// This prevents incorrectly marking all pods as Swift when many are Objective-C.
+func detectCocoaPodLanguage(podName string) string {
+	// Known Objective-C indicator patterns in pod names
+	objCIndicators := []string{
+		"Objective-C",
+		"objc",
+		"ObjC",
+		"AFNetworking",        // Known Objective-C pods
+		"MBProgressHUD",
+		"SDWebImage",
+		"Masonry",
+		"Mantle",
+		"ReactiveCocoa",
+	}
+
+	for _, indicator := range objCIndicators {
+		if strings.Contains(strings.ToLower(podName), strings.ToLower(indicator)) {
+			return pkg.ObjectiveC
+		}
+	}
+
+	// If we can't determine, leave it empty rather than assume Swift
+	// Maintainers can determine the actual language from pod source
+	return ""
 }
 
 func cocoaPodsPackageURL(name, version string) string {
