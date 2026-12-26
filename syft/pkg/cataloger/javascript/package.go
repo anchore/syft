@@ -189,6 +189,22 @@ func newYarnLockPackage(ctx context.Context, licenseResolver javascriptLicenseRe
 func newBunPackage(ctx context.Context, licenseResolver javascriptLicenseResolver, resolver file.Resolver, location file.Location, name, version string, integrity string, metadata bunPackageMetadata) pkg.Package {
 	licenseSet := licenseResolver.getLicenses(ctx, name, version)
 
+	var bin map[string]string
+	if len(metadata.Bin) > 0 {
+		bin = make(map[string]string, len(metadata.Bin))
+		for k, v := range metadata.Bin {
+			if k == "" {
+				binName := name
+				if _, after, ok := strings.Cut(name, "/"); ok && strings.HasPrefix(name, "@") {
+					binName = after
+				}
+				bin[binName] = v
+			} else {
+				bin[k] = v
+			}
+		}
+	}
+
 	return finalizeLockPkg(
 		ctx,
 		resolver,
@@ -206,9 +222,9 @@ func newBunPackage(ctx context.Context, licenseResolver javascriptLicenseResolve
 				Dependencies:         metadata.Dependencies,
 				OptionalDependencies: metadata.OptionalDependencies,
 				PeerDependencies:     metadata.PeerDependencies,
-				Bin:                  metadata.Bin,
-				OS:                   metadata.OS,
-				CPU:                  metadata.CPU,
+				Bin:                  bin,
+				OS:                   string(metadata.OS),
+				CPU:                  string(metadata.CPU),
 			},
 		},
 	)
