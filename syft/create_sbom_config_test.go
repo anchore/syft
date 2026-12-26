@@ -541,6 +541,27 @@ func TestCreateSBOMConfig_validate(t *testing.T) {
 			wantErr: assert.Error,
 		},
 		{
+			name: "incompatible ExcludeLanguagePackagesWithFileOwnershipOverlap selection",
+			cfg: DefaultCreateSBOMConfig().
+				WithRelationshipsConfig(
+					cataloging.DefaultRelationshipsConfig().
+						WithExcludeBinaryPackagesWithFileOwnershipOverlap(false).
+						WithExcludeLanguagePackagesWithFileOwnershipOverlap(true).
+						WithPackageFileOwnershipOverlap(false),
+				),
+			wantErr: assert.Error,
+		},
+		{
+			name: "valid ExcludeLanguagePackagesWithFileOwnershipOverlap selection",
+			cfg: DefaultCreateSBOMConfig().
+				WithRelationshipsConfig(
+					cataloging.DefaultRelationshipsConfig().
+						WithExcludeLanguagePackagesWithFileOwnershipOverlap(true).
+						WithPackageFileOwnershipOverlap(true),
+				),
+			wantErr: assert.NoError,
+		},
+		{
 			name: "nested archives enabled with no memory or disk",
 			cfg: DefaultCreateSBOMConfig().WithArchiveConfig(
 				cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1).WithMaxMemoryBytes(0).WithMaxDiskBytes(0),
