@@ -2,12 +2,9 @@ package licenses
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"github.com/google/licensecheck"
-
-	"github.com/anchore/syft/internal/log"
 )
 
 const (
@@ -49,17 +46,13 @@ func WithCoverage(coverage float64) Option {
 	}
 }
 
-// NewDefaultScanner returns a scanner that uses a new instance of the default licensecheck package scanner.
+// NewDefaultScanner returns a scanner that uses the built-in licensecheck scanner.
+// licensecheck builds the built-in scanner once and shares it, so each call
+// does not compile the license set again.
 func NewDefaultScanner(o ...Option) (Scanner, error) {
-	s, err := licensecheck.NewScanner(licensecheck.BuiltinLicenses())
-	if err != nil {
-		log.WithFields("error", err).Trace("unable to create default license scanner")
-		return nil, fmt.Errorf("unable to create default license scanner: %w", err)
-	}
-
 	newScanner := &scanner{
 		coverageThreshold: DefaultCoverageThreshold,
-		scanner:           s.Scan,
+		scanner:           licensecheck.Scan,
 	}
 
 	for _, opt := range o {
