@@ -669,6 +669,20 @@ func DefaultClassifiers() []binutils.Classifier {
 			CPEs:    singleCPE("cpe:2.3:a:oven-sh:bun:*:*:*:*:*:*:*:*"),
 		},
 		{
+			// CLI + opengrep-core; v1.0-1.4 PyInstaller undetectable
+			Class:    "opengrep-binary",
+			FileGlob: "**/opengrep*",
+			EvidenceMatcher: binutils.MatchAny(
+				// OCaml v2+/core: "1.100.0" + 8b hdr + ver
+				m.FileContentsVersionMatcher(`(?s)\x001\.100\.0\x00.{2}\x00{6}(?P<version>[0-9]+\.[0-9]+\.[0-9]+)\x00`),
+				// Nuitka v1.5-1.x: {CACHE_DIR}/opengrep/vX.Y.Z
+				m.FileContentsVersionMatcher(`\{CACHE_DIR\}/opengrep/v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)\x00`),
+			),
+			Package: "opengrep",
+			PURL:    mustPURL("pkg:generic/opengrep@version"),
+			CPEs:    singleCPE("cpe:2.3:a:opengrep:opengrep:*:*:*:*:*:*:*:*"),
+		},
+		{
 			Class:    "haskell-ghc-binary",
 			FileGlob: "**/ghc*",
 			EvidenceMatcher: binutils.MatchAny(

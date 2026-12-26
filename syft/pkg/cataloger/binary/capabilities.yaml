@@ -455,6 +455,16 @@ catalogers:
             type: BinaryPkg
       - method: glob
         criteria:
+          - '**/opengrep*'
+        packages:
+          - class: opengrep-binary
+            name: opengrep
+            purl: pkg:generic/opengrep
+            cpes:
+              - cpe:2.3:a:opengrep:opengrep:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
           - '**/ghc*'
         packages:
           - class: haskell-ghc-binary
