@@ -969,6 +969,30 @@ func TestGeneratePackageCPEs(t *testing.T) {
 				"cpe:2.3:a:libexpat_project:libexpat:2.5.0:*:*:*:*:*:*:*",
 			},
 		},
+		{
+			name: "vcpkg botan: botan_project vendor",
+			p: pkg.Package{
+				Name:    "botan",
+				Version: "2.19.3",
+				Type:    pkg.VcpkgPkg,
+			},
+			expected: []string{
+				"cpe:2.3:a:botan:botan:2.19.3:*:*:*:*:*:*:*",
+				"cpe:2.3:a:botan_project:botan:2.19.3:*:*:*:*:*:*:*",
+			},
+		},
+		{
+			name: "vcpkg poco: pocoproject vendor",
+			p: pkg.Package{
+				Name:    "poco",
+				Version: "1.13.3",
+				Type:    pkg.VcpkgPkg,
+			},
+			expected: []string{
+				"cpe:2.3:a:poco:poco:1.13.3:*:*:*:*:*:*:*",
+				"cpe:2.3:a:pocoproject:poco:1.13.3:*:*:*:*:*:*:*",
+			},
+		},
 	}
 
 	for _, test := range tests {
