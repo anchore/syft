@@ -3,13 +3,16 @@ package syft
 import (
 	"context"
 	"fmt"
+	"path"
 	"runtime"
 	"sort"
+	"strings"
 
 	"github.com/dustin/go-humanize"
 	"github.com/scylladb/go-set/strset"
 
 	"github.com/anchore/go-sync"
+	"github.com/anchore/syft/internal"
 	"github.com/anchore/syft/internal/archive"
 	"github.com/anchore/syft/internal/bus"
 	"github.com/anchore/syft/internal/licenses"
@@ -20,6 +23,8 @@ import (
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/event/monitor"
+	"github.com/anchore/syft/syft/file"
+	"github.com/anchore/syft/syft/internal/fileresolver"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/sbom"
 	"github.com/anchore/syft/syft/source"
@@ -37,7 +42,9 @@ func CreateSBOM(ctx context.Context, src source.Source, cfg *CreateSBOMConfig) (
 
 	srcMetadata := src.Describe()
 
-	taskGroups, audit, err := cfg.makeTaskGroups(srcMetadata, sourceExclusions(src))
+	// Select tasks before constructing the file resolver so invalid cataloger selections or
+	// unsupported source metadata fail fast without walking directories on disk.
+	pkgTasks, fileTasks, selectionEvidence, err := cfg.selectTasks(srcMetadata)
 	if err != nil {
 		return nil, err
 	}
@@ -47,21 +54,25 @@ func CreateSBOM(ctx context.Context, src source.Source, cfg *CreateSBOMConfig) (
 		return nil, fmt.Errorf("unable to get file resolver: %w", err)
 	}
 
+	effectiveCfg, archiveOpts := resolveSingleFileArchiveConfig(ctx, cfg, src, resolver)
+
+	taskGroups, audit := effectiveCfg.assembleTaskGroups(srcMetadata, sourceExclusions(src), pkgTasks, fileTasks, selectionEvidence, archiveOpts...)
+
 	s := sbom.SBOM{
 		Source: srcMetadata,
 		Descriptor: sbom.Descriptor{
-			Name:    cfg.ToolName,
-			Version: cfg.ToolVersion,
+			Name:    effectiveCfg.ToolName,
+			Version: effectiveCfg.ToolVersion,
 			Configuration: configurationAuditTrail{
-				Search:         cfg.Search,
-				Relationships:  cfg.Relationships,
-				DataGeneration: cfg.DataGeneration,
-				Packages:       cfg.packagesWithArchiveSearch(),
-				Files:          cfg.Files,
-				Archive:        cfg.Archive,
-				Licenses:       cfg.Licenses,
+				Search:         effectiveCfg.Search,
+				Relationships:  effectiveCfg.Relationships,
+				DataGeneration: effectiveCfg.DataGeneration,
+				Packages:       effectiveCfg.packagesWithArchiveSearch(),
+				Files:          effectiveCfg.Files,
+				Archive:        effectiveCfg.Archive,
+				Licenses:       effectiveCfg.Licenses,
 				Catalogers:     *audit,
-				ExtraConfigs:   cfg.ToolConfiguration,
+				ExtraConfigs:   effectiveCfg.ToolConfiguration,
 			},
 		},
 		Artifacts: sbom.Artifacts{
@@ -73,7 +84,7 @@ func CreateSBOM(ctx context.Context, src source.Source, cfg *CreateSBOMConfig) (
 	callerOwnsTempDir := tmpdir.FromContext(ctx) != nil
 
 	// setup everything we need in context: license scanner, executors, temp storage, etc.
-	ctx, err = setupContext(ctx, cfg)
+	ctx, err = setupContext(ctx, effectiveCfg)
 	if err != nil {
 		return nil, err
 	}
@@ -234,4 +245,91 @@ func sourceExclusions(src source.Source) []string {
 		return excluder.ExcludedPaths()
 	}
 	return nil
+}
+
+// singleFileArchiveDefaultMaxDepth is the depth used when a single-file source carries an
+// extensionless or appended zip payload (such as a self-extracting binary) and nested archive
+// cataloging was not otherwise configured. Depth 2 extracts the outer file's zip payload (depth 1)
+// and any direct Java archives inside it (depth 2, e.g. JARs inside a Bazel release binary), while
+// restricting depth > 0 to javaArchiveExtensions so unindexed archives like .tar.gz are not
+// unexpectedly expanded when MaxDepth == 0.
+const singleFileArchiveDefaultMaxDepth = 2
+
+type archiveExtractionSkipper interface {
+	SkipExtractArchive() bool
+}
+
+// javaArchiveExtensions mirrors the archive extensions handled directly by java-archive-cataloger
+// (see syft/pkg/cataloger/java/archive_parser.go). Leaving these to the java cataloger preserves
+// existing behavior when nested archive cataloging is disabled.
+var javaArchiveExtensions = map[string]struct{}{
+	".jar":  {},
+	".war":  {},
+	".ear":  {},
+	".par":  {},
+	".sar":  {},
+	".nar":  {},
+	".jpi":  {},
+	".hpi":  {},
+	".kar":  {},
+	".far":  {},
+	".lpkg": {},
+	".rar":  {},
+	".zap":  {},
+}
+
+// resolveSingleFileArchiveConfig wires root-file archive probing for single-file sources
+// (*fileresolver.File). When nested archive cataloging is already enabled, the root file is added as
+// a candidate so extensionless self-extracting binaries are discovered. When nested archive
+// cataloging is off, a non-Java single file carrying a valid zip payload enables the archive
+// cataloger on a cloned config so both the original file (for binary catalogers) and its embedded
+// zip contents are cataloged without mutating the caller's config.
+func resolveSingleFileArchiveConfig(ctx context.Context, cfg *CreateSBOMConfig, src source.Source, resolver file.Resolver) (*CreateSBOMConfig, []task.ArchiveCatalogerOption) {
+	if _, ok := resolver.(*fileresolver.File); !ok {
+		return cfg, nil
+	}
+
+	opts := []task.ArchiveCatalogerOption{task.WithIncludeRootFiles()}
+	if cfg.Archive.MaxDepth != 0 {
+		return cfg, opts
+	}
+
+	if skipper, ok := src.(archiveExtractionSkipper); ok && skipper.SkipExtractArchive() {
+		return cfg, nil
+	}
+
+	if cfg.Archive.MaxMemoryBytes == 0 && cfg.Archive.MaxDiskBytes == 0 {
+		return cfg, nil
+	}
+
+	if !hasUnextractedZipPayload(ctx, resolver) {
+		return cfg, nil
+	}
+
+	effective := *cfg
+	effective.Archive = effective.Archive.WithMaxDepth(singleFileArchiveDefaultMaxDepth)
+	return &effective, append(opts, task.WithNestedZipExtensions(javaArchiveExtensions))
+}
+
+func hasUnextractedZipPayload(ctx context.Context, resolver file.Resolver) bool {
+	locs, err := resolver.FilesByGlob("**/*")
+	if err != nil || len(locs) != 1 {
+		return false
+	}
+	loc := locs[0]
+	if _, isJavaArchive := javaArchiveExtensions[strings.ToLower(path.Ext(loc.RealPath))]; isJavaArchive {
+		return false
+	}
+
+	rc, err := resolver.FileContentsByLocation(loc)
+	if err != nil {
+		return false
+	}
+	defer internal.CloseAndLogError(rc, loc.FullNestedPath())
+
+	ras, ok := rc.(archive.ReaderAtSeeker)
+	if !ok {
+		return false
+	}
+	return archive.IsZipArchive(ctx, path.Base(loc.RealPath), ras)
 }

@@ -2,6 +2,7 @@ package syft
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -33,6 +34,7 @@ import (
 	"github.com/anchore/syft/syft/sbom"
 	"github.com/anchore/syft/syft/source"
 	"github.com/anchore/syft/syft/source/directorysource"
+	"github.com/anchore/syft/syft/source/filesource"
 )
 
 // Every CreateSBOM call pays to compile the license scanner, so the end-to-end behavior is asserted
@@ -675,4 +677,375 @@ func scanDirWithExclusions(t *testing.T, dir string, cfg *CreateSBOMConfig, excl
 	s, err := cfg.Create(context.Background(), src)
 	require.NoError(t, err)
 	return s
+}
+
+func TestArchiveCataloger_fileSourceWithAppendedZip(t *testing.T) {
+	// Pre-populate the license scanner once so all subtests run quickly.
+	ctx, err := SetContextLicenseScanner(context.Background(), cataloging.DefaultLicenseConfig())
+	require.NoError(t, err)
+
+	jdkRelease := []byte("IMPLEMENTOR=\"Eclipse Adoptium\"\nJAVA_VERSION=\"21.0.4\"\nIMAGE_TYPE=\"JDK\"\n")
+	serverJar := testutils.Jar(t, "A-server", "9.3.1", nil)
+	nestedTarGz := testutils.TarGz(t, map[string]string{"nested/marker.txt": "inside tar"})
+	zipPayload := testutils.Zip(t, map[string][]byte{
+		"embedded_jdk/release": jdkRelease,
+		"A-server.jar":         serverJar,
+		"nested.tar.gz":        nestedTarGz,
+	})
+	elfStub := append([]byte("\x7fELF"), make([]byte, 128*1024)...)
+	sfxBytes := append(append([]byte(nil), elfStub...), zipPayload...)
+
+	scanFile := func(t *testing.T, fileCfg filesource.Config, cfg *CreateSBOMConfig) *sbom.SBOM {
+		t.Helper()
+		src, err := filesource.New(fileCfg)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = src.Close() })
+
+		s, err := CreateSBOM(ctx, src, cfg)
+		require.NoError(t, err)
+		return s
+	}
+
+	t.Run("default file source catalogs both extensionless ELF launcher and appended zip contents", func(t *testing.T) {
+		dir := t.TempDir()
+		sfxPath := filepath.Join(dir, "bazel-9.3.1-linux-x86_64")
+		require.NoError(t, os.WriteFile(sfxPath, sfxBytes, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithCatalogers(
+				pkgcataloging.NewAlwaysEnabledCatalogerReference(elfLauncherCataloger{}),
+				pkgcataloging.NewAlwaysEnabledCatalogerReference(markerCataloger{}),
+			).
+			WithUnknownsConfig(cataloging.DefaultUnknownsConfig())
+
+		s := scanFile(t, filesource.Config{Path: sfxPath}, cfg)
+
+		// Original ELF binary stays visible to binary catalogers.
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64"}, packageLocations(s, "elf-launcher"))
+		// Embedded JDK and JAR inside the appended zip are both cataloged, while nested unindexed
+		// archives (.tar.gz) are not expanded when MaxDepth == 0.
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64!/embedded_jdk/release"}, packageLocations(s, "openjdk"))
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64!/A-server.jar"}, packageLocations(s, "A-server"))
+		assert.Empty(t, packageLocations(s, "marker-pkg"), "nested .tar.gz must not be decompressed when MaxDepth == 0")
+
+		// Caller's config must not be mutated; descriptor records the effective depth used.
+		assert.Zero(t, cfg.Archive.MaxDepth)
+		trail, ok := s.Descriptor.Configuration.(configurationAuditTrail)
+		require.True(t, ok)
+		assert.Equal(t, singleFileArchiveDefaultMaxDepth, trail.Archive.MaxDepth)
+		assert.Contains(t, trail.Catalogers.Used, task.ArchiveCatalogerTaskName)
+
+		// CONTAINS links each archive container to the packages discovered directly inside it.
+		containsByContainer := map[string][]string{}
+		for _, rel := range s.Relationships {
+			if rel.Type != artifact.ContainsRelationship {
+				continue
+			}
+			from, fromOK := rel.From.(file.Coordinates)
+			to, toOK := rel.To.(pkg.Package)
+			if fromOK && toOK {
+				containsByContainer[from.FullNestedPath()] = append(containsByContainer[from.FullNestedPath()], to.Name)
+			}
+		}
+		assert.Contains(t, containsByContainer["/bazel-9.3.1-linux-x86_64"], "openjdk")
+		assert.Contains(t, containsByContainer["/bazel-9.3.1-linux-x86_64!/A-server.jar"], "A-server")
+	})
+
+	t.Run("default file source catalogs extensionless plain zip", func(t *testing.T) {
+		dir := t.TempDir()
+		zipPath := filepath.Join(dir, "bundle")
+		require.NoError(t, os.WriteFile(zipPath, zipPayload, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java"))
+
+		s := scanFile(t, filesource.Config{Path: zipPath}, cfg)
+
+		assert.Equal(t, []string{"/bundle!/embedded_jdk/release"}, packageLocations(s, "openjdk"))
+		assert.Equal(t, []string{"/bundle!/A-server.jar"}, packageLocations(s, "A-server"))
+	})
+
+	t.Run("explicit MaxDepth=1 on extensionless file source honors configured depth", func(t *testing.T) {
+		dir := t.TempDir()
+		sfxPath := filepath.Join(dir, "bazel-9.3.1-linux-x86_64")
+		require.NoError(t, os.WriteFile(sfxPath, sfxBytes, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithCatalogers(pkgcataloging.NewAlwaysEnabledCatalogerReference(elfLauncherCataloger{})).
+			WithArchiveConfig(cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1))
+
+		s := scanFile(t, filesource.Config{Path: sfxPath}, cfg)
+
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64"}, packageLocations(s, "elf-launcher"))
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64!/embedded_jdk/release"}, packageLocations(s, "openjdk"))
+		assert.Empty(t, packageLocations(s, "A-server"), "nested jar is at depth 2, beyond MaxDepth=1")
+	})
+
+	t.Run("explicit MaxDepth=2 on extensionless file source also expands nested tar.gz", func(t *testing.T) {
+		dir := t.TempDir()
+		sfxPath := filepath.Join(dir, "bazel-9.3.1-linux-x86_64")
+		require.NoError(t, os.WriteFile(sfxPath, sfxBytes, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithCatalogers(
+				pkgcataloging.NewAlwaysEnabledCatalogerReference(elfLauncherCataloger{}),
+				pkgcataloging.NewAlwaysEnabledCatalogerReference(markerCataloger{}),
+			).
+			WithArchiveConfig(cataloging.DefaultArchiveSearchConfig().WithMaxDepth(2))
+
+		s := scanFile(t, filesource.Config{Path: sfxPath}, cfg)
+
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64"}, packageLocations(s, "elf-launcher"))
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64!/embedded_jdk/release"}, packageLocations(s, "openjdk"))
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64!/A-server.jar"}, packageLocations(s, "A-server"))
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64!/nested.tar.gz!/nested/marker.txt"}, packageLocations(s, "marker-pkg"))
+	})
+
+	t.Run("plain ELF binary containing stray EOCD bytes does not enable archive cataloging", func(t *testing.T) {
+		dir := t.TempDir()
+		notZip := append(append([]byte(nil), elfStub...), 'P', 'K', 0x05, 0x06)
+		notZip = append(notZip, bytes.Repeat([]byte{0x41}, 64)...)
+		binPath := filepath.Join(dir, "plain-tool")
+		require.NoError(t, os.WriteFile(binPath, notZip, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithCatalogers(pkgcataloging.NewAlwaysEnabledCatalogerReference(elfLauncherCataloger{}))
+
+		s := scanFile(t, filesource.Config{Path: binPath}, cfg)
+
+		assert.Equal(t, []string{"/plain-tool"}, packageLocations(s, "elf-launcher"))
+		trail, ok := s.Descriptor.Configuration.(configurationAuditTrail)
+		require.True(t, ok)
+		assert.Zero(t, trail.Archive.MaxDepth)
+		assert.NotContains(t, trail.Catalogers.Used, task.ArchiveCatalogerTaskName)
+		for _, reasons := range s.Artifacts.Unknowns {
+			for _, reason := range reasons {
+				assert.NotContains(t, reason, "archive")
+			}
+		}
+	})
+
+	t.Run("extensionless tar.gz with appended empty EOCD and extensionless tar ending in jar do not enable archive cataloging at MaxDepth=0", func(t *testing.T) {
+		dir := t.TempDir()
+		emptyEOCD := append([]byte{'P', 'K', 0x05, 0x06}, make([]byte, 18)...)
+		tarGzPath := filepath.Join(dir, "payload")
+		require.NoError(t, os.WriteFile(tarGzPath, append(append([]byte(nil), nestedTarGz...), emptyEOCD...), 0o600))
+
+		tarEndingInJar := testutils.Tar(t, map[string][]byte{
+			"A-server.jar": serverJar,
+		})
+		tarPath := filepath.Join(dir, "tarball")
+		require.NoError(t, os.WriteFile(tarPath, tarEndingInJar, 0o600))
+
+		for _, target := range []string{tarGzPath, tarPath} {
+			cfg := DefaultCreateSBOMConfig().
+				WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+				WithCatalogers(pkgcataloging.NewAlwaysEnabledCatalogerReference(markerCataloger{}))
+
+			s := scanFile(t, filesource.Config{Path: target}, cfg)
+			assert.Empty(t, packageLocations(s, "marker-pkg"))
+			assert.Empty(t, packageLocations(s, "A-server"))
+			trail, ok := s.Descriptor.Configuration.(configurationAuditTrail)
+			require.True(t, ok)
+			assert.Zero(t, trail.Archive.MaxDepth)
+			assert.NotContains(t, trail.Catalogers.Used, task.ArchiveCatalogerTaskName)
+		}
+	})
+
+	t.Run("SkipExtractArchive disables automatic single-file zip cataloging", func(t *testing.T) {
+		dir := t.TempDir()
+		sfxPath := filepath.Join(dir, "bazel-9.3.1-linux-x86_64")
+		require.NoError(t, os.WriteFile(sfxPath, sfxBytes, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithCatalogers(pkgcataloging.NewAlwaysEnabledCatalogerReference(elfLauncherCataloger{}))
+
+		s := scanFile(t, filesource.Config{Path: sfxPath, SkipExtractArchive: true}, cfg)
+
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64"}, packageLocations(s, "elf-launcher"))
+		assert.Empty(t, packageLocations(s, "openjdk"))
+		assert.Empty(t, packageLocations(s, "A-server"))
+	})
+
+	t.Run("zero memory and disk limits disable automatic single-file zip cataloging", func(t *testing.T) {
+		dir := t.TempDir()
+		sfxPath := filepath.Join(dir, "bazel-9.3.1-linux-x86_64")
+		require.NoError(t, os.WriteFile(sfxPath, sfxBytes, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithCatalogers(pkgcataloging.NewAlwaysEnabledCatalogerReference(elfLauncherCataloger{})).
+			WithArchiveConfig(cataloging.DefaultArchiveSearchConfig().WithMaxMemoryBytes(0).WithMaxDiskBytes(0))
+
+		s := scanFile(t, filesource.Config{Path: sfxPath}, cfg)
+
+		assert.Equal(t, []string{"/bazel-9.3.1-linux-x86_64"}, packageLocations(s, "elf-launcher"))
+		assert.Empty(t, packageLocations(s, "openjdk"))
+		assert.Empty(t, packageLocations(s, "A-server"))
+		trail, ok := s.Descriptor.Configuration.(configurationAuditTrail)
+		require.True(t, ok)
+		assert.Zero(t, trail.Archive.MaxDepth)
+		assert.NotContains(t, trail.Catalogers.Used, task.ArchiveCatalogerTaskName)
+	})
+
+	t.Run("invalid cataloger selection fails fast before calling FileResolver", func(t *testing.T) {
+		called := false
+		src := &failingResolverSource{
+			Source:    source.FromDescription(source.Description{Metadata: source.DirectoryMetadata{Path: "/unused"}}),
+			onResolve: func() { called = true },
+		}
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("nonexistent-cataloger-xyz"))
+
+		_, err := CreateSBOM(ctx, src, cfg)
+		require.Error(t, err)
+		assert.False(t, called, "FileResolver must not be invoked when task selection fails")
+	})
+
+	t.Run("Java resource adapter .rar file still uses legacy java cataloger at MaxDepth=0", func(t *testing.T) {
+		dir := t.TempDir()
+		ra := testutils.Jar(t, "example-ra", "1.0.0", map[string][]byte{
+			"META-INF/ra.xml":       []byte("<connector/>\n"),
+			"example-lib-1.0.0.jar": testutils.Jar(t, "example-lib", "1.0.0", nil),
+		})
+		rarPath := filepath.Join(dir, "example-ra-1.0.0.rar")
+		require.NoError(t, os.WriteFile(rarPath, ra, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java"))
+
+		s := scanFile(t, filesource.Config{Path: rarPath}, cfg)
+
+		assert.Contains(t, javaVirtualPaths(s), "example-ra")
+		assert.Contains(t, javaVirtualPaths(s), "example-lib")
+		trail, ok := s.Descriptor.Configuration.(configurationAuditTrail)
+		require.True(t, ok)
+		assert.Zero(t, trail.Archive.MaxDepth)
+		assert.NotContains(t, trail.Catalogers.Used, task.ArchiveCatalogerTaskName)
+	})
+
+	t.Run("6-byte lzip single file at MaxDepth=0 scans cleanly without panicking", func(t *testing.T) {
+		dir := t.TempDir()
+		lzipPath := filepath.Join(dir, "tiny-lzip")
+		require.NoError(t, os.WriteFile(lzipPath, []byte("LZIP\x01\x0c"), 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java"))
+
+		s := scanFile(t, filesource.Config{Path: lzipPath}, cfg)
+		trail, ok := s.Descriptor.Configuration.(configurationAuditTrail)
+		require.True(t, ok)
+		assert.Zero(t, trail.Archive.MaxDepth)
+		assert.NotContains(t, trail.Catalogers.Used, task.ArchiveCatalogerTaskName)
+	})
+
+	t.Run("disguised tar.gz named .jar or symlinked as .jar inside single-file zip is not expanded at MaxDepth=0", func(t *testing.T) {
+		var outerBuf bytes.Buffer
+		zw := zip.NewWriter(&outerBuf)
+		for name, content := range map[string][]byte{
+			"disguised.jar":  nestedTarGz,
+			"payload.tar.gz": nestedTarGz,
+		} {
+			w, err := zw.Create(name)
+			require.NoError(t, err)
+			_, err = w.Write(content)
+			require.NoError(t, err)
+		}
+		linkHdr := &zip.FileHeader{Name: "link.jar", Method: zip.Store}
+		linkHdr.SetMode(os.ModeSymlink | 0o777)
+		lw, err := zw.CreateHeader(linkHdr)
+		require.NoError(t, err)
+		_, err = lw.Write([]byte("payload.tar.gz"))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+
+		dir := t.TempDir()
+		sfxPath := filepath.Join(dir, "crafted-sfx")
+		require.NoError(t, os.WriteFile(sfxPath, append(append([]byte(nil), elfStub...), outerBuf.Bytes()...), 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithCatalogers(pkgcataloging.NewAlwaysEnabledCatalogerReference(markerCataloger{}))
+
+		s := scanFile(t, filesource.Config{Path: sfxPath}, cfg)
+		assert.Empty(t, packageLocations(s, "marker-pkg"))
+		for _, reasons := range s.Artifacts.Unknowns {
+			for _, reason := range reasons {
+				assert.NotContains(t, reason, "archive")
+			}
+		}
+	})
+
+	t.Run("directory scan with MaxDepth=1 catalogs large-stub bazel.zip and bazel.exe", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "bazel.zip"), sfxBytes, 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "bazel.exe"), sfxBytes, 0o600))
+
+		cfg := DefaultCreateSBOMConfig().
+			WithCatalogerSelection(cataloging.NewSelectionRequest().WithDefaults("java")).
+			WithArchiveConfig(cataloging.DefaultArchiveSearchConfig().WithMaxDepth(1))
+
+		src, err := directorysource.New(directorysource.Config{Path: dir})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = src.Close() })
+
+		s, err := CreateSBOM(ctx, src, cfg)
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{
+			"bazel.exe!/embedded_jdk/release",
+			"bazel.zip!/embedded_jdk/release",
+		}, packageLocations(s, "openjdk"))
+	})
+}
+
+// elfLauncherCataloger stands in for binary/ELF catalogers to confirm the original self-extracting
+// executable stays readable at the scan root alongside its extracted zip contents.
+type elfLauncherCataloger struct{}
+
+func (elfLauncherCataloger) Name() string { return "elf-launcher-cataloger" }
+
+func (elfLauncherCataloger) Catalog(_ context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
+	locs, err := resolver.FilesByGlob("**/*")
+	if err != nil {
+		return nil, nil, err
+	}
+	var pkgs []pkg.Package
+	for _, loc := range locs {
+		rc, err := resolver.FileContentsByLocation(loc)
+		if err != nil {
+			continue
+		}
+		header := make([]byte, 4)
+		n, _ := rc.Read(header)
+		_ = rc.Close()
+		if n == 4 && bytes.Equal(header, []byte("\x7fELF")) {
+			p := pkg.Package{
+				Name:      "elf-launcher",
+				Version:   "1.0.0",
+				Type:      pkg.BinaryPkg,
+				Locations: file.NewLocationSet(loc),
+			}
+			p.SetID()
+			pkgs = append(pkgs, p)
+		}
+	}
+	return pkgs, nil, nil
+}
+
+type failingResolverSource struct {
+	source.Source
+	onResolve func()
+}
+
+func (f *failingResolverSource) FileResolver(scope source.Scope) (file.Resolver, error) {
+	if f.onResolve != nil {
+		f.onResolve()
+	}
+	return f.Source.FileResolver(scope)
 }
