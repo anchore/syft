@@ -16,8 +16,9 @@ func SupportedVersions() []string {
 }
 
 type EncoderConfig struct {
-	Version string
-	Pretty  bool // set indent to 0
+	Version    string
+	Pretty     bool   // set indent to 0
+	OwnedFiles string // which files owned by a package to list: "all", "overlapping" (the default), or "none"
 }
 
 type encoder struct {
@@ -26,7 +27,7 @@ type encoder struct {
 }
 
 func NewFormatEncoderWithConfig(cfg EncoderConfig) (sbom.FormatEncoder, error) {
-	enc, err := cyclonedxutil.NewEncoder(cfg.Version, cyclonedx.BOMFileFormatXML, cfg.Pretty)
+	enc, err := cyclonedxutil.NewEncoder(cfg.Version, cyclonedx.BOMFileFormatXML, cfg.Pretty, cfg.OwnedFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -38,8 +39,9 @@ func NewFormatEncoderWithConfig(cfg EncoderConfig) (sbom.FormatEncoder, error) {
 
 func DefaultEncoderConfig() EncoderConfig {
 	return EncoderConfig{
-		Version: cyclonedxutil.DefaultVersion,
-		Pretty:  false,
+		Version:    cyclonedxutil.DefaultVersion,
+		Pretty:     false,
+		OwnedFiles: cyclonedxutil.OverlappingOwnedFiles,
 	}
 }
 

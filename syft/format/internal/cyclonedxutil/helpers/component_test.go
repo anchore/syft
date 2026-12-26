@@ -346,6 +346,16 @@ func Test_decodeComponent(t *testing.T) {
 			wantPURL: "pkg:rpm/centos/acl@2.2.53-1.el8?arch=x86_64&upstream=acl-2.2.53-1.el8.src.rpm&distro=centos-8",
 		},
 		{
+			name: "decode a path that is not one of a file record",
+			component: cyclonedx.Component{
+				Properties: &[]cyclonedx.Property{
+					{Name: "syft:package:metadataType", Value: "linux-kernel-module"},
+					{Name: "syft:metadata:path", Value: "/lib/modules/some.ko"},
+				},
+			},
+			wantMetadata: pkg.LinuxKernelModule{Path: "/lib/modules/some.ko"},
+		},
+		{
 			// regression: the self-referencing Parts field made decoding recurse without bound
 			name: "decode safetensors model metadata",
 			component: cyclonedx.Component{

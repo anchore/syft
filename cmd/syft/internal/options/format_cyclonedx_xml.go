@@ -5,11 +5,14 @@ import (
 )
 
 type FormatCyclonedxXML struct {
-	Pretty *bool `yaml:"pretty" json:"pretty" mapstructure:"pretty"`
+	Pretty     *bool  `yaml:"pretty" json:"pretty" mapstructure:"pretty"`
+	OwnedFiles string `yaml:"owned-files" json:"owned-files" mapstructure:"owned-files"`
 }
 
 func DefaultFormatCyclonedxXML() FormatCyclonedxXML {
-	return FormatCyclonedxXML{}
+	return FormatCyclonedxXML{
+		OwnedFiles: cyclonedxxml.DefaultEncoderConfig().OwnedFiles,
+	}
 }
 
 func (o FormatCyclonedxXML) config(version string) cyclonedxxml.EncoderConfig {
@@ -18,7 +21,8 @@ func (o FormatCyclonedxXML) config(version string) cyclonedxxml.EncoderConfig {
 		pretty = *o.Pretty
 	}
 	return cyclonedxxml.EncoderConfig{
-		Version: version,
-		Pretty:  pretty,
+		Version:    version,
+		Pretty:     pretty,
+		OwnedFiles: o.OwnedFiles,
 	}
 }

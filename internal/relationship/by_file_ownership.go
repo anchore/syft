@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	"github.com/bmatcuk/doublestar/v4"
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/scylladb/go-set/strset"
 
 	"github.com/anchore/syft/internal/archive"
@@ -32,6 +33,16 @@ var globsForbiddenFromBeingOwned = []string{
 
 type ownershipByFilesMetadata struct {
 	Files []string `json:"files"`
+}
+
+// OverlappingFiles returns the paths that an ownership-by-file-overlap relationship was found by, none if it was read from SPDX
+func OverlappingFiles(r artifact.Relationship) []string {
+	var overlap ownershipByFilesMetadata
+	// this is a map rather than the struct when the relationship was read from a syft-json document
+	if err := mapstructure.Decode(r.Data, &overlap); err != nil {
+		log.WithFields("error", err).Debug("unable to read the files of an ownership-by-file-overlap relationship")
+	}
+	return overlap.Files
 }
 
 func ByFileOwnershipOverlapWorker(resolver file.Resolver, accessor sbomsync.Accessor) {
