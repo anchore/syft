@@ -212,6 +212,43 @@ from-images:
     paths:
       - /usr/bin/deno
 
+  - version: 1.38.0
+    images:
+      - ref: semgrep/semgrep:1.38.0@sha256:7e55cd323df750dc26201637748e6be4f2a06a7a2a7c840d219d87dcd7b65da7
+        platform: linux/amd64
+    paths:
+      - /usr/local/bin/semgrep-core
+
+  - version: 1.100.0
+    images:
+      - ref: semgrep/semgrep:1.100.0@sha256:62c5c71d6da15096bdde79035782d30be8b89a6e2b5fb9b3228d37c3316fa9d4
+        platform: linux/amd64
+    paths:
+      - /usr/local/bin/semgrep-core
+
+  - version: 1.130.0
+    images:
+      - ref: semgrep/semgrep:1.130.0@sha256:177c6f424f5698aab5f0112eb939656e01eaad238ca629133f5c5a09d4553198
+        platform: linux/amd64
+    paths:
+      - /usr/bin/semgrep-core
+
+  - version: 1.187.0
+    images:
+      - ref: semgrep/semgrep:1.187.0@sha256:4150825595755b157d47ddd05d263814b5429617336faa645f3ad15892ca946d
+        platform: linux/amd64
+      - ref: semgrep/semgrep:1.187.0@sha256:73ea286a4821d38bd3d892f4a99e13e3688256b9af71bc5fb15b64dae0fe4aa3
+        platform: linux/arm64
+    paths:
+      - /usr/lib/python3.12/site-packages/semgrep/bin/semgrep-core
+
+  - version: 1.187.0
+    images:
+      - ref: semgrep/semgrep:1.187.0@sha256:4150825595755b157d47ddd05d263814b5429617336faa645f3ad15892ca946d
+        platform: linux/amd64
+    paths:
+      - /usr/lib/python3.12/site-packages/semgrep/bin/semgrep-core-proprietary
+
   # haskell:7.10.3 detail information is missing. 
   - name: haskell-ghc
     version: 7.10.3
