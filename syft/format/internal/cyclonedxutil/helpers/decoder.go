@@ -6,6 +6,8 @@ import (
 
 	"github.com/CycloneDX/cyclonedx-go"
 
+	"github.com/anchore/syft/internal/relationship"
+	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/format/internal"
@@ -40,6 +42,9 @@ func ToSyftModel(bom *cyclonedx.BOM) (*sbom.SBOM, error) {
 	}
 
 	collectRelationships(bom, s, idMap)
+
+	// CycloneDX cannot hold ownership-by-file-overlap relationships, so find them again from the files listed on the owner
+	relationship.ByFileOwnershipOverlapWorker(nil, sbomsync.NewBuilder(s).(sbomsync.Accessor))
 
 	return s, nil
 }
