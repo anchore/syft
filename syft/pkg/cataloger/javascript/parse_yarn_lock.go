@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -49,6 +50,10 @@ var (
 	// 		resolved "https://registry.yarnpkg.com/@types/minimatch/-/minimatch-3.0.3.tgz#3dca0e3f33b200fc7d1139c0cd96c1268cadfd9d"
 	// 			would return "https://registry.yarnpkg.com/@types/minimatch/-/minimatch-3.0.3.tgz#3dca0e3f33b200fc7d1139c0cd96c1268cadfd9d"
 	resolvedExp = regexp.MustCompile(`^resolved\s+"(.+?)"`)
+
+	// yarnMultiDescriptorSeparator splits a lockfile key into the descriptors that
+	// all resolve to one locator. Yarn joins those descriptors with ", ".
+	yarnMultiDescriptorSeparator = regexp.MustCompile(`\s*,\s*`)
 )
 
 type yarnPackage struct {
@@ -57,6 +62,10 @@ type yarnPackage struct {
 	Resolved     string
 	Integrity    string
 	Dependencies map[string]string
+	// Descriptors are the lockfile keys that resolve to this package, such as
+	// "chalk@npm:4.1.2" or "ansi-styles@npm:^4.2.1". Several descriptors can share
+	// one version, and one name can have several versions.
+	Descriptors []string
 }
 
 type yarnV2PackageEntry struct {
@@ -120,54 +129,200 @@ func readPackageJSONDeps(resolver file.Resolver, lockfileLocation file.Location)
 	return prod, dev
 }
 
-// findReachable returns all package names reachable from the given roots via BFS
-// through the dependency graph.
-func findReachable(roots map[string]string, pkgByName map[string]yarnPackage) map[string]bool {
+// findDevOnlyPkgs returns name@version identities reachable from devDependencies and
+// not from dependencies. A version is production when any path from the production
+// roots reaches that lockfile entry. Edges resolve through the requested descriptor
+// (name plus range), so two versions of one name keep their own dependency edges
+// instead of the last entry overwriting the others.
+func findDevOnlyPkgs(yarnPkgs []yarnPackage, prodDeps, devDeps map[string]string) map[string]bool {
+	pkgsByID, descToID := indexYarnDescriptors(yarnPkgs)
+	prodReachable := findReachableYarnIDs(prodDeps, pkgsByID, descToID)
+	devReachable := findReachableYarnIDs(devDeps, pkgsByID, descToID)
+
+	devOnly := make(map[string]bool)
+	for id := range devReachable {
+		if !prodReachable[id] {
+			devOnly[id] = true
+		}
+	}
+
+	return devOnly
+}
+
+func indexYarnDescriptors(pkgs []yarnPackage) (map[string]yarnPackage, map[string]string) {
+	pkgsByID := make(map[string]yarnPackage, len(pkgs))
+	descToID := make(map[string]string)
+	for _, p := range pkgs {
+		id := yarnPackageID(p.Name, p.Version)
+		if existing, ok := pkgsByID[id]; ok {
+			existing.Descriptors = append(existing.Descriptors, p.Descriptors...)
+			existing.Dependencies = mergeYarnDependencies(existing.Dependencies, p.Dependencies)
+			pkgsByID[id] = existing
+		} else {
+			pkgsByID[id] = p
+		}
+		for _, descriptor := range p.Descriptors {
+			descToID[descriptor] = id
+		}
+	}
+	return pkgsByID, descToID
+}
+
+// findReachableYarnIDs walks name@version nodes from package.json roots. Root and
+// dependency names are visited in sorted order so the walk does not depend on map iteration.
+func findReachableYarnIDs(roots map[string]string, pkgsByID map[string]yarnPackage, descToID map[string]string) map[string]bool {
 	visited := make(map[string]bool)
 	queue := make([]string, 0, len(roots))
-
-	for name := range roots {
-		queue = append(queue, name)
+	for _, name := range sortedStringMapKeys(roots) {
+		queue = enqueueYarnDependency(queue, visited, name, roots[name], "", descToID)
 	}
 
 	for len(queue) > 0 {
-		name := queue[0]
+		id := queue[0]
 		queue = queue[1:]
-
-		if visited[name] {
+		if visited[id] {
 			continue
 		}
-		visited[name] = true
+		visited[id] = true
 
-		if pkg, exists := pkgByName[name]; exists {
-			for depName := range pkg.Dependencies {
-				if !visited[depName] {
-					queue = append(queue, depName)
-				}
-			}
+		p, ok := pkgsByID[id]
+		if !ok {
+			continue
+		}
+		for _, depName := range sortedStringMapKeys(p.Dependencies) {
+			queue = enqueueYarnDependency(queue, visited, depName, p.Dependencies[depName], id, descToID)
 		}
 	}
 
 	return visited
 }
 
-func findDevOnlyPkgs(yarnPkgs []yarnPackage, prodDeps, devDeps map[string]string) map[string]bool {
-	pkgByName := make(map[string]yarnPackage)
-	for _, p := range yarnPkgs {
-		pkgByName[p.Name] = p
+func enqueueYarnDependency(queue []string, visited map[string]bool, name, rang, parent string, descToID map[string]string) []string {
+	id, ok := resolveYarnDescriptor(name, rang, descToID)
+	if !ok {
+		log.WithFields("name", name, "range", rang, "parent", parent).Debug("could not resolve yarn dependency descriptor")
+		return queue
 	}
+	if visited[id] {
+		return queue
+	}
+	return append(queue, id)
+}
 
-	prodTransitive := findReachable(prodDeps, pkgByName)
-	devTransitive := findReachable(devDeps, pkgByName)
-
-	devOnly := make(map[string]bool)
-	for name := range devTransitive {
-		if !prodTransitive[name] {
-			devOnly[name] = true
+func resolveYarnDescriptor(name, rang string, descToID map[string]string) (string, bool) {
+	for _, candidate := range yarnDescriptorCandidates(name, rang) {
+		if id, ok := descToID[candidate]; ok {
+			return id, true
 		}
 	}
+	return "", false
+}
 
-	return devOnly
+// yarnDescriptorCandidates lists lockfile keys that can satisfy a requested range.
+// Berry records "name@npm:<range>" even when the dependency value omits the protocol.
+// Classic lockfiles record "name@<range>" with no protocol.
+func yarnDescriptorCandidates(name, rang string) []string {
+	rang = strings.TrimSpace(strings.Trim(rang, `"`))
+	if name == "" || rang == "" {
+		return nil
+	}
+	if yarnRangeHasProtocol(rang) {
+		return []string{name + "@" + rang}
+	}
+	return []string{name + "@npm:" + rang, name + "@" + rang}
+}
+
+func yarnRangeHasProtocol(rang string) bool {
+	colon := strings.IndexByte(rang, ':')
+	if colon <= 0 {
+		return false
+	}
+	for _, r := range rang[:colon] {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-", r) {
+			return false
+		}
+	}
+	return true
+}
+
+func yarnDescriptorList(key string) []string {
+	key = strings.TrimSpace(key)
+	key = strings.TrimSuffix(key, ":")
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil
+	}
+
+	parts := yarnMultiDescriptorSeparator.Split(key, -1)
+	descriptors := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(strings.Trim(part, `"`))
+		if part == "" {
+			continue
+		}
+		// A comma inside a requested range ("^1.0.0, <2.0.0") does not start another descriptor.
+		if len(descriptors) > 0 && findPackageName(part) == "" {
+			descriptors[len(descriptors)-1] += ", " + part
+			continue
+		}
+		descriptors = append(descriptors, part)
+	}
+	return descriptors
+}
+
+func yarnPackageID(name, version string) string {
+	return name + "@" + version
+}
+
+func addYarnPackage(pkgs []yarnPackage, index map[string]int, pkg yarnPackage) ([]yarnPackage, map[string]int) {
+	if pkg.Name == "" {
+		return pkgs, index
+	}
+	if index == nil {
+		index = map[string]int{}
+	}
+	id := yarnPackageID(pkg.Name, pkg.Version)
+	if i, ok := index[id]; ok {
+		existing := &pkgs[i]
+		existing.Descriptors = append(existing.Descriptors, pkg.Descriptors...)
+		existing.Dependencies = mergeYarnDependencies(existing.Dependencies, pkg.Dependencies)
+		if existing.Resolved == "" {
+			existing.Resolved = pkg.Resolved
+		}
+		if existing.Integrity == "" {
+			existing.Integrity = pkg.Integrity
+		}
+		return pkgs, index
+	}
+	index[id] = len(pkgs)
+	return append(pkgs, pkg), index
+}
+
+func mergeYarnDependencies(dst, src map[string]string) map[string]string {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]string, len(src))
+	}
+	for name, version := range src {
+		if _, exists := dst[name]; !exists {
+			dst[name] = version
+		}
+	}
+	return dst
+}
+
+func sortedStringMapKeys(values map[string]string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func parseYarnV1LockFile(reader io.ReadCloser) ([]yarnPackage, error) {
@@ -198,11 +353,11 @@ func parseYarnV1LockFile(reader io.ReadCloser) ([]yarnPackage, error) {
 			pkg = yarnPackage{}
 			continue
 		}
-		// The first line of a package entry is the name of the package with no
-		// leading spaces
+		// The first line of a package entry is the descriptor list with no leading spaces.
+		// One line may name several ranges that resolve to this version.
 		if !strings.HasPrefix(line, " ") {
-			name := line
-			pkg.Name = findPackageName(name)
+			pkg.Descriptors = yarnDescriptorList(line)
+			pkg.Name = findPackageName(line)
 			continue
 		}
 		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "    ") {
@@ -263,23 +418,32 @@ func parseYarnLockYaml(reader io.ReadCloser) ([]yarnPackage, error) {
 		return nil, fmt.Errorf("failed to unmarshal yarn v2 lockfile: %w", err)
 	}
 
-	var seenPkgs = strset.New()
+	// Berry decodes into a map, so key order is random. Sort before merging duplicate
+	// locators so the package list does not depend on that order.
+	keys := make([]string, 0, len(lockfile))
+	for key := range lockfile {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
 
-	pkgs := []yarnPackage{}
-	for key, value := range lockfile {
+	var pkgs []yarnPackage
+	index := map[string]int{}
+	for _, key := range keys {
+		value := lockfile[key]
 		packageName := findPackageName(key)
 		if packageName == "" {
 			log.WithFields("key", key).Error("unable to parse yarn v2 package key")
 			continue
 		}
 
-		var pkg = yarnPackage{Name: packageName, Version: value.Version, Resolved: value.Resolution, Integrity: value.Checksum, Dependencies: value.Dependencies}
-		var nameVersion = pkg.Name + "@" + pkg.Version
-
-		if !seenPkgs.Has(nameVersion) {
-			seenPkgs.Add(nameVersion)
-			pkgs = append(pkgs, pkg)
-		}
+		pkgs, index = addYarnPackage(pkgs, index, yarnPackage{
+			Name:         packageName,
+			Version:      value.Version,
+			Resolved:     value.Resolution,
+			Integrity:    value.Checksum,
+			Dependencies: value.Dependencies,
+			Descriptors:  yarnDescriptorList(key),
+		})
 	}
 
 	return pkgs, nil
@@ -319,7 +483,7 @@ func (a genericYarnLockAdapter) parseYarnLock(ctx context.Context, resolver file
 
 	packages := make([]pkg.Package, 0, len(yarnPkgs))
 	for _, p := range yarnPkgs {
-		if devOnlyPkgs[p.Name] && !a.cfg.IncludeDevDependencies {
+		if devOnlyPkgs[yarnPackageID(p.Name, p.Version)] && !a.cfg.IncludeDevDependencies {
 			continue
 		}
 		packages = append(packages, newYarnLockPackage(ctx, a.licenseResolver, resolver, reader.Location, p.Name, p.Version, p.Resolved, p.Integrity, p.Dependencies))
