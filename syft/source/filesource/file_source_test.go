@@ -481,3 +481,49 @@ func Test_FileSource_ID(t *testing.T) {
 		})
 	}
 }
+
+func TestNewFromFile_NonArchiveWithArchiveSubstringInName(t *testing.T) {
+	tests := []struct {
+		name     string
+		filename string
+		content  string
+	}{
+		{
+			name:     "json file with .tar.gz in name",
+			filename: "sample.tar.gz_hashed.json",
+			content:  `{"hello":"world"}`,
+		},
+		{
+			name:     "binary-like file with .tar.gz in name",
+			filename: "syft.tar.gz.bin",
+			content:  "not an archive",
+		},
+		{
+			name:     "json file with .zip in name",
+			filename: "sample.zip.json",
+			content:  `{"hello":"world"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			filePath := filepath.Join(t.TempDir(), tt.filename)
+			require.NoError(t, os.WriteFile(filePath, []byte(tt.content), 0o600))
+
+			src, err := New(Config{Path: filePath})
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				require.NoError(t, src.Close())
+			})
+
+			assert.Equal(t, filePath, src.(*fileSource).analysisPath)
+
+			res, err := src.FileResolver(source.SquashedScope)
+			require.NoError(t, err)
+
+			refs, err := res.FilesByPath(tt.filename)
+			require.NoError(t, err)
+			assert.Len(t, refs, 1)
+		})
+	}
+}
