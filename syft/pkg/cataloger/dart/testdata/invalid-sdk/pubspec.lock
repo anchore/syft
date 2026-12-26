@@ -12,4 +12,4 @@ packages:
     source: sdk
     version: "0.0.0"
 sdks:
-  flutter: "3.24.5"
+  flutter: "<3.25.0"
