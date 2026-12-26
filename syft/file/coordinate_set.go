@@ -79,7 +79,12 @@ func (s CoordinateSet) ToSlice(sorters ...func(a, b Coordinates) int) []Coordina
 		sort.SliceStable(coordinates, func(i, j int) bool {
 			if coordinates[i].FileSystemID == coordinates[j].FileSystemID {
 				if coordinates[i].RealPath == coordinates[j].RealPath {
-					return coordinates[i].FullNestedPath() < coordinates[j].FullNestedPath()
+					left, right := coordinates[i].FullNestedPath(), coordinates[j].FullNestedPath()
+					if left == right {
+						// a blank FullPath stands for RealPath, so distinct coordinates can share a nested path
+						return coordinates[i].FullPath < coordinates[j].FullPath
+					}
+					return left < right
 				}
 				return coordinates[i].RealPath < coordinates[j].RealPath
 			}
