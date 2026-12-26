@@ -137,7 +137,7 @@ func newVcpkgPackage(ctx context.Context, rm *vcpkg.ResolvedManifest, l file.Loc
 		PURL:      packageURLFromVcpkgManifest(man),
 		Language:  pkg.CPP,
 		Type:      pkg.VcpkgPkg,
-		Metadata:  man,
+		Metadata:  *man,
 	}
 
 	p.SetID()
