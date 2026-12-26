@@ -54,6 +54,26 @@ func TestCoordinatesSet(t *testing.T) {
 	}
 }
 
+func TestCoordinateSet_ToSlice_sameNestedPath(t *testing.T) {
+	blank := Coordinates{
+		RealPath:     "/etc/hosts",
+		FileSystemID: "a",
+	}
+
+	explicit := Coordinates{
+		RealPath:     "/etc/hosts",
+		FileSystemID: "a",
+		FullPath:     "/etc/hosts",
+	}
+
+	set := NewCoordinateSet(explicit, blank)
+
+	// the set is backed by a map, so an order left to chance shows up within a few calls
+	for range 100 {
+		require.Equal(t, []Coordinates{blank, explicit}, set.ToSlice())
+	}
+}
+
 func TestCoordinateSet_Hash(t *testing.T) {
 	etcA := Coordinates{
 		RealPath:     "/etc",
