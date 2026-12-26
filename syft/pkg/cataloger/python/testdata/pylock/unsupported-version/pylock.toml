@@ -1,0 +1,6 @@
+lock-version = "2.0"
+created-by = "a-future-tool"
+
+[[packages]]
+name = "certifi"
+version = "2026.11.20"
