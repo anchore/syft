@@ -169,6 +169,7 @@ func storeConfigBlobAsLayer(artifact *modelArtifact, tempDir string) (fileresolv
 	return fileresolver.LayerInfo{
 		TempPath:  tempPath,
 		MediaType: string(artifact.Manifest.Config.MediaType),
+		Size:      int64(len(artifact.RawConfig)),
 	}, nil
 }
 
@@ -186,6 +187,7 @@ func fetchCompanionLayer(ctx context.Context, client *registryClient, ref name.R
 	return fileresolver.LayerInfo{
 		TempPath:  tempPath,
 		MediaType: string(layer.MediaType),
+		Size:      layer.Size,
 	}, nil
 }
 
@@ -206,6 +208,7 @@ func fetchSingleGGUFHeader(ctx context.Context, client *registryClient, ref name
 	return fileresolver.LayerInfo{
 		TempPath:  tempPath,
 		MediaType: string(layer.MediaType),
+		Size:      layer.Size,
 	}, nil
 }
 
@@ -226,6 +229,7 @@ func fetchSafeTensorsLayerHeader(ctx context.Context, client *registryClient, re
 	return fileresolver.LayerInfo{
 		TempPath:  tempPath,
 		MediaType: string(layer.MediaType),
+		Size:      layer.Size,
 	}, nil
 }
 
