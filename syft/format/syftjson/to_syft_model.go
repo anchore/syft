@@ -348,16 +348,17 @@ func toSyftPackage(p model.Package, idAliases map[string]string) pkg.Package {
 	}
 
 	out := pkg.Package{
-		Name:      p.Name,
-		Version:   p.Version,
-		FoundBy:   p.FoundBy,
-		Locations: file.NewLocationSet(internal.NormalizeLocations(p.Locations)...),
-		Licenses:  pkg.NewLicenseSet(toSyftLicenses(p.Licenses)...),
-		Language:  p.Language,
-		Type:      p.Type,
-		CPEs:      cpes,
-		PURL:      p.PURL,
-		Metadata:  p.Metadata,
+		Name:             p.Name,
+		Version:          p.Version,
+		FoundBy:          p.FoundBy,
+		Locations:        file.NewLocationSet(internal.NormalizeLocations(p.Locations)...),
+		Licenses:         pkg.NewLicenseSet(toSyftLicenses(p.Licenses)...),
+		Language:         p.Language,
+		Type:             p.Type,
+		CPEs:             cpes,
+		PURL:             p.PURL,
+		Metadata:         p.Metadata,
+		NoticeFilesystem: p.NoticeFilesystem,
 	}
 
 	internal.Backfill(&out)
