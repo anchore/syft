@@ -57,7 +57,7 @@ catalogers:
       - DotnetPortableExecutableEntry
     capabilities: # MANUAL - edit capabilities here
       - name: license
-        default: false
+        default: true
       - name: dependency.depth
         default:
           - direct
@@ -96,7 +96,7 @@ catalogers:
       - DotnetDepsEntry
     capabilities: # MANUAL - edit capabilities here
       - name: license
-        default: false
+        default: true
       - name: dependency.depth
         default:
           - direct
@@ -142,7 +142,7 @@ catalogers:
           - DotnetPackagesLockEntry
         capabilities: # MANUAL - preserved across regeneration
           - name: license
-            default: false
+            default: true
           - name: dependency.depth
             default:
               - direct
@@ -191,7 +191,7 @@ catalogers:
       - DotnetPortableExecutableEntry
     capabilities: # MANUAL - edit capabilities here
       - name: license
-        default: false
+        default: true
       - name: dependency.depth
         default: []
       - name: dependency.edges
