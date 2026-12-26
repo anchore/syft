@@ -244,6 +244,36 @@ func TestNewFromFile_RarExtension(t *testing.T) {
 	}
 }
 
+func TestNewFromFile_7zArchive(t *testing.T) {
+	testutil.Chdir(t, "..") // run with source/testdata
+
+	// 7-Zip archive compressed with the ARM64 BCJ filter + LZMA2 (7z a -t7z -m0=ARM64 -m1=LZMA2)
+	archivePath := "testdata/7z-arm64-archive/example.7z"
+
+	src, err := New(Config{Path: archivePath})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, src.Close())
+	})
+
+	assert.NotEqual(t, archivePath, src.(*fileSource).analysisPath)
+
+	res, err := src.FileResolver(source.SquashedScope)
+	require.NoError(t, err)
+
+	refs, err := res.FilesByPath("inside.txt")
+	require.NoError(t, err)
+	require.Len(t, refs, 1)
+
+	rc, err := res.FileContentsByLocation(refs[0])
+	require.NoError(t, err)
+	defer rc.Close()
+
+	got, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	assert.Equal(t, "hello from arm64-filtered 7z\n", string(got))
+}
+
 func TestNewFromFile_MIMETypeWithDigests(t *testing.T) {
 	// the digests read the whole file, which must not leave the MIME type to be read from its end
 	archivePath := filepath.Join(t.TempDir(), "example.zip")
