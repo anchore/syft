@@ -42,6 +42,7 @@ func packageURL(m parseData) string {
 // 2. "GPL-2"
 // 3. "MIT + file LICENSE"
 // 4. "pointer to the full text of the license; file LICENSE"
+// In forms 3 and 4 the file may be named either LICENSE or LICENCE.
 // Multiple licences can be specified separated by ‘|’
 // (surrounded by spaces) in which case the user can choose any of the above cases.
 // https://cran.rstudio.com/doc/manuals/r-devel/R-exts.html#Licensing
@@ -63,7 +64,7 @@ func parseLicenseData(ctx context.Context, license string, locations ...file.Loc
 		}
 
 		// case 3
-		if strings.Contains(l, "+") && strings.Contains(l, "LICENSE") {
+		if strings.Contains(l, "+") && (strings.Contains(l, "LICENSE") || strings.Contains(l, "LICENCE")) {
 			splitField := strings.Split(l, " ")
 			if len(splitField) > 0 {
 				licenses = append(licenses, pkg.NewLicenseFromLocationsWithContext(ctx, splitField[0], locations...))
@@ -72,7 +73,7 @@ func parseLicenseData(ctx context.Context, license string, locations ...file.Loc
 		}
 
 		// TODO: case 4 if we are able to read the location data and find the adjacent file?
-		if l == "file LICENSE" {
+		if l == "file LICENSE" || l == "file LICENCE" {
 			continue
 		}
 
