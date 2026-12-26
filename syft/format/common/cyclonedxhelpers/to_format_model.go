@@ -48,9 +48,13 @@ func ToFormatModel(s sbom.SBOM) *cyclonedx.BOM {
 
 	// Packages
 	packages := s.Artifacts.Packages.Sorted()
-	components := make([]cyclonedx.Component, len(packages))
-	for i, p := range packages {
-		components[i] = helpers.EncodeComponent(p, s.Source.Supplier, locationSorter)
+	metaSourceComp := preservedMetadataComponent(s.Source.Metadata)
+	components := make([]cyclonedx.Component, 0, len(packages))
+	for _, p := range packages {
+		if isMetadataSourceComponent(p, metaSourceComp) {
+			continue
+		}
+		components = append(components, helpers.EncodeComponent(p, s.Source.Supplier, locationSorter))
 	}
 	components = append(components, toOSComponent(s.Artifacts.LinuxDistribution)...)
 
@@ -361,7 +365,55 @@ func toBomDescriptorComponent(srcMetadata source.Description) *cyclonedx.Compone
 			Version:  version,
 			Supplier: toBomSupplier(srcMetadata),
 		}
+	case cyclonedx.Component:
+		comp := metadata
+		if name != "" {
+			comp.Name = name
+		}
+		if version != "" {
+			comp.Version = version
+		}
+		if comp.Supplier == nil {
+			comp.Supplier = toBomSupplier(srcMetadata)
+		}
+		return &comp
+	case *cyclonedx.Component:
+		if metadata == nil {
+			return nil
+		}
+		comp := *metadata
+		if name != "" {
+			comp.Name = name
+		}
+		if version != "" {
+			comp.Version = version
+		}
+		if comp.Supplier == nil {
+			comp.Supplier = toBomSupplier(srcMetadata)
+		}
+		return &comp
 	}
 
 	return nil
+}
+
+func preservedMetadataComponent(meta any) *cyclonedx.Component {
+	switch c := meta.(type) {
+	case cyclonedx.Component:
+		return &c
+	case *cyclonedx.Component:
+		return c
+	default:
+		return nil
+	}
+}
+
+func isMetadataSourceComponent(p pkg.Package, metaComp *cyclonedx.Component) bool {
+	if metaComp == nil {
+		return false
+	}
+	if metaComp.BOMRef != "" && string(p.ID()) == metaComp.BOMRef {
+		return true
+	}
+	return p.Name == metaComp.Name && p.Version == metaComp.Version && p.PURL == metaComp.PackageURL
 }
