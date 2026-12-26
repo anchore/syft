@@ -1980,6 +1980,12 @@ var migratedArtifactIDToGroupID = map[string]groupIDMigration{
 	"groovy-xml":                groovyMigration,
 	"groovy-xmlrpc":             groovyMigration,
 	"groovy-yaml":               groovyMigration,
+
+	// hibernate-commons-annotations moved from org.hibernate to org.hibernate.common at 4.0.
+	// Gradle-built jars ship no pom metadata and set Implementation-Vendor-Id: org.hibernate in
+	// MANIFEST.MF, causing syft to emit the pre-4.0 group ID.
+	// See https://github.com/anchore/syft/issues/5522
+	"hibernate-commons-annotations": {before: "org.hibernate", after: "org.hibernate.common", atMajor: 4},
 }
 
 // ArtifactIDToGroupID returns the known group ID for the given artifact ID at the given version. For migrated
