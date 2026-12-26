@@ -292,7 +292,7 @@ var dirOnlyTestCases = []testCase{
 	{
 		name:        "find cocoapods packages",
 		pkgType:     pkg.CocoapodsPkg,
-		pkgLanguage: pkg.Swift,
+		pkgLanguage: pkg.UnknownLanguage,
 		pkgInfo: map[string]string{
 			"GlossButtonNode":                        "3.1.2",
 			"PINCache":                               "3.0.3",
