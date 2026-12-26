@@ -599,7 +599,7 @@ func DefaultClassifiers() []binutils.Classifier {
 			),
 			Package: "swipl",
 			PURL:    mustPURL("pkg:generic/swipl@version"),
-			CPEs:    singleCPE("cpe:2.3:a:erlang:erlang\\/otp:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+			CPEs:    singleCPE("cpe:2.3:a:swi-prolog:swi-prolog:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
 		},
 		{
 			Class:    "dart-binary",
