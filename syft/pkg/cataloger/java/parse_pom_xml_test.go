@@ -337,6 +337,35 @@ func Test_pomParent(t *testing.T) {
 	}
 }
 
+func Test_newPackageFromDependency_usesDependencyPom(t *testing.T) {
+	r := maven.NewResolver(nil, maven.Config{
+		UseLocalRepository: true,
+		LocalRepositoryDir: "internal/maven/testdata/maven-repo",
+	})
+	app := &maven.Project{
+		GroupID:     ptr("my.org"),
+		ArtifactID:  ptr("app"),
+		Version:     ptr("1.0.0"),
+		Name:        ptr("My App"),
+		Description: ptr("the application being scanned"),
+		URL:         ptr("https://app.example.com"),
+	}
+	dep := maven.Dependency{
+		GroupID:    ptr("org.apache.commons"),
+		ArtifactID: ptr("commons-parent"),
+		Version:    ptr("54"),
+	}
+
+	p, err := newPackageFromDependency(pkgtest.Context(t), r, app, dep)
+	require.NoError(t, err)
+
+	got := p.Metadata.(pkg.JavaArchive).PomProject
+	require.NotNil(t, got)
+	assert.Equal(t, "Apache Commons Parent", got.Name)
+	assert.Equal(t, "The Apache Commons Parent POM provides common settings for all Apache Commons components.", got.Description)
+	assert.Equal(t, "https://commons.apache.org/commons-parent-pom.html", got.URL)
+}
+
 func Test_cleanDescription(t *testing.T) {
 	tests := []struct {
 		name     string

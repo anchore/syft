@@ -251,9 +251,9 @@ func newPackageFromDependency(ctx context.Context, r *maven.Resolver, pom *maven
 			GroupID:     id.GroupID,
 			ArtifactID:  id.ArtifactID,
 			Version:     id.Version,
-			Name:        r.ResolveProperty(ctx, pom, pom.Name),
-			Description: r.ResolveProperty(ctx, pom, pom.Description),
-			URL:         r.ResolveProperty(ctx, pom, pom.URL),
+			Name:        r.ResolveProperty(ctx, dependencyPom, dependencyPom.Name),
+			Description: r.ResolveProperty(ctx, dependencyPom, dependencyPom.Description),
+			URL:         r.ResolveProperty(ctx, dependencyPom, dependencyPom.URL),
 		}
 	}
 
