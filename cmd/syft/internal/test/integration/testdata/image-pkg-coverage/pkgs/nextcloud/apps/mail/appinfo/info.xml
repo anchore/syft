@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<info>
+    <id>mail</id>
+    <name>Mail</name>
+    <version>4.0.2</version>
+    <licence>agpl</licence>
+    <dependencies>
+        <nextcloud min-version="30" max-version="30"/>
+    </dependencies>
+</info>

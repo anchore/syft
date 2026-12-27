@@ -74,7 +74,7 @@ func LanguageByName(name string) Language {
 	switch strings.ToLower(name) {
 	case packageurl.TypeMaven, string(purlGradlePkgType), string(JavaPkg), string(Java):
 		return Java
-	case packageurl.TypeComposer, string(PhpComposerPkg), string(PHP):
+	case packageurl.TypeComposer, string(PhpComposerPkg), string(NextcloudAppPkg), string(PHP):
 		return PHP
 	case packageurl.TypeGolang, string(GoModulePkg), string(Go):
 		return Go

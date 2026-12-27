@@ -51,6 +51,10 @@ func TestLanguageFromPURL(t *testing.T) {
 			want: PHP,
 		},
 		{
+			purl: "pkg:nextcloud-app/mail@4.0.2",
+			want: PHP,
+		},
+		{
 			purl: "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?type=zip&classifier=dist",
 			want: Java,
 		},

@@ -494,6 +494,14 @@ var commonTestCases = []testCase{
 		},
 	},
 	{
+		name:        "find Nextcloud apps",
+		pkgType:     pkg.NextcloudAppPkg,
+		pkgLanguage: pkg.PHP,
+		pkgInfo: map[string]string{
+			"mail": "4.0.2",
+		},
+	},
+	{
 		name:        "find wordpress plugins",
 		pkgType:     pkg.WordpressPluginPkg,
 		pkgLanguage: pkg.PHP,

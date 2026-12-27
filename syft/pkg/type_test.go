@@ -138,6 +138,10 @@ func TestTypeFromPURL(t *testing.T) {
 			expected: SwiplPackPkg,
 		},
 		{
+			purl:     "pkg:nextcloud-app/mail@4.0.2",
+			expected: NextcloudAppPkg,
+		},
+		{
 			purl:     "pkg:opam/ocaml-base-compiler@5.2.0",
 			expected: OpamPkg,
 		},

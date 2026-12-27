@@ -78,6 +78,8 @@ func SourceInfo(p pkg.Package) string {
 		answer = "acquired package info from OCaml opam package file"
 	case pkg.GithubActionPkg, pkg.GithubActionWorkflowPkg:
 		answer = "acquired package info from GitHub Actions workflow file or composite action file"
+	case pkg.NextcloudAppPkg:
+		answer = "acquired package info from Nextcloud appinfo/info.xml"
 	case pkg.WordpressPluginPkg:
 		answer = "acquired package info from found wordpress plugin PHP source files"
 	case pkg.HomebrewPkg:
