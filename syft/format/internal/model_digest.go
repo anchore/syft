@@ -19,7 +19,9 @@ import (
 // ModelSHA256 returns the digest of a single weight file. A metadata hash or
 // the checksum of one shard cannot identify a whole model.
 func ModelSHA256(p pkg.Package, s *sbom.SBOM) string {
-	if p.Type != pkg.ModelPkg {
+	// The SBOM cataloger replaces the original locations with the document
+	// that described the model. Its digest cannot identify the weights.
+	if p.Type != pkg.ModelPkg || p.FoundBy == "sbom-cataloger" {
 		return ""
 	}
 

@@ -239,3 +239,26 @@ func TestModelWeightChecksums(t *testing.T) {
 		})
 	}
 }
+
+func TestModelWeightChecksumsIgnoreEmbeddedSBOMDigest(t *testing.T) {
+	document := file.NewLocation("/model.syft.json").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)
+	model := pkg.Package{
+		Name:      "model",
+		Type:      pkg.ModelPkg,
+		FoundBy:   "sbom-cataloger",
+		Metadata:  pkg.GGUFFileHeader{},
+		Locations: file.NewLocationSet(document),
+	}
+	s := sbom.SBOM{Artifacts: sbom.Artifacts{
+		Packages: pkg.NewCollection(model),
+		FileDigests: map[file.Coordinates][]file.Digest{
+			document.Coordinates: {{Algorithm: "sha256", Value: strings.Repeat("ab", 32)}},
+		},
+	}}
+	component := (*cyclonedxhelpers.ToFormatModel(s).Components)[0]
+	p := spdxhelpers.ToFormatModel(s).Packages[0]
+	require.Equal(t, model.Name, component.Name)
+	require.Equal(t, model.Name, p.PackageName)
+	assert.Nil(t, component.Hashes)
+	assert.Empty(t, p.PackageChecksums)
+}
