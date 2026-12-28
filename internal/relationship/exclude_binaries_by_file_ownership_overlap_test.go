@@ -128,6 +128,94 @@ func TestIdentifyOverlappingOSRelationship(t *testing.T) {
 	}
 }
 
+func TestExcludeLanguagePackageByFileOwnershipOverlap(t *testing.T) {
+	debPkg := pkg.Package{Name: "python3-requests", Type: pkg.DebPkg}
+	rpmPkg := pkg.Package{Name: "python3-urllib3", Type: pkg.RpmPkg}
+	pyPkg := pkg.Package{Name: "requests", Type: pkg.PythonPkg, Metadata: pkg.PythonPackage{Name: "requests"}}
+	binPkg := pkg.Package{Name: "python3", Type: pkg.BinaryPkg, Metadata: pkg.BinarySignature{}}
+	otherOS := pkg.Package{Name: "libc6", Type: pkg.DebPkg}
+	npmPkg := pkg.Package{Name: "lodash", Type: pkg.NpmPkg}
+
+	for _, p := range []*pkg.Package{&debPkg, &rpmPkg, &pyPkg, &binPkg, &otherOS, &npmPkg} {
+		p.SetID()
+	}
+
+	tests := []struct {
+		name       string
+		rel        artifact.Relationship
+		packages   *pkg.Collection
+		expectedID artifact.ID
+	}{
+		{
+			name: "dpkg -> python egg-info package is excluded",
+			rel: artifact.Relationship{
+				Type: artifact.OwnershipByFileOverlapRelationship,
+				From: debPkg,
+				To:   pyPkg,
+			},
+			packages:   pkg.NewCollection(debPkg, pyPkg),
+			expectedID: pyPkg.ID(),
+		},
+		{
+			name: "rpm -> npm language package is excluded",
+			rel: artifact.Relationship{
+				Type: artifact.OwnershipByFileOverlapRelationship,
+				From: rpmPkg,
+				To:   npmPkg,
+			},
+			packages:   pkg.NewCollection(rpmPkg, npmPkg),
+			expectedID: npmPkg.ID(),
+		},
+		{
+			name: "OS -> binary package is left to binary exclusion setting",
+			rel: artifact.Relationship{
+				Type: artifact.OwnershipByFileOverlapRelationship,
+				From: debPkg,
+				To:   binPkg,
+			},
+			packages:   pkg.NewCollection(debPkg, binPkg),
+			expectedID: "",
+		},
+		{
+			name: "OS -> OS package is never excluded",
+			rel: artifact.Relationship{
+				Type: artifact.OwnershipByFileOverlapRelationship,
+				From: debPkg,
+				To:   otherOS,
+			},
+			packages:   pkg.NewCollection(debPkg, otherOS),
+			expectedID: "",
+		},
+		{
+			name: "non-OS -> language package is not excluded",
+			rel: artifact.Relationship{
+				Type: artifact.OwnershipByFileOverlapRelationship,
+				From: npmPkg,
+				To:   pyPkg,
+			},
+			packages:   pkg.NewCollection(npmPkg, pyPkg),
+			expectedID: "",
+		},
+		{
+			name: "non-overlap relationship is ignored",
+			rel: artifact.Relationship{
+				Type: artifact.DependencyOfRelationship,
+				From: debPkg,
+				To:   pyPkg,
+			},
+			packages:   pkg.NewCollection(debPkg, pyPkg),
+			expectedID: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := excludeLanguagePackageByFileOwnershipOverlap(tt.rel, tt.packages)
+			assert.Equal(t, tt.expectedID, got)
+		})
+	}
+}
+
 func TestIdentifyOverlappingBitnamiRelationship(t *testing.T) {
 	packageA := pkg.Package{Name: "package-a", Type: pkg.BitnamiPkg} // Bitnami package
 	packageB := pkg.Package{Name: "package-b", Type: pkg.BinaryPkg}
