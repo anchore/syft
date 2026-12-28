@@ -314,6 +314,15 @@ func candidateVendors(p pkg.Package) []string {
 }
 
 func candidateVendorsByType(p pkg.Package, vendors fieldCandidateSet) fieldCandidateSet {
+	if p.Type == pkg.PhpComposerPkg {
+		// composer names are "<vendor>/<package>"; the full name (with its
+		// slash) is not a usable CPE vendor, so replace the candidates
+		// derived from it
+		vendors.clear()
+		vendors.union(candidateVendorsForPHPComposer(p))
+		return vendors
+	}
+
 	switch p.Metadata.(type) {
 	case pkg.DotnetDepsEntry, pkg.DotnetPackagesLockEntry, pkg.DotnetPortableExecutableEntry:
 		vendors.clear()
@@ -373,6 +382,12 @@ func candidateProductSet(p pkg.Package) fieldCandidateSet {
 	case p.Type == pkg.BinaryPkg && endsWithNumber(p.Name):
 		// add binary package digit-suffix variations (e.g. Qt5 -> Qt)
 		addBinaryPackageDigitVariations(products)
+	case p.Type == pkg.PhpComposerPkg:
+		// composer names are "<vendor>/<package>"; the full name (with its
+		// slash) is not a usable CPE product, so replace it with candidates
+		// derived from the name segments
+		products.clear()
+		products.union(candidateProductsForPHPComposer(p))
 	}
 
 	switch p.Metadata.(type) {
