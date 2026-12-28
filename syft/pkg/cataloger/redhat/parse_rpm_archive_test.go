@@ -208,6 +208,32 @@ func Test_parseRSA(t *testing.T) {
 				IssuerKeyID:        "40bca2b408b40d20",
 			},
 		},
+		{
+			// the rocky9 signature above with its algorithm bytes set to
+			// EdDSA (22) and SHA512 (10); parsePGP does not verify it
+			name: "v4 signature with EdDSA and SHA512",
+			data: "8901b30400160a001d162104d4bf08ae67a0b4c7a1dbccd240bca2b408b40d20050265943dc4000a091040bca2b408b40d20",
+			// EdDSA/SHA512, Tue Jan  2 16:45:56 2024, Key ID 40bca2b408b40d20
+			want: &pkg.RpmSignature{
+				PublicKeyAlgorithm: "EdDSA",
+				HashAlgorithm:      "SHA512",
+				Created:            "Tue Jan  2 16:45:56 2024",
+				IssuerKeyID:        "40bca2b408b40d20",
+			},
+		},
+		{
+			// the older RSA header above with its hash algorithm set to
+			// SHA512 (10), as in the Amazon Linux 2023 packages
+			name: "v3 signature with SHA512",
+			data: "89021503050058d3e39b0946fca2c105b9de010a",
+			// RSA/SHA512, Thu Mar 23 15:02:51 2017, Key ID 0946fca2c105b9de
+			want: &pkg.RpmSignature{
+				PublicKeyAlgorithm: "RSA",
+				HashAlgorithm:      "SHA512",
+				Created:            "Thu Mar 23 15:02:51 2017",
+				IssuerKeyID:        "0946fca2c105b9de",
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
