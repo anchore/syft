@@ -9,6 +9,34 @@ import (
 	"github.com/anchore/syft/syft/pkg"
 )
 
+func TestNettyIntegrationCPEs(t *testing.T) {
+	for _, tt := range []struct {
+		name, module string
+		wantNetty    bool
+	}{
+		{"reactor-netty-core", "io.projectreactor.netty", false},
+		{"reactor-netty-http", "io.projectreactor.netty", false},
+		{"grpc-netty", "io.grpc.netty", false},
+		{"netty", "io.netty", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := pkg.Package{
+				Name: tt.name, Version: "1.2.18", Type: pkg.JavaPkg,
+				Metadata: pkg.JavaArchive{Manifest: &pkg.JavaManifest{
+					Main: pkg.KeyValues{{Key: "Automatic-Module-Name", Value: tt.module}},
+				}},
+			}
+			var netty, own bool
+			for _, c := range FromPackageAttributes(p) {
+				netty = netty || (c.Attributes.Vendor == "netty" && c.Attributes.Product == "netty")
+				own = own || c.Attributes.Product == tt.name
+			}
+			assert.Equal(t, tt.wantNetty, netty)
+			assert.True(t, own, "keep the artifact's own CPE")
+		})
+	}
+}
+
 func Test_disallowJenkinsServerCPEForPluginPackage(t *testing.T) {
 	tests := []struct {
 		name     string
