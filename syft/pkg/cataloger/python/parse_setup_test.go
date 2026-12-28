@@ -150,6 +150,33 @@ func TestParseSetup(t *testing.T) {
 				},
 			},
 		},
+		{
+			// names may contain hyphens and dots, but attribute comparisons in code are not dependencies
+			fixture: "testdata/setup/punctuated-names-setup.py",
+			expected: []pkg.Package{
+				{
+					Name:     "python-dateutil",
+					Version:  "2.8.2",
+					PURL:     "pkg:pypi/python-dateutil@2.8.2",
+					Language: pkg.Python,
+					Type:     pkg.PythonPkg,
+				},
+				{
+					Name:     "zope-interface",
+					Version:  "5.4.0",
+					PURL:     "pkg:pypi/zope-interface@5.4.0",
+					Language: pkg.Python,
+					Type:     pkg.PythonPkg,
+				},
+				{
+					Name:     "typing-extensions",
+					Version:  "4.12.2",
+					PURL:     "pkg:pypi/typing-extensions@4.12.2",
+					Language: pkg.Python,
+					Type:     pkg.PythonPkg,
+				},
+			},
+		},
 	}
 
 	for _, tt := range tests {
