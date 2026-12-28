@@ -201,6 +201,49 @@ func TestGeneratePackageCPEs(t *testing.T) {
 			},
 		},
 		{
+			// hibernate-commons-annotations moved to org.hibernate.common at 4.0 and Gradle-built jars ship
+			// no pom metadata while setting Implementation-Vendor-Id: org.hibernate.
+			// See https://github.com/anchore/syft/issues/5522
+			name: "hibernate-commons-annotations 7 without pom metadata",
+			p: pkg.Package{
+				Name:     "hibernate-commons-annotations",
+				Version:  "7.0.3.Final",
+				FoundBy:  "some-analyzer",
+				Language: pkg.Java,
+				Type:     pkg.JavaPkg,
+				Metadata: pkg.JavaArchive{
+					Manifest: &pkg.JavaManifest{
+						Main: []pkg.KeyValue{
+							{Key: "Implementation-Vendor-Id", Value: "org.hibernate"},
+						},
+					},
+				},
+			},
+			expected: []string{
+				"cpe:2.3:a:common:common:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:common:hibernate-commons-annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:common:hibernate_commons_annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate-commons-annotations:common:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate-commons-annotations:hibernate-commons-annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate-commons-annotations:hibernate_commons_annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate-commons:common:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate-commons:hibernate-commons-annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate-commons:hibernate_commons_annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate:common:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate:hibernate-commons-annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate:hibernate_commons_annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate_commons:common:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate_commons:hibernate-commons-annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate_commons:hibernate_commons_annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate_commons_annotations:common:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate_commons_annotations:hibernate-commons-annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:hibernate_commons_annotations:hibernate_commons_annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:org.hibernate.common:common:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:org.hibernate.common:hibernate-commons-annotations:7.0.3.Final:*:*:*:*:*:*:*",
+				"cpe:2.3:a:org.hibernate.common:hibernate_commons_annotations:7.0.3.Final:*:*:*:*:*:*:*",
+			},
+		},
+		{
 			name: "java language with groupID",
 			p: pkg.Package{
 				Name:     "name",

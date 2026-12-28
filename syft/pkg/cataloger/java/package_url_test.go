@@ -152,6 +152,61 @@ func Test_packageURL(t *testing.T) {
 			},
 			expect: "pkg:maven/org.apache.groovy/groovy@4.0.33",
 		},
+		{
+			// regression for github.com/anchore/syft/issues/5522
+			name: "hibernate-commons-annotations 5 without pom metadata",
+			pkg: pkg.Package{
+				Name:     "hibernate-commons-annotations",
+				Version:  "5.1.2.Final",
+				Language: pkg.Java,
+				Type:     pkg.JavaPkg,
+				Metadata: pkg.JavaArchive{
+					VirtualPath: "hibernate-commons-annotations-5.1.2.Final.jar",
+					Manifest: &pkg.JavaManifest{
+						Main: []pkg.KeyValue{
+							{Key: "Implementation-Vendor-Id", Value: "org.hibernate"},
+							{Key: "Bundle-SymbolicName", Value: "org.hibernate.common.hibernate-commons-annotations"},
+							{Key: "Automatic-Module-Name", Value: "org.hibernate.commons.annotations"},
+						},
+					},
+				},
+			},
+			expect: "pkg:maven/org.hibernate.common/hibernate-commons-annotations@5.1.2.Final",
+		},
+		{
+			// regression for github.com/anchore/syft/issues/5522
+			name: "hibernate-commons-annotations 7 without pom metadata",
+			pkg: pkg.Package{
+				Name:     "hibernate-commons-annotations",
+				Version:  "7.0.3.Final",
+				Language: pkg.Java,
+				Type:     pkg.JavaPkg,
+				Metadata: pkg.JavaArchive{
+					VirtualPath: "hibernate-commons-annotations-7.0.3.Final.jar",
+					Manifest: &pkg.JavaManifest{
+						Main: []pkg.KeyValue{
+							{Key: "Implementation-Vendor-Id", Value: "org.hibernate"},
+							{Key: "Main-Class", Value: "org.hibernate.Version"},
+						},
+					},
+				},
+			},
+			expect: "pkg:maven/org.hibernate.common/hibernate-commons-annotations@7.0.3.Final",
+		},
+		{
+			name: "hibernate-commons-annotations 3 without pom metadata",
+			pkg: pkg.Package{
+				Name:     "hibernate-commons-annotations",
+				Version:  "3.3.0.ga",
+				Language: pkg.Java,
+				Type:     pkg.JavaPkg,
+				Metadata: pkg.JavaArchive{
+					VirtualPath: "hibernate-commons-annotations-3.3.0.ga.jar",
+					Manifest:    &pkg.JavaManifest{},
+				},
+			},
+			expect: "pkg:maven/org.hibernate/hibernate-commons-annotations@3.3.0.ga",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.expect, func(t *testing.T) {
@@ -270,6 +325,56 @@ func Test_groupIDFromJavaMetadata(t *testing.T) {
 				},
 			},
 			expect: "org.apache.groovy",
+		},
+		{
+			// regression for github.com/anchore/syft/issues/5522: hibernate-commons-annotations 4+
+			// moved from org.hibernate to org.hibernate.common, but Gradle-built jars ship no pom
+			// metadata and set Implementation-Vendor-Id: org.hibernate in MANIFEST.MF.
+			name:    "known package list hibernate-commons-annotations 5 beats manifest",
+			pkgName: "hibernate-commons-annotations",
+			version: "5.1.2.Final",
+			metadata: pkg.JavaArchive{
+				Manifest: &pkg.JavaManifest{
+					Main: []pkg.KeyValue{
+						{Key: "Implementation-Vendor-Id", Value: "org.hibernate"},
+						{Key: "Bundle-SymbolicName", Value: "org.hibernate.common.hibernate-commons-annotations"},
+						{Key: "Automatic-Module-Name", Value: "org.hibernate.commons.annotations"},
+					},
+				},
+			},
+			expect: "org.hibernate.common",
+		},
+		{
+			name:    "known package list hibernate-commons-annotations 7 beats manifest",
+			pkgName: "hibernate-commons-annotations",
+			version: "7.0.3.Final",
+			metadata: pkg.JavaArchive{
+				Manifest: &pkg.JavaManifest{
+					Main: []pkg.KeyValue{
+						{Key: "Implementation-Vendor-Id", Value: "org.hibernate"},
+						{Key: "Main-Class", Value: "org.hibernate.Version"},
+					},
+				},
+			},
+			expect: "org.hibernate.common",
+		},
+		{
+			name:     "known package list hibernate-commons-annotations 3 stays on org.hibernate",
+			pkgName:  "hibernate-commons-annotations",
+			version:  "3.3.0.ga",
+			metadata: pkg.JavaArchive{},
+			expect:   "org.hibernate",
+		},
+		{
+			name:    "pom properties takes precedence over hibernate-commons-annotations map",
+			pkgName: "hibernate-commons-annotations",
+			version: "5.1.2.Final",
+			metadata: pkg.JavaArchive{
+				PomProperties: &pkg.JavaPomProperties{
+					GroupID: "com.example.custom",
+				},
+			},
+			expect: "com.example.custom",
 		},
 		{
 			name: "java manifest",
