@@ -19,6 +19,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/module"
 
 	"github.com/anchore/syft/internal/testutils"
 	"github.com/anchore/syft/syft/cataloging"
@@ -672,6 +673,65 @@ func TestBuildGoPkgInfo(t *testing.T) {
 							},
 						},
 						MainModule: "github.com/anchore/syft",
+					},
+				},
+			},
+		},
+		{
+			name: "parse main mod with major version suffix and replace devel version with matching pseudo version",
+			mod: &extendedBuildInfo{
+				BuildInfo: &debug.BuildInfo{
+					GoVersion: goCompiledVersion,
+					Main:      debug.Module{Path: "helm.sh/helm/v3", Version: "(devel)"},
+					Settings: []debug.BuildSetting{
+						{Key: "GOARCH", Value: archDetails},
+						{Key: "GOOS", Value: "darwin"},
+						{Key: "GOAMD64", Value: "v1"},
+						{Key: "vcs.revision", Value: "8766e718a011223344556677889900aabbccddee"},
+						{Key: "vcs.time", Value: "2025-11-12T13:01:04Z"},
+					},
+				},
+				cryptoSettings: nil,
+				arch:           archDetails,
+			},
+			expected: []pkg.Package{
+				{
+					Name:     "helm.sh/helm/v3",
+					Language: pkg.Go,
+					Type:     pkg.GoModulePkg,
+					Version:  "v3.0.0-20251112130104-8766e718a011",
+					PURL:     "pkg:golang/helm.sh/helm/v3@v3.0.0-20251112130104-8766e718a011",
+					Locations: file.NewLocationSet(
+						file.NewLocationFromCoordinates(
+							file.NewCoordinates("/a-path", "layer-id"),
+						).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+					),
+					Metadata: pkg.GolangBinaryBuildinfoEntry{
+						GoCompiledVersion: goCompiledVersion,
+						Architecture:      archDetails,
+						BuildSettings: []pkg.KeyValue{
+							{
+								Key:   "GOARCH",
+								Value: archDetails,
+							},
+							{
+								Key:   "GOOS",
+								Value: "darwin",
+							},
+							{
+								Key:   "GOAMD64",
+								Value: "v1",
+							},
+							{
+								Key:   "vcs.revision",
+								Value: "8766e718a011223344556677889900aabbccddee",
+							},
+							{
+								Key:   "vcs.time",
+								Value: "2025-11-12T13:01:04Z",
+							},
+						},
+						MainModule: "helm.sh/helm/v3",
 					},
 				},
 			},
@@ -1598,4 +1658,159 @@ func Test_stdlibSymbolsFor_isolation(t *testing.T) {
 	got["net/url"] = []string{"Parse"}
 
 	assert.Equal(t, map[string][]string{"net/http": {"Get"}}, c.stdlibSymbolsFor(coord), "internal state must be unaffected by caller mutation")
+}
+
+func Test_findMainModuleVersion_pseudoVersionMajor(t *testing.T) {
+	defaultGBS := pkg.KeyValues{
+		{Key: "vcs.revision", Value: "8766e718a011223344556677889900aabbccddee"},
+		{Key: "vcs.time", Value: "2025-11-12T13:01:04Z"},
+	}
+
+	tests := []struct {
+		name        string
+		metadata    *pkg.GolangBinaryBuildinfoEntry
+		gbs         pkg.KeyValues
+		expected    string
+		checkModule bool
+	}{
+		{
+			name:        "major version v3 suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm/v3"},
+			expected:    "v3.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:        "major version v2 suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm/v2"},
+			expected:    "v2.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:        "multi-digit major version suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm/v10"},
+			expected:    "v10.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:        "gopkg.in v3 suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/yaml.v3"},
+			expected:    "v3.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:        "gopkg.in v1 suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/yaml.v1"},
+			expected:    "v1.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:        "gopkg.in v0 suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/foo.v0"},
+			expected:    "v0.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:        "gopkg.in unstable suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/foo.v2-unstable"},
+			expected:    "v2.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:     "malformed gopkg.in unstable suffix without version falls back safely",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/foo.v-unstable"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "invalid gopkg.in v0-unstable suffix falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/foo.v0-unstable"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "invalid gopkg.in leading-zero suffix falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/foo.v01"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "gopkg.in path without version suffix falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "gopkg.in/pkg"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:        "unversioned module stays v0",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm"},
+			expected:    "v0.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:        "intermediate version segment is not treated as suffix",
+			metadata:    &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/v2/helm"},
+			expected:    "v0.0.0-20251112130104-8766e718a011",
+			checkModule: true,
+		},
+		{
+			name:     "invalid v0 suffix falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm/v0"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "invalid v1 suffix falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm/v1"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "invalid leading-zero major suffix falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm/v02"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "synthetic command-line-arguments falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "command-line-arguments"},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "empty main module falls back to v0",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: ""},
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name:     "nil metadata falls back to v0",
+			metadata: nil,
+			expected: "v0.0.0-20251112130104-8766e718a011",
+		},
+		{
+			name: "ldflags version takes precedence over major-version pseudo-version",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{
+				MainModule: "helm.sh/helm/v3",
+				BuildSettings: pkg.KeyValues{
+					{Key: "-ldflags", Value: `-X helm.sh/helm/v3/internal/version.version=v3.16.4`},
+				},
+			},
+			expected:    "v3.16.4",
+			checkModule: true,
+		},
+		{
+			name:     "short revision and unparseable timestamp preserve major version prefix",
+			metadata: &pkg.GolangBinaryBuildinfoEntry{MainModule: "helm.sh/helm/v3"},
+			gbs: pkg.KeyValues{
+				{Key: "vcs.revision", Value: "8766e7"},
+				{Key: "vcs.time", Value: "not-a-timestamp"},
+			},
+			expected: "v3.0.0-00010101000000-8766e7",
+		},
+	}
+
+	c := newGoBinaryCataloger(DefaultCatalogerConfig())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gbs := tt.gbs
+			if gbs == nil {
+				gbs = defaultGBS
+			}
+			got := c.findMainModuleVersion(tt.metadata, gbs, strings.NewReader(""))
+			assert.Equal(t, tt.expected, got)
+			if tt.checkModule && tt.metadata != nil {
+				assert.NoError(t, module.Check(tt.metadata.MainModule, got))
+			}
+		})
+	}
 }
