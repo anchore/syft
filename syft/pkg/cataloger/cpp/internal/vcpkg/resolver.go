@@ -53,10 +53,27 @@ type Vcpkg struct {
 	VersionString string `json:"version-string,omitempty"`
 }
 
+// vcpkgDescription is a description that vcpkg.json allows to be a string or an array of strings.
+type vcpkgDescription []string
+
+func (d *vcpkgDescription) UnmarshalJSON(data []byte) error {
+	var single string
+	if err := json.Unmarshal(data, &single); err == nil {
+		*d = vcpkgDescription{single}
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(data, &list); err != nil {
+		return fmt.Errorf("vcpkg description must be a string or an array of strings: %w", err)
+	}
+	*d = list
+	return nil
+}
+
 // Confusingly not the same as Feature Object
 // see https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-json#feature vs https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-json#feature-object
 type vcpkgFeatureEntry struct {
-	Description string `json:"description"`
+	Description vcpkgDescription `json:"description"`
 	// string or []VcpkgDependency
 	Dependencies []any `json:"dependencies,omitempty"`
 	// "Platform expression"
