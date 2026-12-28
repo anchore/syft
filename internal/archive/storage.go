@@ -46,7 +46,7 @@ func (r *Resolver) put(b *blob, content io.Reader) error {
 		if n > 0 {
 			// content read through a meteredReader was charged as it was decoded
 			if !r.metered && !r.budget.take(int64(n)) {
-				return errBudgetSpent
+				return ErrBudgetSpent
 			}
 			if err := r.write(b, r.chunk[:n]); err != nil {
 				return err
@@ -77,7 +77,7 @@ func (m *meteredReader) Read(p []byte) (int, error) {
 	}
 	n, err := m.reader.Read(p)
 	if n > 0 && !m.budget.take(int64(n)) {
-		return 0, errBudgetSpent
+		return 0, ErrBudgetSpent
 	}
 	return n, err
 }

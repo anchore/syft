@@ -40,6 +40,15 @@ func (d dummyCataloger) Catalog(_ context.Context, _ file.Resolver) ([]pkg.Packa
 	return nil, nil, nil
 }
 
+func (c *CreateSBOMConfig) makeTaskGroups(src source.Description, exclusions []string) ([][]task.Task, *catalogerManifest, error) {
+	pkgTasks, fileTasks, selectionEvidence, err := c.selectTasks(src)
+	if err != nil {
+		return nil, nil, err
+	}
+	taskGroups, manifest := c.assembleTaskGroups(src, exclusions, pkgTasks, fileTasks, selectionEvidence)
+	return taskGroups, manifest, nil
+}
+
 func TestCreateSBOMConfig_makeTaskGroups(t *testing.T) {
 	pkgIntersect := func(intersect ...string) []string {
 		var sets []*strset.Set
