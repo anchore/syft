@@ -3,6 +3,7 @@ package javascript
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -462,6 +463,34 @@ func TestParseBunPackageIdentifier(t *testing.T) {
 			wantVer:    "1.0.0",
 			wantOK:     true,
 		},
+		{
+			name:       "scoped package without version",
+			identifier: "@scope/pkg",
+			wantName:   "",
+			wantVer:    "",
+			wantOK:     false,
+		},
+		{
+			name:       "trailing @ without version",
+			identifier: "pkg@",
+			wantName:   "",
+			wantVer:    "",
+			wantOK:     false,
+		},
+		{
+			name:       "leading @ only",
+			identifier: "@1.0.0",
+			wantName:   "",
+			wantVer:    "",
+			wantOK:     false,
+		},
+		{
+			name:       "bare @",
+			identifier: "@",
+			wantName:   "",
+			wantVer:    "",
+			wantOK:     false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -474,3 +503,81 @@ func TestParseBunPackageIdentifier(t *testing.T) {
 		})
 	}
 }
+
+func TestParseBunLock_ArrayOSCPUAndStringBin(t *testing.T) {
+	lock := `{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "app",
+      "dependencies": {
+        "@scope/tool": "^1.0.0"
+      },
+      "devDependencies": {
+        "dev-tool": "^2.0.0"
+      }
+    }
+  },
+  "packages": {
+    "@scope/tool": [
+      "@scope/tool@1.0.0",
+      "",
+      {
+        "dependencies": {
+          "helper": "^1.2.3"
+        },
+        "bin": "./cli.js",
+        "os": ["darwin", "linux"],
+        "cpu": ["arm64", "x64"]
+      },
+      "sha512-abc=="
+    ],
+    "helper": [
+      "helper@1.2.3",
+      "",
+      {},
+      "sha512-def=="
+    ],
+    "dev-tool": [
+      "dev-tool@2.0.0",
+      "",
+      {
+        "bin": "./dev.js",
+        "os": ["linux"]
+      },
+      "sha512-ghi=="
+    ]
+  }
+}`
+	adapter := newGenericBunLockAdapter(CatalogerConfig{IncludeDevDependencies: false})
+	pkgs, rels, err := adapter.parseBunLock(
+		context.Background(),
+		nil,
+		nil,
+		file.NewLocationReadCloser(file.NewLocation("bun.lock"), nopReadCloser{strings.NewReader(lock)}),
+	)
+	require.NoError(t, err)
+	require.Len(t, pkgs, 2)
+
+	byName := make(map[string]pkg.Package, len(pkgs))
+	for _, p := range pkgs {
+		byName[p.Name] = p
+	}
+	require.Contains(t, byName, "@scope/tool")
+	require.Contains(t, byName, "helper")
+	assert.NotContains(t, byName, "dev-tool")
+
+	meta, ok := byName["@scope/tool"].Metadata.(pkg.BunLockEntry)
+	require.True(t, ok)
+	assert.Equal(t, map[string]string{"tool": "./cli.js"}, meta.Bin)
+	assert.Equal(t, "darwin,linux", meta.OS)
+	assert.Equal(t, "arm64,x64", meta.CPU)
+	assert.Equal(t, map[string]string{"helper": "^1.2.3"}, meta.Dependencies)
+	assert.Len(t, rels, 1)
+}
+
+type nopReadCloser struct {
+	*strings.Reader
+}
+
+func (nopReadCloser) Close() error { return nil }

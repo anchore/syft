@@ -28,14 +28,77 @@ type bunPackage struct {
 	Metadata  bunPackageMetadata
 }
 
+// bunStringOrSlice accepts either a JSON string ("darwin") or a JSON string array
+// (["darwin", "linux"]) as written by newer bun.lock generators.
+type bunStringOrSlice string
+
+func (b *bunStringOrSlice) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*b = ""
+		return nil
+	}
+	switch trimmed[0] {
+	case '"':
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return err
+		}
+		*b = bunStringOrSlice(s)
+		return nil
+	case '[':
+		var vals []string
+		if err := json.Unmarshal(trimmed, &vals); err != nil {
+			return err
+		}
+		*b = bunStringOrSlice(strings.Join(vals, ","))
+		return nil
+	default:
+		return fmt.Errorf("expected string or string array, got %s", string(trimmed))
+	}
+}
+
+// bunBinMap accepts either a JSON object ({"cmd": "bin/cmd.js"}) or a shorthand
+// JSON string ("./cli.js"). A shorthand string is stored under key "" and resolved
+// to the unscoped package name when constructing pkg.BunLockEntry.
+type bunBinMap map[string]string
+
+func (b *bunBinMap) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*b = nil
+		return nil
+	}
+	switch trimmed[0] {
+	case '"':
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return err
+		}
+		if s != "" {
+			*b = bunBinMap{"": s}
+		}
+		return nil
+	case '{':
+		var m map[string]string
+		if err := json.Unmarshal(trimmed, &m); err != nil {
+			return err
+		}
+		*b = bunBinMap(m)
+		return nil
+	default:
+		return fmt.Errorf("expected string or object for bin, got %s", string(trimmed))
+	}
+}
+
 // bunPackageMetadata is the metadata object (the third element) of a bun.lock package tuple.
 type bunPackageMetadata struct {
 	Dependencies         map[string]string `json:"dependencies"`
 	OptionalDependencies map[string]string `json:"optionalDependencies"`
 	PeerDependencies     map[string]string `json:"peerDependencies"`
-	Bin                  map[string]string `json:"bin"`
-	OS                   string            `json:"os"`
-	CPU                  string            `json:"cpu"`
+	Bin                  bunBinMap         `json:"bin"`
+	OS                   bunStringOrSlice  `json:"os"`
+	CPU                  bunStringOrSlice  `json:"cpu"`
 }
 
 // bunLockfile represents the structure of a bun.lock file (JSONC format).
@@ -218,20 +281,13 @@ func isLocalBunPackage(version string) bool {
 
 // parseBunPackageIdentifier extracts the package name and version from a bun.lock identifier.
 func parseBunPackageIdentifier(identifier string) (name, version string, ok bool) {
-	// Find the last @ symbol which separates name from version
+	// Find the last @ symbol which separates name from version.
+	// Reject missing "@", leading-only "@" (e.g. "@scope/pkg" or "@1.0.0"), and trailing "@".
 	lastAtIndex := strings.LastIndex(identifier, "@")
-	if lastAtIndex == -1 {
+	if lastAtIndex <= 0 || lastAtIndex == len(identifier)-1 {
 		return "", "", false
 	}
 
-	// Handle scoped packages (@scope/package@version)
-	if strings.HasPrefix(identifier, "@") && lastAtIndex > 0 {
-		name = identifier[:lastAtIndex]
-		version = identifier[lastAtIndex+1:]
-		return name, version, true
-	}
-
-	// Handle non-scoped packages (package@version)
 	name = identifier[:lastAtIndex]
 	version = identifier[lastAtIndex+1:]
 	return name, version, true
