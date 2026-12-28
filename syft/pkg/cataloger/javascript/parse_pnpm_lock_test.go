@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -869,6 +870,22 @@ func Test_mergePnpmPackages(t *testing.T) {
 			docs: [][]pnpmPackage{{first}},
 			want: []pnpmPackage{first},
 		},
+		{
+			name: "non-dev earlier document is not downgraded to dev by a later document",
+			docs: [][]pnpmPackage{
+				{{Name: "a", Version: "1.0.0", Integrity: "sha512-AAA", Dev: false}},
+				{{Name: "a", Version: "1.0.0", Integrity: "sha512-BBB", Dev: true}},
+			},
+			want: []pnpmPackage{{Name: "a", Version: "1.0.0", Integrity: "sha512-BBB", Dev: false}},
+		},
+		{
+			name: "dev-only across all documents stays dev-only",
+			docs: [][]pnpmPackage{
+				{{Name: "a", Version: "1.0.0", Integrity: "sha512-AAA", Dev: true}},
+				{{Name: "a", Version: "1.0.0", Integrity: "sha512-BBB", Dev: true}},
+			},
+			want: []pnpmPackage{{Name: "a", Version: "1.0.0", Integrity: "sha512-BBB", Dev: true}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -908,4 +925,670 @@ func Test_pnpmDocumentVersion(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestParsePnpmV9_ExcludeDevDependencies(t *testing.T) {
+	tests := []struct {
+		name            string
+		lockfile        string
+		wantExcludeDev  []string
+		wantIncludeDev  []string
+		wantEmptyOnExcl bool
+	}{
+		{
+			name: "direct and transitive dev dependencies including snapshot optionalDependencies",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      yaml:
+        specifier: ^2.7.1
+        version: 2.8.3
+    devDependencies:
+      husky:
+        specifier: ^9.1.7
+        version: 9.1.7
+      esbuild:
+        specifier: ^0.20.0
+        version: 0.20.0
+packages:
+  '@esbuild/linux-x64@0.20.0':
+    resolution: {integrity: sha512-esbuild-bin}
+  esbuild@0.20.0:
+    resolution: {integrity: sha512-esbuild}
+  husky@9.1.7:
+    resolution: {integrity: sha512-husky}
+  husky-helper@1.0.0:
+    resolution: {integrity: sha512-helper}
+  yaml@2.8.3:
+    resolution: {integrity: sha512-yaml}
+snapshots:
+  '@esbuild/linux-x64@0.20.0':
+    optional: true
+  esbuild@0.20.0:
+    optionalDependencies:
+      '@esbuild/linux-x64': 0.20.0
+  husky@9.1.7:
+    dependencies:
+      husky-helper: 1.0.0
+  husky-helper@1.0.0: {}
+  yaml@2.8.3: {}
+`,
+			wantExcludeDev: []string{"yaml@2.8.3"},
+			wantIncludeDev: []string{
+				"@esbuild/linux-x64@0.20.0",
+				"esbuild@0.20.0",
+				"husky-helper@1.0.0",
+				"husky@9.1.7",
+				"yaml@2.8.3",
+			},
+		},
+		{
+			name: "shared dependency kept while version-specific dev copy is excluded",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      app-dep:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      test-runner:
+        specifier: ^1.0.0
+        version: 1.0.0
+packages:
+  app-dep@1.0.0:
+    resolution: {integrity: sha512-app}
+  lodash@4.17.15:
+    resolution: {integrity: sha512-lodash-old}
+  lodash@4.17.21:
+    resolution: {integrity: sha512-lodash-new}
+  shared-util@1.0.0:
+    resolution: {integrity: sha512-shared}
+  test-runner@1.0.0:
+    resolution: {integrity: sha512-test}
+snapshots:
+  app-dep@1.0.0:
+    dependencies:
+      lodash: 4.17.21
+      shared-util: 1.0.0
+  lodash@4.17.15: {}
+  lodash@4.17.21: {}
+  shared-util@1.0.0: {}
+  test-runner@1.0.0:
+    dependencies:
+      lodash: 4.17.15
+      shared-util: 1.0.0
+`,
+			wantExcludeDev: []string{"app-dep@1.0.0", "lodash@4.17.21", "shared-util@1.0.0"},
+			wantIncludeDev: []string{
+				"app-dep@1.0.0",
+				"lodash@4.17.15",
+				"lodash@4.17.21",
+				"shared-util@1.0.0",
+				"test-runner@1.0.0",
+			},
+		},
+		{
+			name: "peer-suffixed snapshots isolate prod and dev transitive branches",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      prod-parent:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      dev-parent:
+        specifier: ^1.0.0
+        version: 1.0.0
+packages:
+  dev-parent@1.0.0:
+    resolution: {integrity: sha512-dp}
+  dev-peer-only@1.0.0:
+    resolution: {integrity: sha512-dpo}
+  dev-peer@1.0.0:
+    resolution: {integrity: sha512-dpeer}
+  prod-parent@1.0.0:
+    resolution: {integrity: sha512-pp}
+  prod-peer@1.0.0:
+    resolution: {integrity: sha512-ppeer}
+  shared@2.0.0:
+    resolution: {integrity: sha512-shared}
+snapshots:
+  dev-parent@1.0.0:
+    dependencies:
+      dev-peer: 1.0.0
+      shared: 2.0.0(dev-peer@1.0.0)
+  dev-peer-only@1.0.0: {}
+  dev-peer@1.0.0: {}
+  prod-parent@1.0.0:
+    dependencies:
+      prod-peer: 1.0.0
+      shared: 2.0.0(prod-peer@1.0.0)
+  prod-peer@1.0.0: {}
+  shared@2.0.0(dev-peer@1.0.0):
+    dependencies:
+      dev-peer: 1.0.0
+      dev-peer-only: 1.0.0
+  shared@2.0.0(prod-peer@1.0.0):
+    dependencies:
+      prod-peer: 1.0.0
+`,
+			wantExcludeDev: []string{"prod-parent@1.0.0", "prod-peer@1.0.0", "shared@2.0.0"},
+			wantIncludeDev: []string{
+				"dev-parent@1.0.0",
+				"dev-peer-only@1.0.0",
+				"dev-peer@1.0.0",
+				"prod-parent@1.0.0",
+				"prod-peer@1.0.0",
+				"shared@2.0.0",
+			},
+		},
+		{
+			name: "monorepo workspaces with link dependencies and empty importer",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    devDependencies:
+      eslint:
+        specifier: ^9.0.0
+        version: 9.0.0
+  packages/app:
+    dependencies:
+      express:
+        specifier: ^4.18.0
+        version: 4.18.0
+      internal-lib:
+        specifier: workspace:*
+        version: link:../lib
+    optionalDependencies:
+      fsevents:
+        specifier: ^2.3.3
+        version: 2.3.3
+    devDependencies:
+      vitest:
+        specifier: ^2.0.0
+        version: 2.0.0
+      fsevents:
+        specifier: ^2.3.3
+        version: 2.3.3
+  packages/lib:
+    dependencies:
+      zod:
+        specifier: ^3.23.0
+        version: 3.23.0
+    devDependencies:
+      typescript:
+        specifier: ^5.0.0
+        version: 5.0.0
+  packages/docs: {}
+packages:
+  eslint@9.0.0:
+    resolution: {integrity: sha512-eslint}
+  express@4.18.0:
+    resolution: {integrity: sha512-express}
+  fsevents@2.3.3:
+    resolution: {integrity: sha512-fsevents}
+  typescript@5.0.0:
+    resolution: {integrity: sha512-ts}
+  vitest@2.0.0:
+    resolution: {integrity: sha512-vitest}
+  zod@3.23.0:
+    resolution: {integrity: sha512-zod}
+snapshots:
+  eslint@9.0.0: {}
+  express@4.18.0: {}
+  fsevents@2.3.3: {}
+  typescript@5.0.0: {}
+  vitest@2.0.0: {}
+  zod@3.23.0: {}
+`,
+			wantExcludeDev: []string{"express@4.18.0", "fsevents@2.3.3", "zod@3.23.0"},
+			wantIncludeDev: []string{
+				"eslint@9.0.0",
+				"express@4.18.0",
+				"fsevents@2.3.3",
+				"typescript@5.0.0",
+				"vitest@2.0.0",
+				"zod@3.23.0",
+			},
+		},
+		{
+			name: "aliased dependencies in importers and snapshots",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      prod-alias:
+        specifier: npm:real-prod@^1.0.0
+        version: real-prod@1.0.0
+    devDependencies:
+      dev-alias:
+        specifier: npm:@scope/real-dev@^2.0.0
+        version: '@scope/real-dev@2.0.0(peer-dev@1.0.0)'
+packages:
+  '@scope/real-dev@2.0.0':
+    resolution: {integrity: sha512-real-dev}
+  nested-dev@3.0.0:
+    resolution: {integrity: sha512-nested-dev}
+  peer-dev@1.0.0:
+    resolution: {integrity: sha512-peer-dev}
+  real-prod@1.0.0:
+    resolution: {integrity: sha512-real-prod}
+snapshots:
+  '@scope/real-dev@2.0.0(peer-dev@1.0.0)':
+    dependencies:
+      nested-alias: nested-dev@3.0.0
+      peer-dev: 1.0.0
+  nested-dev@3.0.0: {}
+  peer-dev@1.0.0: {}
+  real-prod@1.0.0: {}
+`,
+			wantExcludeDev: []string{"real-prod@1.0.0"},
+			wantIncludeDev: []string{
+				"@scope/real-dev@2.0.0",
+				"nested-dev@3.0.0",
+				"peer-dev@1.0.0",
+				"real-prod@1.0.0",
+			},
+		},
+		{
+			name: "cyclic dependencies in both prod and dev graphs",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      prod-a:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      dev-a:
+        specifier: ^1.0.0
+        version: 1.0.0
+packages:
+  dev-a@1.0.0:
+    resolution: {integrity: sha512-da}
+  dev-b@1.0.0:
+    resolution: {integrity: sha512-db}
+  prod-a@1.0.0:
+    resolution: {integrity: sha512-pa}
+  prod-b@1.0.0:
+    resolution: {integrity: sha512-pb}
+snapshots:
+  dev-a@1.0.0:
+    dependencies:
+      dev-b: 1.0.0
+  dev-b@1.0.0:
+    dependencies:
+      dev-a: 1.0.0
+  prod-a@1.0.0:
+    dependencies:
+      prod-b: 1.0.0
+  prod-b@1.0.0:
+    dependencies:
+      prod-a: 1.0.0
+`,
+			wantExcludeDev: []string{"prod-a@1.0.0", "prod-b@1.0.0"},
+			wantIncludeDev: []string{"dev-a@1.0.0", "dev-b@1.0.0", "prod-a@1.0.0", "prod-b@1.0.0"},
+		},
+		{
+			name: "multi-document stream keeps packageManagerDependencies and excludes project devDependencies",
+			lockfile: `---
+lockfileVersion: '9.0'
+importers:
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.0.0-rc.3
+        version: 12.0.0-rc.3
+packages:
+  '@pnpm/exe.linux-x64@12.0.0-rc.3':
+    resolution: {integrity: sha512-exe}
+  pnpm@12.0.0-rc.3:
+    resolution: {integrity: sha512-pnpm}
+snapshots:
+  '@pnpm/exe.linux-x64@12.0.0-rc.3':
+    optional: true
+  pnpm@12.0.0-rc.3:
+    optionalDependencies:
+      '@pnpm/exe.linux-x64': 12.0.0-rc.3
+---
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      minimist:
+        specifier: 1.2.0
+        version: 1.2.0
+    devDependencies:
+      husky:
+        specifier: ^9.1.7
+        version: 9.1.7
+packages:
+  husky@9.1.7:
+    resolution: {integrity: sha512-husky}
+  minimist@1.2.0:
+    resolution: {integrity: sha512-minimist}
+snapshots:
+  husky@9.1.7: {}
+  minimist@1.2.0: {}
+`,
+			wantExcludeDev: []string{"@pnpm/exe.linux-x64@12.0.0-rc.3", "minimist@1.2.0", "pnpm@12.0.0-rc.3"},
+			wantIncludeDev: []string{"@pnpm/exe.linux-x64@12.0.0-rc.3", "husky@9.1.7", "minimist@1.2.0", "pnpm@12.0.0-rc.3"},
+		},
+		{
+			name: "configDependencies and packageManagerDependencies protect overlapping devDependencies within a document",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    configDependencies:
+      cfg-dep:
+        specifier: ^1.0.0
+        version: 1.0.0
+    packageManagerDependencies:
+      pm-dep:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      cfg-dep:
+        specifier: ^1.0.0
+        version: 1.0.0
+      pm-dep:
+        specifier: ^1.0.0
+        version: 1.0.0
+      dev-only:
+        specifier: ^1.0.0
+        version: 1.0.0
+packages:
+  cfg-dep@1.0.0:
+    resolution: {integrity: sha512-cfg}
+  cfg-child@1.0.0:
+    resolution: {integrity: sha512-cfg-child}
+  dev-only@1.0.0:
+    resolution: {integrity: sha512-dev}
+  pm-dep@1.0.0:
+    resolution: {integrity: sha512-pm}
+snapshots:
+  cfg-child@1.0.0: {}
+  cfg-dep@1.0.0:
+    dependencies:
+      cfg-child: 1.0.0
+  dev-only@1.0.0: {}
+  pm-dep@1.0.0: {}
+`,
+			wantExcludeDev: []string{"cfg-child@1.0.0", "cfg-dep@1.0.0", "pm-dep@1.0.0"},
+			wantIncludeDev: []string{"cfg-child@1.0.0", "cfg-dep@1.0.0", "dev-only@1.0.0", "pm-dep@1.0.0"},
+		},
+		{
+			name: "multi-document stream preserves non-dev package when later document lists it under devDependencies",
+			lockfile: `---
+lockfileVersion: '9.0'
+importers:
+  .:
+    configDependencies:
+      shared-cfg:
+        specifier: 1.0.0
+        version: 1.0.0
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.0.0-rc.3
+        version: 12.0.0-rc.3
+packages:
+  pnpm@12.0.0-rc.3:
+    resolution: {integrity: sha512-pnpm}
+  shared-cfg@1.0.0:
+    resolution: {integrity: sha512-cfg}
+snapshots:
+  pnpm@12.0.0-rc.3: {}
+  shared-cfg@1.0.0: {}
+---
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      minimist:
+        specifier: 1.2.0
+        version: 1.2.0
+    devDependencies:
+      husky:
+        specifier: ^9.1.7
+        version: 9.1.7
+      pnpm:
+        specifier: 12.0.0-rc.3
+        version: 12.0.0-rc.3
+      shared-cfg:
+        specifier: 1.0.0
+        version: 1.0.0
+packages:
+  husky@9.1.7:
+    resolution: {integrity: sha512-husky}
+  minimist@1.2.0:
+    resolution: {integrity: sha512-minimist}
+  pnpm@12.0.0-rc.3:
+    resolution: {integrity: sha512-pnpm}
+  shared-cfg@1.0.0:
+    resolution: {integrity: sha512-cfg}
+snapshots:
+  husky@9.1.7: {}
+  minimist@1.2.0: {}
+  pnpm@12.0.0-rc.3: {}
+  shared-cfg@1.0.0: {}
+`,
+			wantExcludeDev: []string{"minimist@1.2.0", "pnpm@12.0.0-rc.3", "shared-cfg@1.0.0"},
+			wantIncludeDev: []string{"husky@9.1.7", "minimist@1.2.0", "pnpm@12.0.0-rc.3", "shared-cfg@1.0.0"},
+		},
+		{
+			name: "non-exact snapshot fallbacks and string-shorthand importer versions",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      prod-bare: 1.0.0
+    devDependencies:
+      dev-suffixed: 1.0.0(peer@1.0.0)
+      dev-bare: 1.0.0
+packages:
+  dev-bare-child-a@1.0.0:
+    resolution: {integrity: sha512-dba}
+  dev-bare-child-b@1.0.0:
+    resolution: {integrity: sha512-dbb}
+  dev-bare@1.0.0:
+    resolution: {integrity: sha512-db}
+  dev-suffixed-child@1.0.0:
+    resolution: {integrity: sha512-dsc}
+  dev-suffixed@1.0.0:
+    resolution: {integrity: sha512-ds}
+  prod-bare-child@1.0.0:
+    resolution: {integrity: sha512-pbc}
+  prod-bare@1.0.0:
+    resolution: {integrity: sha512-pb}
+snapshots:
+  dev-bare-child-a@1.0.0: {}
+  dev-bare-child-b@1.0.0: {}
+  dev-bare@1.0.0(peer-a@1.0.0):
+    dependencies:
+      dev-bare-child-a: 1.0.0
+  dev-bare@1.0.0(peer-b@2.0.0):
+    dependencies:
+      dev-bare-child-b: 1.0.0
+  dev-suffixed-child@1.0.0: {}
+  dev-suffixed@1.0.0:
+    dependencies:
+      dev-suffixed-child: 1.0.0
+  prod-bare-child@1.0.0: {}
+  prod-bare@1.0.0(peer@1.0.0):
+    dependencies:
+      prod-bare-child: 1.0.0
+`,
+			wantExcludeDev: []string{"prod-bare-child@1.0.0", "prod-bare@1.0.0"},
+			wantIncludeDev: []string{
+				"dev-bare-child-a@1.0.0",
+				"dev-bare-child-b@1.0.0",
+				"dev-bare@1.0.0",
+				"dev-suffixed-child@1.0.0",
+				"dev-suffixed@1.0.0",
+				"prod-bare-child@1.0.0",
+				"prod-bare@1.0.0",
+			},
+		},
+		{
+			name: "dev-only project yields empty when excluding dev dependencies",
+			lockfile: `lockfileVersion: '9.0'
+importers:
+  .:
+    devDependencies:
+      husky:
+        specifier: ^9.1.7
+        version: 9.1.7
+packages:
+  husky@9.1.7:
+    resolution: {integrity: sha512-husky}
+snapshots:
+  husky@9.1.7: {}
+`,
+			wantExcludeDev:  nil,
+			wantIncludeDev:  []string{"husky@9.1.7"},
+			wantEmptyOnExcl: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			run := func(includeDev bool) ([]string, error) {
+				adapter := newGenericPnpmLockAdapter(CatalogerConfig{IncludeDevDependencies: includeDev})
+				pkgs, _, err := adapter.parsePnpmLock(context.Background(), nil, nil, file.LocationReadCloser{
+					Location:   file.NewLocation("pnpm-lock.yaml"),
+					ReadCloser: io.NopCloser(strings.NewReader(tt.lockfile)),
+				})
+				var got []string
+				for _, p := range pkgs {
+					got = append(got, p.Name+"@"+p.Version)
+				}
+				sort.Strings(got)
+				return got, err
+			}
+
+			gotExcl, err := run(false)
+			if tt.wantEmptyOnExcl {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantExcludeDev, gotExcl)
+
+			gotIncl, err := run(true)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantIncludeDev, gotIncl)
+		})
+	}
+}
+
+func TestParsePnpmV9_ExcludeDevDependencies_Relationships(t *testing.T) {
+	lockfile := `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      prod-parent:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      dev-parent:
+        specifier: ^1.0.0
+        version: 1.0.0
+packages:
+  dev-child@1.0.0:
+    resolution: {integrity: sha512-dc}
+  dev-parent@1.0.0:
+    resolution: {integrity: sha512-dp}
+  prod-child@1.0.0:
+    resolution: {integrity: sha512-pc}
+  prod-parent@1.0.0:
+    resolution: {integrity: sha512-pp}
+snapshots:
+  dev-child@1.0.0: {}
+  dev-parent@1.0.0:
+    dependencies:
+      dev-child: 1.0.0
+  prod-child@1.0.0: {}
+  prod-parent@1.0.0:
+    dependencies:
+      prod-child: 1.0.0
+`
+	adapter := newGenericPnpmLockAdapter(CatalogerConfig{IncludeDevDependencies: false})
+	pkgs, rels, err := adapter.parsePnpmLock(context.Background(), nil, nil, file.LocationReadCloser{
+		Location:   file.NewLocation("pnpm-lock.yaml"),
+		ReadCloser: io.NopCloser(strings.NewReader(lockfile)),
+	})
+	require.NoError(t, err)
+	require.Len(t, pkgs, 2)
+	assert.Equal(t, "prod-child", pkgs[0].Name)
+	assert.Equal(t, "prod-parent", pkgs[1].Name)
+
+	require.Len(t, rels, 1)
+	assert.Equal(t, artifact.DependencyOfRelationship, rels[0].Type)
+	assert.Equal(t, pkgs[0].ID(), rels[0].From.ID())
+	assert.Equal(t, pkgs[1].ID(), rels[0].To.ID())
+}
+
+func Test_resolvePnpmV9DepRef(t *testing.T) {
+	tests := []struct {
+		name    string
+		depName string
+		verSpec string
+		want    string
+		wantOK  bool
+	}{
+		{name: "plain semver", depName: "yaml", verSpec: "2.8.3", want: "yaml@2.8.3", wantOK: true},
+		{name: "scoped package", depName: "@scope/pkg", verSpec: "1.2.3", want: "@scope/pkg@1.2.3", wantOK: true},
+		{name: "peer suffix", depName: "react-dom", verSpec: "18.2.0(react@18.2.0)", want: "react-dom@18.2.0(react@18.2.0)", wantOK: true},
+		{name: "nested peer suffix", depName: "foo", verSpec: "1.0.0(bar@1.0.0(baz@2.0.0))", want: "foo@1.0.0(bar@1.0.0(baz@2.0.0))", wantOK: true},
+		{name: "unscoped alias", depName: "my-alias", verSpec: "real-pkg@1.2.3", want: "real-pkg@1.2.3", wantOK: true},
+		{name: "scoped alias with peer suffix", depName: "my-alias", verSpec: "@scope/real@1.2.3(peer@1.0.0)", want: "@scope/real@1.2.3(peer@1.0.0)", wantOK: true},
+		{name: "leading slash alias", depName: "my-alias", verSpec: "/real-pkg@1.2.3", want: "real-pkg@1.2.3", wantOK: true},
+		{name: "tarball URL", depName: "pkg", verSpec: "https://example.com/pkg-1.0.0.tgz", want: "pkg@https://example.com/pkg-1.0.0.tgz", wantOK: true},
+		{name: "aliased tarball URL", depName: "my-alias", verSpec: "real@https://example.com/real-1.0.0.tgz", want: "real@https://example.com/real-1.0.0.tgz", wantOK: true},
+		{name: "git ssh URL with at-sign after scheme", depName: "pkg", verSpec: "git+ssh://git@github.com/org/repo.git#abc", want: "pkg@git+ssh://git@github.com/org/repo.git#abc", wantOK: true},
+		{name: "file dependency", depName: "local", verSpec: "file:../local", want: "local@file:../local", wantOK: true},
+		{name: "aliased file dependency", depName: "alias", verSpec: "local@file:../local", want: "local@file:../local", wantOK: true},
+		{name: "workspace link skipped", depName: "ws-pkg", verSpec: "link:packages/ws-pkg", want: "", wantOK: false},
+		{name: "empty version skipped", depName: "pkg", verSpec: "", want: "", wantOK: false},
+		{name: "empty depName non-alias skipped", depName: "", verSpec: "1.0.0", want: "", wantOK: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := resolvePnpmV9DepRef(tt.depName, tt.verSpec)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestWalkPnpmV9Reachable_FanInFallbackExpandsOnce(t *testing.T) {
+	// Many distinct peer-suffixed refs falling back to the same bare snapshot must
+	// enqueue and expand that bare snapshot only once (O(M + D), not O(M * D)).
+	const fanIn = 2000
+	const fanOut = 2000
+
+	roots := make([]string, fanIn)
+	for i := range fanIn {
+		roots[i] = "hub@1.0.0(p" + strconv.Itoa(i) + "@1.0.0)"
+	}
+
+	deps := make(map[string]string, fanOut)
+	for i := range fanOut {
+		deps["d"+strconv.Itoa(i)] = "1.0.0"
+	}
+
+	index := buildPnpmV9SnapshotIndex(map[string]pnpmV9SnapshotEntry{
+		"hub@1.0.0": {Dependencies: deps},
+	})
+
+	got := walkPnpmV9Reachable(roots, index)
+	assert.Len(t, got, fanOut+1)
+	assert.True(t, got["hub@1.0.0"])
+	assert.True(t, got["d0@1.0.0"])
+	assert.True(t, got["d"+strconv.Itoa(fanOut-1)+"@1.0.0"])
 }

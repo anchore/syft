@@ -65,10 +65,18 @@ type pnpmV9PackageEntry struct {
 	Dev              bool              `yaml:"dev"`
 }
 
+type pnpmV9Importer struct {
+	Dependencies               map[string]any `yaml:"dependencies"`
+	OptionalDependencies       map[string]any `yaml:"optionalDependencies"`
+	DevDependencies            map[string]any `yaml:"devDependencies"`
+	ConfigDependencies         map[string]any `yaml:"configDependencies"`
+	PackageManagerDependencies map[string]any `yaml:"packageManagerDependencies"`
+}
+
 // pnpmV9LockYaml represents the structure of pnpm lockfiles for versions >= 9.0.
 type pnpmV9LockYaml struct {
 	LockfileVersion string                         `yaml:"lockfileVersion"`
-	Importers       map[string]any                 `yaml:"importers"` // Using interface{} for forward compatibility
+	Importers       map[string]pnpmV9Importer      `yaml:"importers"`
 	Packages        map[string]pnpmV9PackageEntry  `yaml:"packages"`
 	Snapshots       map[string]pnpmV9SnapshotEntry `yaml:"snapshots"`
 }
@@ -186,7 +194,172 @@ func (p *pnpmV9LockYaml) Parse(_ float64, doc *yaml.Node) ([]pnpmPackage, error)
 		}
 	}
 
+	for pkgKey := range p.devOnlyPackages() {
+		if pkg, ok := packages[pkgKey]; ok {
+			pkg.Dev = true
+			packages[pkgKey] = pkg
+		}
+	}
+
 	return toSortedSlice(packages), nil
+}
+
+type pnpmV9SnapshotIndex struct {
+	byKey    map[string]pnpmV9SnapshotEntry
+	byPkgKey map[string][]string
+}
+
+func (idx pnpmV9SnapshotIndex) hasKey(key string) bool {
+	_, ok := idx.byKey[key]
+	return ok
+}
+
+// devOnlyPackages returns canonical name@version keys reachable from importer
+// devDependencies and not reachable from any non-dev importer dependency group.
+// pnpm v9+ removed the per-package "dev" flag, so dev-only classification is
+// derived from the importers and snapshots dependency graph.
+func (p *pnpmV9LockYaml) devOnlyPackages() map[string]bool {
+	var nonDevRoots, devRoots []string
+	for _, importer := range sortedIter(p.Importers) {
+		devRoots = appendPnpmV9DepRefs(devRoots, importer.DevDependencies)
+		nonDevRoots = appendPnpmV9DepRefs(nonDevRoots, importer.Dependencies)
+		nonDevRoots = appendPnpmV9DepRefs(nonDevRoots, importer.OptionalDependencies)
+		nonDevRoots = appendPnpmV9DepRefs(nonDevRoots, importer.ConfigDependencies)
+		nonDevRoots = appendPnpmV9DepRefs(nonDevRoots, importer.PackageManagerDependencies)
+	}
+	if len(devRoots) == 0 {
+		return nil
+	}
+
+	index := buildPnpmV9SnapshotIndex(p.Snapshots)
+	nonDevReachable := walkPnpmV9Reachable(nonDevRoots, index)
+	devReachable := walkPnpmV9Reachable(devRoots, index)
+
+	devOnly := make(map[string]bool)
+	for pkgKey := range devReachable {
+		if !nonDevReachable[pkgKey] {
+			devOnly[pkgKey] = true
+		}
+	}
+	return devOnly
+}
+
+func buildPnpmV9SnapshotIndex(snapshots map[string]pnpmV9SnapshotEntry) pnpmV9SnapshotIndex {
+	idx := pnpmV9SnapshotIndex{
+		byKey:    make(map[string]pnpmV9SnapshotEntry, len(snapshots)),
+		byPkgKey: make(map[string][]string, len(snapshots)),
+	}
+	for key, entry := range sortedIter(snapshots) {
+		normKey := strings.TrimPrefix(key, "/")
+		idx.byKey[normKey] = entry
+		if name, ver, ok := parsePnpmPackageKey(normKey, "@"); ok {
+			pkgKey := name + "@" + ver
+			idx.byPkgKey[pkgKey] = append(idx.byPkgKey[pkgKey], normKey)
+		}
+	}
+	return idx
+}
+
+func walkPnpmV9Reachable(roots []string, index pnpmV9SnapshotIndex) map[string]bool {
+	reachable := make(map[string]bool)
+	visited := make(map[string]bool, len(roots))
+	queue := make([]string, 0, len(roots))
+	enqueue := func(ref string) {
+		if !visited[ref] {
+			visited[ref] = true
+			queue = append(queue, ref)
+		}
+	}
+	for _, r := range roots {
+		enqueue(r)
+	}
+
+	for head := 0; head < len(queue); head++ {
+		ref := queue[head]
+		queue[head] = ""
+
+		name, ver, ok := parsePnpmPackageKey(ref, "@")
+		if !ok {
+			continue
+		}
+		pkgKey := name + "@" + ver
+		reachable[pkgKey] = true
+
+		switch {
+		case index.hasKey(ref):
+			enqueuePnpmV9SnapshotDeps(index.byKey[ref], enqueue)
+		case ref != pkgKey && index.hasKey(pkgKey):
+			enqueue(pkgKey)
+		case ref == pkgKey:
+			for _, snapKey := range index.byPkgKey[pkgKey] {
+				enqueue(snapKey)
+			}
+		}
+	}
+	return reachable
+}
+
+func enqueuePnpmV9SnapshotDeps(snap pnpmV9SnapshotEntry, enqueue func(string)) {
+	for _, deps := range []map[string]string{snap.Dependencies, snap.OptionalDependencies} {
+		for depName, depVer := range deps {
+			if childRef, ok := resolvePnpmV9DepRef(depName, depVer); ok {
+				enqueue(childRef)
+			}
+		}
+	}
+}
+
+func appendPnpmV9DepRefs(dst []string, deps map[string]any) []string {
+	for depName, info := range sortedIter(deps) {
+		verSpec, ok := rawPnpmDepVersion(info)
+		if !ok {
+			continue
+		}
+		if ref, ok := resolvePnpmV9DepRef(depName, verSpec); ok {
+			dst = append(dst, ref)
+		}
+	}
+	return dst
+}
+
+func rawPnpmDepVersion(info any) (string, bool) {
+	switch v := info.(type) {
+	case string:
+		return v, v != ""
+	case map[string]any:
+		ver, ok := v["version"].(string)
+		return ver, ok && ver != ""
+	default:
+		return "", false
+	}
+}
+
+func resolvePnpmV9DepRef(depName, verSpec string) (string, bool) {
+	verSpec = strings.TrimSpace(verSpec)
+	if verSpec == "" || strings.HasPrefix(verSpec, "link:") {
+		return "", false
+	}
+	if isPnpmAliasVersion(verSpec) {
+		return strings.TrimPrefix(verSpec, "/"), true
+	}
+	if depName == "" {
+		return "", false
+	}
+	return strings.TrimPrefix(depName, "/") + "@" + verSpec, true
+}
+
+// isPnpmAliasVersion reports whether a pnpm v9 version specifier encodes an aliased
+// target package name (e.g. "real-pkg@1.2.3" or "@scope/real-pkg@1.2.3(peer@1.0.0)").
+func isPnpmAliasVersion(verSpec string) bool {
+	prefix := strings.SplitN(verSpec, "(", 2)[0]
+	if schemeIdx := strings.Index(prefix, "://"); schemeIdx >= 0 {
+		prefix = prefix[:schemeIdx]
+	}
+	prefix = strings.TrimPrefix(prefix, "/")
+	if strings.HasPrefix(prefix, "file:") || strings.HasPrefix(prefix, "link:") {
+		return false
+	}
+	return strings.LastIndex(prefix, "@") > 0
 }
 
 // newPnpmLockfileParser is a factory function that returns the correct parser for the given lockfile version.
@@ -301,12 +474,16 @@ func pnpmDocumentVersion(doc *yaml.Node, established float64) (float64, error) {
 
 // mergePnpmPackages folds one document's packages into the running set. The whole stream
 // follows a single collision rule, the same one used within a document: the last entry to
-// appear wins.
+// appear wins, except a package remains non-dev if any document marks it as non-dev.
 func mergePnpmPackages(into map[string]pnpmPackage, pkgs []pnpmPackage, doc int) {
 	for _, p := range pkgs {
 		key := p.Name + "@" + p.Version
-		if existing, ok := into[key]; ok && existing.Integrity != "" && p.Integrity != "" && existing.Integrity != p.Integrity {
-			log.WithFields("package", key, "document", doc).Trace("conflicting integrity across pnpm-lock.yaml documents")
+		if existing, ok := into[key]; ok {
+			if existing.Integrity != "" && p.Integrity != "" && existing.Integrity != p.Integrity {
+				log.WithFields("package", key, "document", doc).Trace("conflicting integrity across pnpm-lock.yaml documents")
+			}
+			// a package is dev-only across the stream only if every document marks it as dev-only
+			p.Dev = existing.Dev && p.Dev
 		}
 		into[key] = p
 	}
