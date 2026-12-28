@@ -58,8 +58,9 @@ func MatchAnyFromReader(r io.Reader, res ...*regexp.Regexp) (bool, error) {
 }
 
 func matchNamedCaptureGroupsHandler(re *regexp.Regexp, results map[string]string) func(data []byte) (bool, error) {
+	finder := newSubmatchFinder(re)
 	return func(data []byte) (bool, error) {
-		if match := re.FindSubmatch(data); match != nil {
+		if match := finder.find(data); match != nil {
 			groupNames := re.SubexpNames()
 			for i, name := range groupNames {
 				if i > 0 && name != "" {
