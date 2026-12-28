@@ -1,0 +1,40 @@
+# Cataloger capabilities. See ../README.md for documentation.
+
+catalogers:
+  - ecosystem: nextcloud # MANUAL
+    name: nextcloud-app-cataloger # AUTO-GENERATED
+    type: generic # AUTO-GENERATED
+    source: # AUTO-GENERATED
+      file: syft/pkg/cataloger/nextcloud/cataloger.go
+      function: NewAppCataloger
+    selectors: # AUTO-GENERATED
+      - directory
+      - image
+      - installed
+      - nextcloud
+      - package
+    parsers: # AUTO-GENERATED structure
+      - function: parseAppInfo
+        detector: # AUTO-GENERATED
+          method: glob # AUTO-GENERATED
+          criteria: # AUTO-GENERATED
+            - '**/appinfo/info.xml'
+        package_types: # AUTO-GENERATED
+          - nextcloud-app
+        purl_types: # AUTO-GENERATED
+          - nextcloud-app
+        capabilities: # MANUAL - preserved across regeneration
+          - name: license
+            default: true
+          - name: dependency.depth
+            default: []
+          - name: dependency.edges
+            default: ""
+          - name: dependency.kinds
+            default: []
+          - name: package_manager.files.listing
+            default: false
+          - name: package_manager.files.digests
+            default: false
+          - name: package_manager.package_integrity_hash
+            default: false

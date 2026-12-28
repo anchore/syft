@@ -38,6 +38,7 @@ const (
 	KbPkg                   Type = "msrc-kb"
 	LinuxKernelPkg          Type = "linux-kernel"
 	LinuxKernelModulePkg    Type = "linux-kernel-module"
+	NextcloudAppPkg         Type = "nextcloud-app"
 	NixPkg                  Type = "nix"
 	NpmPkg                  Type = "npm"
 	OpamPkg                 Type = "opam"
@@ -86,6 +87,7 @@ var AllPkgs = []Type{
 	KbPkg,
 	LinuxKernelPkg,
 	LinuxKernelModulePkg,
+	NextcloudAppPkg,
 	NixPkg,
 	NpmPkg,
 	OpamPkg,
@@ -162,6 +164,8 @@ func (t Type) PackageURLType() string {
 		return "portage"
 	case LuaRocksPkg:
 		return packageurl.TypeLuaRocks
+	case NextcloudAppPkg:
+		return "nextcloud-app"
 	case NixPkg:
 		return "nix"
 	case NpmPkg:
@@ -258,6 +262,8 @@ func TypeByName(name string) Type {
 		return LinuxKernelPkg
 	case "linux-kernel-module":
 		return LinuxKernelModulePkg
+	case "nextcloud-app":
+		return NextcloudAppPkg
 	case "nix":
 		return NixPkg
 	case "opam":

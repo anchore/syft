@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+    <id> calendar </id>
+    <name>Calendar</name>
+    <name lang="de">Kalender</name>
+    <version> 6.8.0-dev.1 </version>
+    <licence>agpl</licence>
+    <licence>
+        MIT
+    </licence>
+    <dependencies>
+        <php min-version="8.2"/>
+        <nextcloud min-version="34" max-version="36"/>
+    </dependencies>
+    <navigations><navigation><id>other</id></navigation></navigations>
+</info>

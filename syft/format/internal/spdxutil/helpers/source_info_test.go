@@ -369,6 +369,14 @@ func Test_SourceInfo(t *testing.T) {
 		},
 		{
 			input: pkg.Package{
+				Type: pkg.NextcloudAppPkg,
+			},
+			expected: []string{
+				"acquired package info from Nextcloud appinfo/info.xml",
+			},
+		},
+		{
+			input: pkg.Package{
 				Type: pkg.TerraformPkg,
 			},
 			expected: []string{
