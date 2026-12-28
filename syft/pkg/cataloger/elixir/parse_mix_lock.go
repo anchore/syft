@@ -21,6 +21,11 @@ var _ generic.Parser = parseMixLock
 
 var mixLockDelimiter = regexp.MustCompile(`[%{}\n" ,:]+`)
 
+// mixLockGitTuple matches a git-sourced entry's source tuple. The URL is read
+// as a quoted string because it may contain colons (for example an explicit
+// port), which mixLockDelimiter would split into separate tokens.
+var mixLockGitTuple = regexp.MustCompile(`^\s*"([^"]+)"\s*:\s*\{:git,\s*"([^"]*)"\s*,\s*"([^"]*)"`)
+
 // mixLockDependency matches each `{:name,` tuple opener on a mix.lock line. The
 // first match is the entry's own source tuple (e.g. `{:hex, :name, ...}`); the
 // remaining matches are the entry's dependency tuples within its dependency
@@ -66,10 +71,16 @@ func parseMixLock(_ context.Context, _ file.Resolver, _ *generic.Environment, re
 		switch source {
 		case "git":
 			// e.g. `"dep": {:git, "https://host/dep.git", "<sha-or-ref>", [ref: "..."]}`
-			// tokens: ["", name, "git", "<url-scheme>", "//host/dep.git", "<sha-or-ref>", ...]
-			// The version is the commit SHA/ref immediately after the URL; there
-			// is no hex checksum for a git-sourced dependency.
-			name, version = tokens[1], tokens[5]
+			// The URL may contain colons (an explicit port) or none (a local
+			// repository path), so read the quoted fields directly instead of
+			// relying on the colon-split tokens. The version is the commit
+			// SHA/ref immediately after the URL; there is no hex checksum for a
+			// git-sourced dependency.
+			if match := mixLockGitTuple.FindStringSubmatch(line); match != nil {
+				name, version = match[1], match[3]
+			} else {
+				name, version = tokens[1], tokens[5]
+			}
 		case "path":
 			// e.g. `"dep": {:path, "../local", []}`
 			// tokens: ["", name, "path", "../local", "[]", ""]

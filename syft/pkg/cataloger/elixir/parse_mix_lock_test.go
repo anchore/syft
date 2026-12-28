@@ -231,6 +231,34 @@ func TestParseMixLock(t *testing.T) {
 			},
 		},
 		{
+			// git-sourced dependency with an explicit URL port: version is the
+			// commit SHA, not a port/path fragment.
+			Name:      "git_port",
+			Version:   "926d2ac6cc0271b9a7079b2ec16ae0cf802f7963",
+			Language:  pkg.Elixir,
+			Type:      pkg.HexPkg,
+			Locations: locations,
+			PURL:      "",
+			Metadata: pkg.ElixirMixLockEntry{
+				Name:    "git_port",
+				Version: "926d2ac6cc0271b9a7079b2ec16ae0cf802f7963",
+			},
+		},
+		{
+			// git-sourced dependency with a local repository path (no URL colon):
+			// version is still the commit SHA.
+			Name:      "git_local",
+			Version:   "0c7b5d3e9f4a2b1d8e6f0a3c5b7d9e1f2a4c6e8b",
+			Language:  pkg.Elixir,
+			Type:      pkg.HexPkg,
+			Locations: locations,
+			PURL:      "",
+			Metadata: pkg.ElixirMixLockEntry{
+				Name:    "git_local",
+				Version: "0c7b5d3e9f4a2b1d8e6f0a3c5b7d9e1f2a4c6e8b",
+			},
+		},
+		{
 			// git-sourced dependency: version is the commit SHA (not a URL
 			// fragment) and no pkg:hex/ PURL is emitted, so it cannot be
 			// matched as a hex.pm package.
