@@ -2674,11 +2674,17 @@
       "@frontmcp/sdk": [
         "cpe:2.3:a:agentfront:\\@frontmcp\\/sdk:*:*:*:*:*:node.js:*:*"
       ],
+      "@github/copilot": [
+        "cpe:2.3:a:github:copilot_command_line_interface:*:*:*:*:*:*:*:*"
+      ],
       "@github/paste-markdown": [
         "cpe:2.3:a:paste-markdown_project:paste-markdown:*:*:*:*:*:node.js:*:*"
       ],
       "@google-cloud/firestore": [
         "cpe:2.3:a:google:cloud_firestore:*:*:*:*:*:node.js:*:*"
+      ],
+      "@google/gemini-cli": [
+        "cpe:2.3:a:google:gemini-cli:*:*:*:*:*:node.js:*:*"
       ],
       "@graphprotocol/contracts": [
         "cpe:2.3:a:thegraph:graph_protocol_contracts:*:*:*:*:*:node.js:*:*"
@@ -4079,6 +4085,9 @@
       "goserv": [
         "cpe:2.3:a:goserv_project:goserv:*:*:*:*:*:node.js:*:*"
       ],
+      "got": [
+        "cpe:2.3:a:sindresorhus:got:*:*:*:*:*:node.js:*:*"
+      ],
       "got-fetch": [
         "cpe:2.3:a:alexghr:got-fetch:*:*:*:*:*:node.js:*:*"
       ],
@@ -4219,11 +4228,17 @@
       "hftp": [
         "cpe:2.3:a:hftp_project:hftp:*:*:*:*:*:node.js:*:*"
       ],
+      "highland": [
+        "cpe:2.3:a:caolan:highland:*:*:*:*:*:node.js:*:*"
+      ],
       "highlight.js": [
         "cpe:2.3:a:highlightjs:highlight.js:*:*:*:*:*:node.js:*:*"
       ],
       "highlight.run": [
         "cpe:2.3:a:highlight:highlight:*:*:*:*:*:node.js:*:*"
+      ],
+      "history": [
+        "cpe:2.3:a:remix:history:*:*:*:*:*:node.js:*:*"
       ],
       "home-assistant-js-websocket": [
         "cpe:2.3:a:home-assistant:home-assistant-js-websocket:*:*:*:*:*:node.js:*:*"
@@ -4413,6 +4428,9 @@
       ],
       "iter-server": [
         "cpe:2.3:a:iter-server_project:iter-server:*:*:*:*:*:node.js:*:*"
+      ],
+      "iview": [
+        "cpe:2.3:a:talkingdata:iview:*:*:*:*:*:node.js:*:*"
       ],
       "jadedown": [
         "cpe:2.3:a:jadedown_project:jadedown:*:*:*:*:*:node.js:*:*"
@@ -4653,6 +4671,9 @@
       "lettersanitizer": [
         "cpe:2.3:a:lettersanitizer_project:lettersanitizer:*:*:*:*:*:node.js:*:*"
       ],
+      "leveldown": [
+        "cpe:2.3:a:leveljs:leveldown:*:*:*:*:*:node.js:*:*"
+      ],
       "libnested": [
         "cpe:2.3:a:libnested_project:libnested:*:*:*:*:*:node.js:*:*"
       ],
@@ -4819,6 +4840,9 @@
       ],
       "massif": [
         "cpe:2.3:a:massif_project:massif:*:*:*:*:*:node.js:*:*"
+      ],
+      "mastarm": [
+        "cpe:2.3:a:conveyal:mastarm:*:*:*:*:*:node.js:*:*"
       ],
       "materialize-css": [
         "cpe:2.3:a:materializecss:materialize:*:*:*:*:*:*:node.js:*"
@@ -4996,6 +5020,9 @@
       ],
       "msgpack5": [
         "cpe:2.3:a:msgpack5_project:msgpack5:*:*:*:*:*:node.js:*:*"
+      ],
+      "mssql": [
+        "cpe:2.3:a:tediousjs:mssql:*:*:*:*:*:node.js:*:*"
       ],
       "mssql-node": [
         "cpe:2.3:a:mssql-node_project:mssql-node:*:*:*:*:*:node.js:*:*"
@@ -6043,6 +6070,9 @@
       ],
       "smb": [
         "cpe:2.3:a:smb_project:smb:*:*:*:*:*:node.js:*:*"
+      ],
+      "soap": [
+        "cpe:2.3:a:vpulim:soap:*:*:*:*:*:node.js:*:*"
       ],
       "soci": [
         "cpe:2.3:a:soci_project:soci:*:*:*:*:*:node.js:*:*"
@@ -8926,6 +8956,9 @@
       "ab-press-optimizer-lite": [
         "cpe:2.3:a:abpressoptimizer:ab_press_optimizer:*:*:*:*:*:wordpress:*:*"
       ],
+      "abc-notation": [
+        "cpe:2.3:a:paulrosen:abc_notation:*:*:*:*:*:wordpress:*:*"
+      ],
       "abitgone-commentsafe": [
         "cpe:2.3:a:abitgone:abitgone_commentsafe:*:*:*:*:*:wordpress:*:*"
       ],
@@ -9269,6 +9302,9 @@
       "adsensei-b30": [
         "cpe:2.3:a:adsplugin:adsmonetizer:*:*:*:*:*:wordpress:*:*"
       ],
+      "adthrive-ads": [
+        "cpe:2.3:a:raptive:raptive_ads:*:*:*:*:*:wordpress:*:*"
+      ],
       "advance-post-prefix": [
         "cpe:2.3:a:niceit:advance_post_prefix:*:*:*:*:*:wordpress:*:*"
       ],
@@ -9569,6 +9605,9 @@
       "altos-connect": [
         "cpe:2.3:a:altosresearch:altos-connect:*:*:*:*:*:wordpress:*:*"
       ],
+      "altra-side-menu": [
+        "cpe:2.3:a:pulseextensions:altra_side_menu:*:*:*:*:*:wordpress:*:*"
+      ],
       "alttext-ai": [
         "cpe:2.3:a:alttext:alt_text_ai:*:*:*:*:*:wordpress:*:*"
       ],
@@ -9715,6 +9754,9 @@
       ],
       "anywhere-flash-embed": [
         "cpe:2.3:a:sureshkumarmukhiya:anywhere_flash_embed:*:*:*:*:*:wordpress:*:*"
+      ],
+      "aoa-downloadable": [
+        "cpe:2.3:a:osteopathic:downloable_by_american_osteopathic_association:*:*:*:*:*:wordpress:*:*"
       ],
       "ap-contact-form": [
         "cpe:2.3:a:accesspressthemes:ap_contact_form:*:*:*:*:*:wordpress:*:*"
@@ -10665,6 +10707,9 @@
       ],
       "bulk-delete-users-by-email": [
         "cpe:2.3:a:speakdigital:bulk_delete_users_by_email:*:*:*:*:*:wordpress:*:*"
+      ],
+      "bulk-edit-post-titles": [
+        "cpe:2.3:a:pawaryogesh1989:bulk_edit_post_titles:*:*:*:*:*:wordpress:*:*"
       ],
       "bulk-edit-user-profiles-in-spreadsheet": [
         "cpe:2.3:a:vegacorp:bulk_edit_and_create_user_profiles_-_wp_sheet_editor:*:*:*:*:*:wordpress:*:*"
@@ -12535,6 +12580,9 @@
       ],
       "dx-share-selection": [
         "cpe:2.3:a:devrix:dx_share_selection:*:*:*:*:*:wordpress:*:*"
+      ],
+      "dyn-business-panel": [
+        "cpe:2.3:a:phycticio:dyn_business_panel:*:*:*:*:*:*:*:*"
       ],
       "dynamic-featured-image": [
         "cpe:2.3:a:ankitpokhrel:dynamic_featured_image:*:*:*:*:*:wordpress:*:*"
@@ -14568,6 +14616,9 @@
       "hotscot-contact-form": [
         "cpe:2.3:a:hotscot:contact_form:*:*:*:*:*:wordpress:*:*"
       ],
+      "houzez-property-feed": [
+        "cpe:2.3:a:wp-property-hive:houzez_property_feed:*:*:*:*:free:wordpress:*:*"
+      ],
       "hover-image": [
         "cpe:2.3:a:hover-image_project:hover-image:*:*:*:*:*:wordpress:*:*"
       ],
@@ -14618,6 +14669,9 @@
       ],
       "html5-audio-player": [
         "cpe:2.3:a:bplugins:html5_audio_player:*:*:*:*:*:wordpress:*:*"
+      ],
+      "html5-chat": [
+        "cpe:2.3:a:proxymis:html5_chat:*:*:*:*:*:wordpress:*:*"
       ],
       "html5-maps": [
         "cpe:2.3:a:fla-shop:html5_maps:*:*:*:*:*:wordpress:*:*"
@@ -15031,6 +15085,9 @@
       ],
       "internal-links": [
         "cpe:2.3:a:internallinkjuicer:internal_link_juicer:*:*:*:*:*:wordpress:*:*"
+      ],
+      "interview": [
+        "cpe:2.3:a:proxymis:interview:*:*:*:*:*:wordpress:*:*"
       ],
       "inventorypress": [
         "cpe:2.3:a:inventorypress_project:inventorypress:*:*:*:*:*:wordpress:*:*"
@@ -15712,6 +15769,9 @@
       "login-logout-menu": [
         "cpe:2.3:a:wpbrigade:login_logout_menu:*:*:*:*:*:wordpress:*:*"
       ],
+      "login-me-now": [
+        "cpe:2.3:a:pluginly:login_me_now:*:*:*:*:*:wordpress:*:*"
+      ],
       "login-or-logout-menu-item": [
         "cpe:2.3:a:login_or_logout_menu_item_project:login_or_logout_menu_item:*:*:*:*:*:wordpress:*:*"
       ],
@@ -15837,6 +15897,9 @@
       ],
       "magic-action-box": [
         "cpe:2.3:a:pogidude:magic_action_box:*:*:*:*:*:wordpress:*:*"
+      ],
+      "magic-buttons-for-elementor": [
+        "cpe:2.3:a:pwrplugins:magic_buttons_for_elementor:*:*:*:*:*:wordpress:*:*"
       ],
       "magic-post-thumbnail": [
         "cpe:2.3:a:magic-post-thumbnail:magic_post_thumbnail:*:*:*:*:*:wordpress:*:*"
@@ -16311,6 +16374,9 @@
       ],
       "mm-breaking-news": [
         "cpe:2.3:a:mm-breaking_news_project:mm-breaking_news:*:*:*:*:*:wordpress:*:*"
+      ],
+      "mm-email2image": [
+        "cpe:2.3:a:mmilan81:mm-email2image:*:*:*:*:*:wordpress:*:*"
       ],
       "mmm-file-list": [
         "cpe:2.3:a:mediamanifesto:mmm_simple_file_list:*:*:*:*:*:wordpress:*:*"
@@ -17018,6 +17084,9 @@
       "open-graph-metabox": [
         "cpe:2.3:a:underdock:open_graph_metabox:*:*:*:*:*:wordpress:*:*"
       ],
+      "open-hours": [
+        "cpe:2.3:a:pixelgrade:open_hours:*:*:*:*:*:wordpress:*:*"
+      ],
       "open-rdw-kenteken-voertuiginformatie": [
         "cpe:2.3:a:tussendoor:open_rdw_kenteken_voertuiginformatie:*:*:*:*:*:wordpress:*:*"
       ],
@@ -17217,6 +17286,9 @@
       ],
       "password-protected": [
         "cpe:2.3:a:wpexperts:password_protected:*:*:*:*:*:wordpress:*:*"
+      ],
+      "password-protected-woo-store": [
+        "cpe:2.3:a:rajkakadiya:password_protected_woo_store:*:*:*:*:*:wordpress:*:*"
       ],
       "passwords-manager": [
         "cpe:2.3:a:hirewebxperts:passwords_manager:*:*:*:*:*:wordpress:*:*"
@@ -17988,6 +18060,7 @@
         "cpe:2.3:a:properfraction:profilepress:*:*:*:*:pro:wordpress:*:*"
       ],
       "profit-products-tables-for-woocommerce": [
+        "cpe:2.3:a:pluginus:active_products_tables_for_woocommerce:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:pluginus:woot:*:*:*:*:*:wordpress:*:*"
       ],
       "progress-bar": [
@@ -18235,6 +18308,9 @@
       "rate-star-review": [
         "cpe:2.3:a:videowhisper:rate_star_review:*:*:*:*:*:wordpress:*:*"
       ],
+      "ratemyagent-official": [
+        "cpe:2.3:a:ratemyagent:ratemyagent_official:*:*:*:*:*:wordpress:*:*"
+      ],
       "rating-bws": [
         "cpe:2.3:a:bestwebsoft:rating:*:*:*:*:*:wordpress:*:*"
       ],
@@ -18245,8 +18321,7 @@
         "cpe:2.3:a:moc:review_ratings:*:*:*:*:*:wordpress:*:*"
       ],
       "ravpage": [
-        "cpe:2.3:a:matiskiba:ravpage:*:*:*:*:*:wordpress:*:*",
-        "cpe:2.3:a:ravpage_project:ravpage:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:matiskiba:ravpage:*:*:*:*:*:wordpress:*:*"
       ],
       "raygun4wp": [
         "cpe:2.3:a:raygun:raygun4wp:*:*:*:*:*:wordpress:*:*"
@@ -18305,6 +18380,9 @@
       ],
       "really-simple-google-tag-manager": [
         "cpe:2.3:a:hasthemes:really_simple_google_tag_manager:*:*:*:*:*:wordpress:*:*"
+      ],
+      "realteo-2": [
+        "cpe:2.3:a:purethemes:realteo:*:*:*:*:*:wordpress:*:*"
       ],
       "realty": [
         "cpe:2.3:a:bestwebsoft:realty:*:*:*:*:*:wordpress:*:*"
@@ -18485,6 +18563,9 @@
       "responsive-horizontal-vertical-and-accordion-tabs": [
         "cpe:2.3:a:i13websolution:wp_responsive_tabs:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:i13websolution:wp_responsive_tabs_horizontal_vertical_and_accordion_tabs:*:*:*:*:*:wordpress:*:*"
+      ],
+      "responsive-iframe": [
+        "cpe:2.3:a:patrickpelayo:responsive_iframe:*:*:*:*:*:wordpress:*:*"
       ],
       "responsive-lightbox": [
         "cpe:2.3:a:dfactory:responsive_lightbox:*:*:*:*:*:wordpress:*:*"
@@ -20296,6 +20377,9 @@
       "tabs-responsive": [
         "cpe:2.3:a:wpshopmart:tabs_responsive:*:*:*:*:*:wordpress:*:*"
       ],
+      "tabs-shortcode-and-widget": [
+        "cpe:2.3:a:otwthemes:tabs_shortcode_and_widget:*:*:*:*:*:wordpress:*:*"
+      ],
       "tabulate": [
         "cpe:2.3:a:samwilson:tabulate:*:*:*:*:*:wordpress:*:*"
       ],
@@ -20595,7 +20679,8 @@
         "cpe:2.3:a:radiustheme:portfolio:*:*:*:*:free:wordpress:*:*"
       ],
       "tlp-team": [
-        "cpe:2.3:a:radiustheme:team_-_wordpress_team_members_showcase:*:*:*:*:*:wordpress:*:*"
+        "cpe:2.3:a:radiustheme:team_-_wordpress_team_members_showcase:*:*:*:*:*:wordpress:*:*",
+        "cpe:2.3:a:radiustheme:team_-_wordpress_team_members_showcase:*:*:*:*:free:wordpress:*:*"
       ],
       "to-top": [
         "cpe:2.3:a:catchplugins:to_top:*:*:*:*:*:wordpress:*:*"
@@ -21766,6 +21851,9 @@
       "woo-parcel-pro": [
         "cpe:2.3:a:parcelpro:parcel_pro:*:*:*:*:*:wordpress:*:*"
       ],
+      "woo-payment-gateway-for-piraeus-bank": [
+        "cpe:2.3:a:papaki:piraeus_bank_woocommerce_payment_gateway:*:*:*:*:*:wordpress:*:*"
+      ],
       "woo-pdf-invoice-builder": [
         "cpe:2.3:a:rednao:woocommerce_pdf_invoice_builder:*:*:*:*:*:wordpress:*:*"
       ],
@@ -21941,6 +22029,9 @@
       ],
       "woocommerce-multilingual": [
         "cpe:2.3:a:onthegosystems:woocommerce_multilingual_\\\u0026_multicurrency:*:*:*:*:*:wordpress:*:*"
+      ],
+      "woocommerce-paymaster-gateway-019": [
+        "cpe:2.3:a:qazomardok:paymaster_for_woocommerce:*:*:*:*:*:wordpress:*:*"
       ],
       "woocommerce-payments": [
         "cpe:2.3:a:automattic:woopayments:*:*:*:*:*:wordpress:*:*"
@@ -22733,6 +22824,9 @@
       "wp-google-places-review-slider": [
         "cpe:2.3:a:ljapps:wp_google_review_slider:*:*:*:*:*:wordpress:*:*"
       ],
+      "wp-google-street-view": [
+        "cpe:2.3:a:pagup:wp_google_street_view_\\\u0026_google_maps:*:*:*:*:*:wordpress:*:*"
+      ],
       "wp-google-tag-manager": [
         "cpe:2.3:a:conlabz:wp_google_tag_manager:*:*:*:*:*:wordpress:*:*"
       ],
@@ -22979,6 +23073,7 @@
         "cpe:2.3:a:prasadkirpekar:wp_meta_and_date_remover:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-meta-data-filter-and-taxonomy-filter": [
+        "cpe:2.3:a:pluginus:meta_data_and_taxonomies_filter:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:pluginus:wordpress_meta_data_and_taxonomies_filter:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-meta-seo": [
@@ -23058,6 +23153,9 @@
       ],
       "wp-performance-score-booster": [
         "cpe:2.3:a:wp_performance_score_booster_project:wp_performance_score_booster:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-pexels-free-stock-photos": [
+        "cpe:2.3:a:raajtram:pexels\\:free_stock_photos:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-photo-album-plus": [
         "cpe:2.3:a:wp_photo_album_plus_project:wp_photo_album_plus:*:*:*:*:*:wordpress:*:*",
@@ -23154,6 +23252,9 @@
       ],
       "wp-programmmanager": [
         "cpe:2.3:a:mantus667:wp-pmanager:*:*:*:*:*:wordpress:*:*"
+      ],
+      "wp-projects-portfolio": [
+        "cpe:2.3:a:phptechie:wp_projects_portfolio_with_client_testimonials:*:*:*:*:*:wordpress:*:*"
       ],
       "wp-propagator": [
         "cpe:2.3:a:widgilabs:plugin_propagator:*:*:*:*:*:wordpress:*:*"
@@ -23925,6 +24026,9 @@
         "cpe:2.3:a:mailpoet:mailpoet_newsletters:*:*:*:*:*:wordpress:*:*",
         "cpe:2.3:a:mailpoet:mailpoet_newsletters:*:*:-:-:-:wordpress:*:*"
       ],
+      "x-addons-elementor": [
+        "cpe:2.3:a:pencilwp:xpress_addons_for_elementor:*:*:*:*:*:wordpress:*:*"
+      ],
       "x-forms-express": [
         "cpe:2.3:a:nex-forms_lite_project:nex-forms_lite:*:*:*:*:*:wordpress:*:*"
       ],
@@ -24276,6 +24380,9 @@
       ],
       "bloger": [
         "cpe:2.3:a:accesspressthemes:bloger:*:*:*:*:*:wordpress:*:*"
+      ],
+      "bloglo": [
+        "cpe:2.3:a:peregrine-themes:bloglo:*:*:*:*:*:wordpress:*:*"
       ],
       "blogpoet": [
         "cpe:2.3:a:websiteinwp:blogpoet:*:*:*:*:*:wordpress:*:*"
