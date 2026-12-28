@@ -152,6 +152,27 @@ func Test_packageURL(t *testing.T) {
 			},
 			expect: "pkg:maven/org.apache.groovy/groovy@4.0.33",
 		},
+		{
+			// spring boot 4 module jars ship no pom metadata and only Implementation-Title in the manifest
+			name: "spring-boot-security 4 without pom metadata",
+			pkg: pkg.Package{
+				Name:     "spring-boot-security",
+				Version:  "4.0.9",
+				Language: pkg.Java,
+				Type:     pkg.JavaPkg,
+				Metadata: pkg.JavaArchive{
+					VirtualPath: "spring-boot-security-4.0.9.jar",
+					Manifest: &pkg.JavaManifest{
+						Main: []pkg.KeyValue{
+							{Key: "Automatic-Module-Name", Value: "spring.boot.security"},
+							{Key: "Implementation-Title", Value: "Spring Boot Security"},
+							{Key: "Implementation-Version", Value: "4.0.9"},
+						},
+					},
+				},
+			},
+			expect: "pkg:maven/org.springframework.boot/spring-boot-security@4.0.9",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.expect, func(t *testing.T) {
