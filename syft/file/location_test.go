@@ -51,6 +51,17 @@ func TestLocation_ID(t *testing.T) {
 
 }
 
+func TestNewExternalLocation(t *testing.T) {
+	ext := NewExternalLocation("ci/build.attestation.json")
+
+	assert.Equal(t, "ci/build.attestation.json", ext.RealPath)
+	assert.Equal(t, "ci/build.attestation.json", ext.AccessPath)
+	assert.Equal(t, ExternalFileSystemID, ext.FileSystemID)
+	assert.NotNil(t, ext.Annotations)
+	assert.False(t, ext.Equals(NewLocation("ci/build.attestation.json")), "an external file is not the same path within the scan target")
+	assert.NotEqual(t, ext.ID(), NewLocation("ci/build.attestation.json").ID())
+}
+
 func TestLocation_fullPathIsIdentity(t *testing.T) {
 	a := NewLocationFromCoordinates(Coordinates{RealPath: "/a.jar", FullPath: "/a.jar!/META-INF/MANIFEST.MF"})
 	b := NewLocationFromCoordinates(Coordinates{RealPath: "/b.jar", FullPath: "/b.jar!/META-INF/MANIFEST.MF"})

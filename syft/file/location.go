@@ -96,6 +96,12 @@ func NewLocation(realPath string) Location {
 	}
 }
 
+// NewExternalLocation creates a new Location for a file outside the scan target (e.g. one read from the host rather than
+// the scanned source), marked with ExternalFileSystemID.
+func NewExternalLocation(path string) Location {
+	return NewLocationFromCoordinates(NewCoordinates(path, ExternalFileSystemID))
+}
+
 // NewVirtualLocation creates a new location for a path accessed by a virtual path (a path with a symlink or hardlink somewhere in the path)
 func NewVirtualLocation(realPath, accessPath string) Location {
 	return Location{

@@ -746,6 +746,12 @@ func Test_lookupRelationship(t *testing.T) {
 			comment: "evident-by: indicates the package's existence is evident by the given file",
 		},
 		{
+			input:   artifact.AttestedByRelationship,
+			exists:  true,
+			ty:      helpers.OtherRelationship,
+			comment: "attested-by: indicates that an accompanying in-toto build attestation observed this package",
+		},
+		{
 			input:  "made-up",
 			exists: false,
 		},

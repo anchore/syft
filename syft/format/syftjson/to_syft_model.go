@@ -291,22 +291,26 @@ func toSyftRelationship(idMap map[string]any, relationship model.Relationship, i
 
 	typ := artifact.RelationshipType(relationship.Type)
 
+	var unknownErr error
 	switch typ {
-	case artifact.OwnershipByFileOverlapRelationship, artifact.ContainsRelationship, artifact.DependencyOfRelationship, artifact.EvidentByRelationship:
+	case artifact.OwnershipByFileOverlapRelationship, artifact.ContainsRelationship, artifact.DependencyOfRelationship, artifact.EvidentByRelationship, artifact.AttestedByRelationship, artifact.DescribedByRelationship:
 	default:
-		if !strings.Contains(string(typ), "dependency-of") {
-			return nil, fmt.Errorf("unknown relationship type: %s", string(typ))
+		if strings.Contains(string(typ), "dependency-of") {
+			// lets try to stay as compatible as possible with similar relationship types without dropping the relationship
+			log.Warnf("assuming %q for relationship type %q", artifact.DependencyOfRelationship, typ)
+			typ = artifact.DependencyOfRelationship
+			break
 		}
-		// lets try to stay as compatible as possible with similar relationship types without dropping the relationship
-		log.Warnf("assuming %q for relationship type %q", artifact.DependencyOfRelationship, typ)
-		typ = artifact.DependencyOfRelationship
+		// keep the relationship (and its untyped metadata) rather than dropping it, but still report it so the
+		// caller warns once per distinct type rather than once per relationship
+		unknownErr = fmt.Errorf("unknown relationship type (kept as-is): %s", string(typ))
 	}
 	return &artifact.Relationship{
 		From: from,
 		To:   to,
 		Type: typ,
 		Data: relationship.Metadata,
-	}, nil
+	}, unknownErr
 }
 
 func toSyftDescriptor(d model.Descriptor) sbom.Descriptor {

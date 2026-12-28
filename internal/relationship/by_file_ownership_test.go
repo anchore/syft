@@ -68,7 +68,7 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 					From: parent,
 					To:   child,
 					Type: artifact.OwnershipByFileOverlapRelationship,
-					Data: ownershipByFilesMetadata{
+					Data: artifact.FileOwnershipOverlapMetadata{
 						Files: []string{
 							"/d/path",
 						},
@@ -176,7 +176,7 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 					From: realFileOwner,
 					To:   consumerPackage,
 					Type: artifact.OwnershipByFileOverlapRelationship,
-					Data: ownershipByFilesMetadata{
+					Data: artifact.FileOwnershipOverlapMetadata{
 						Files: []string{
 							"/usr/share/jenkins/jenkins.war",
 						},
@@ -245,7 +245,7 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 					From: parent,
 					To:   child,
 					Type: artifact.OwnershipByFileOverlapRelationship,
-					Data: ownershipByFilesMetadata{
+					Data: artifact.FileOwnershipOverlapMetadata{
 						Files: []string{
 							"/usr/bin/gzip",
 						},
@@ -287,7 +287,7 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 					From: parent,
 					To:   child,
 					Type: artifact.OwnershipByFileOverlapRelationship,
-					Data: ownershipByFilesMetadata{
+					Data: artifact.FileOwnershipOverlapMetadata{
 						Files: []string{
 							"/another/path",
 						},
@@ -362,7 +362,7 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 						From: parent,
 						To:   child,
 						Type: artifact.OwnershipByFileOverlapRelationship,
-						Data: ownershipByFilesMetadata{
+						Data: artifact.FileOwnershipOverlapMetadata{
 							Files: []string{"/usr/local/lib/perl5/site_perl/5.40.4/x86_64-linux/auto/Net/SSLeay/SSLeay.so"},
 						},
 					},
