@@ -1,21 +1,27 @@
 package javascript
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	stereofile "github.com/anchore/stereoscope/pkg/file"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/pkgtest"
+	"github.com/anchore/syft/syft/source"
+	"github.com/anchore/syft/syft/source/directorysource"
 )
 
 func TestParseYarnBerry(t *testing.T) {
@@ -1104,13 +1110,13 @@ func TestParseYarnV1LockFile_missingValues(t *testing.T) {
 			// a dependency line without a constraint is dropped rather than indexed past its end
 			name:    "dependency without version",
 			content: "# yarn lockfile v1\n\na@1:\n  version \"1\"\n  dependencies:\n    b\n\n",
-			want:    []yarnPackage{{Name: "a", Version: "1", Dependencies: map[string]string{}}},
+			want:    []yarnPackage{{Name: "a", Version: "1", Dependencies: map[string]string{}, Descriptors: []string{"a@1"}}},
 		},
 		{
 			// a field line without a value leaves the field empty
 			name:    "field without value",
 			content: "# yarn lockfile v1\n\na@1:\n  version\n\n",
-			want:    []yarnPackage{{Name: "a", Dependencies: map[string]string{}}},
+			want:    []yarnPackage{{Name: "a", Dependencies: map[string]string{}, Descriptors: []string{"a@1"}}},
 		},
 	}
 	for _, tt := range tests {
@@ -1124,4 +1130,189 @@ func TestParseYarnV1LockFile_missingValues(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// TestParseYarnBerryMultiVersionProductionReachability is the regression for
+// anchore/syft#5651. chalk and string-width are production dependencies. Each name
+// also has a second version reachable only from devDependencies, and that version
+// does not depend on color-convert or is-fullwidth-code-point. Those packages are
+// still production because another version's dependency path reaches them.
+func TestParseYarnBerryMultiVersionProductionReachability(t *testing.T) {
+	dir := "testdata/yarn-berry-multi-version"
+	production := []string{
+		"ansi-styles@4.3.0",
+		"chalk@4.1.2",
+		"color-convert@2.0.1",
+		"color-name@1.1.4",
+		"is-fullwidth-code-point@3.0.0",
+		"string-width@4.2.3",
+	}
+	withDev := []string{
+		"ansi-styles@4.3.0",
+		"ansi-styles@6.2.3",
+		"chalk@4.1.2",
+		"color-convert@2.0.1",
+		"color-name@1.1.4",
+		"is-fullwidth-code-point@3.0.0",
+		"slice-ansi@4.0.0",
+		"string-width@4.2.3",
+		"string-width@5.1.2",
+		"wrap-ansi@8.1.0",
+	}
+
+	const runs = 40
+	for _, includeDev := range []bool{false, true} {
+		want := production
+		if includeDev {
+			want = withDev
+		}
+		for run := 0; run < runs; run++ {
+			pkgs, rels := parseYarnLockDir(t, dir, includeDev)
+			assert.Equal(t, want, yarnPkgIDs(pkgs), "includeDev=%v run %d", includeDev, run)
+			assert.Equal(t, wantRels(includeDev), yarnRelIDs(rels), "includeDev=%v run %d", includeDev, run)
+		}
+	}
+}
+
+func wantRels(includeDev bool) []string {
+	rels := []string{
+		"ansi-styles@4.3.0 [dependency-of] chalk@4.1.2",
+		"color-convert@2.0.1 [dependency-of] ansi-styles@4.3.0",
+		"color-name@1.1.4 [dependency-of] color-convert@2.0.1",
+		"is-fullwidth-code-point@3.0.0 [dependency-of] string-width@4.2.3",
+	}
+	if includeDev {
+		rels = append(rels,
+			"ansi-styles@4.3.0 [dependency-of] wrap-ansi@8.1.0",
+			"ansi-styles@6.2.3 [dependency-of] chalk@4.1.2",
+			"ansi-styles@6.2.3 [dependency-of] wrap-ansi@8.1.0",
+			"is-fullwidth-code-point@3.0.0 [dependency-of] slice-ansi@4.0.0",
+			"string-width@4.2.3 [dependency-of] slice-ansi@4.0.0",
+			"string-width@4.2.3 [dependency-of] wrap-ansi@8.1.0",
+			"string-width@5.1.2 [dependency-of] slice-ansi@4.0.0",
+			"string-width@5.1.2 [dependency-of] wrap-ansi@8.1.0",
+		)
+	}
+	sort.Strings(rels)
+	return rels
+}
+
+// TestFindDevOnlyPkgs_MultipleVersionsKeepProductionPaths locks the graph walk
+// against the two orders that used to disagree: the dev-only version of a shared
+// name stored last, and stored first.
+func TestFindDevOnlyPkgs_MultipleVersionsKeepProductionPaths(t *testing.T) {
+	pkgs := []yarnPackage{
+		{Name: "chalk", Version: "4.1.2", Descriptors: []string{"chalk@npm:4.1.2"}, Dependencies: map[string]string{"ansi-styles": "npm:^4.2.1"}},
+		{Name: "ansi-styles", Version: "4.3.0", Descriptors: []string{"ansi-styles@npm:^4.2.1"}, Dependencies: map[string]string{"color-convert": "npm:^2.0.1"}},
+		{Name: "color-convert", Version: "2.0.1", Descriptors: []string{"color-convert@npm:2.0.1", "color-convert@npm:^2.0.1"}, Dependencies: map[string]string{"color-name": "npm:^1.1.4"}},
+		{Name: "color-name", Version: "1.1.4", Descriptors: []string{"color-name@npm:^1.1.4"}},
+		{Name: "string-width", Version: "4.2.3", Descriptors: []string{"string-width@npm:4.2.3"}, Dependencies: map[string]string{"is-fullwidth-code-point": "npm:^3.0.0"}},
+		{Name: "is-fullwidth-code-point", Version: "3.0.0", Descriptors: []string{"is-fullwidth-code-point@npm:^3.0.0"}},
+		{Name: "ansi-styles", Version: "6.2.3", Descriptors: []string{"ansi-styles@npm:^6.2.1"}},
+		{Name: "string-width", Version: "5.1.2", Descriptors: []string{"string-width@npm:^5.0.1"}},
+		{Name: "wrap-ansi", Version: "8.1.0", Descriptors: []string{"wrap-ansi@npm:8.1.0"}, Dependencies: map[string]string{"ansi-styles": "npm:^6.2.1", "string-width": "npm:^5.0.1"}},
+		{Name: "slice-ansi", Version: "4.0.0", Descriptors: []string{"slice-ansi@npm:4.0.0"}, Dependencies: map[string]string{"is-fullwidth-code-point": "npm:^3.0.0", "string-width": "npm:^5.0.1"}},
+	}
+	prod := map[string]string{"chalk": "4.1.2", "string-width": "4.2.3"}
+	dev := map[string]string{"wrap-ansi": "8.1.0", "color-convert": "2.0.1", "slice-ansi": "4.0.0"}
+	want := map[string]bool{
+		"ansi-styles@6.2.3":  true,
+		"slice-ansi@4.0.0":   true,
+		"string-width@5.1.2": true,
+		"wrap-ansi@8.1.0":    true,
+	}
+
+	reversed := append([]yarnPackage(nil), pkgs...)
+	for i, j := 0, len(reversed)-1; i < j; i, j = i+1, j-1 {
+		reversed[i], reversed[j] = reversed[j], reversed[i]
+	}
+
+	for _, order := range [][]yarnPackage{pkgs, reversed} {
+		got := findDevOnlyPkgs(order, prod, dev)
+		assert.Equal(t, want, got)
+	}
+}
+
+func TestFindDevOnlyPkgs_ClassicDescriptors(t *testing.T) {
+	pkgs := []yarnPackage{
+		{Name: "prod-pkg", Version: "1.0.0", Descriptors: []string{"prod-pkg@^1.0.0"}, Dependencies: map[string]string{"shared-pkg": "^1.0.0"}},
+		{Name: "shared-pkg", Version: "1.0.0", Descriptors: []string{"shared-pkg@^1.0.0"}},
+		{Name: "dev-pkg", Version: "1.0.0", Descriptors: []string{"dev-pkg@^1.0.0"}, Dependencies: map[string]string{"dev-only-transitive": "^1.0.0"}},
+		{Name: "dev-only-transitive", Version: "1.0.0", Descriptors: []string{"dev-only-transitive@^1.0.0"}},
+	}
+
+	got := findDevOnlyPkgs(pkgs, map[string]string{"prod-pkg": "^1.0.0"}, map[string]string{"dev-pkg": "^1.0.0"})
+	assert.Equal(t, map[string]bool{
+		"dev-only-transitive@1.0.0": true,
+		"dev-pkg@1.0.0":             true,
+	}, got)
+}
+
+func TestYarnDescriptorList(t *testing.T) {
+	tests := []struct {
+		key  string
+		want []string
+	}{
+		{key: `"chalk@npm:4.1.2":`, want: []string{"chalk@npm:4.1.2"}},
+		{key: "color-convert@npm:2.0.1, color-convert@npm:^2.0.1", want: []string{"color-convert@npm:2.0.1", "color-convert@npm:^2.0.1"}},
+		{key: `"@babel/code-frame@^7.0.0", "@babel/code-frame@^7.10.4":`, want: []string{"@babel/code-frame@^7.0.0", "@babel/code-frame@^7.10.4"}},
+		{key: "ajv@^6.10.2, ajv@^6.5.5:", want: []string{"ajv@^6.10.2", "ajv@^6.5.5"}},
+		{key: "foo@>=1.0.0, <2.0.0:", want: []string{"foo@>=1.0.0, <2.0.0"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			assert.Equal(t, tt.want, yarnDescriptorList(tt.key))
+		})
+	}
+}
+
+func parseYarnLockDir(t *testing.T, dir string, includeDev bool) ([]pkg.Package, []artifact.Relationship) {
+	t.Helper()
+	fixture := filepath.Join(dir, "yarn.lock")
+	absPath, err := filepath.Abs(fixture)
+	require.NoError(t, err)
+	data, err := os.ReadFile(fixture)
+	require.NoError(t, err)
+
+	src, err := directorysource.NewFromPath(dir)
+	require.NoError(t, err)
+	resolver, err := src.FileResolver(source.AllLayersScope)
+	require.NoError(t, err)
+
+	reader := file.LocationReadCloser{
+		Location: file.NewVirtualLocationFromDirectory(
+			filepath.ToSlash(fixture),
+			filepath.ToSlash(fixture),
+			*stereofile.NewFileReference(stereofile.Path(absPath)),
+		),
+		ReadCloser: io.NopCloser(bytes.NewReader(data)),
+	}
+	adapter := newGenericYarnLockAdapter(CatalogerConfig{IncludeDevDependencies: includeDev})
+	pkgs, rels, err := adapter.parseYarnLock(context.Background(), resolver, nil, reader)
+	require.NoError(t, err)
+	return pkgs, rels
+}
+
+func yarnRelIDs(rels []artifact.Relationship) []string {
+	ids := make([]string, 0, len(rels))
+	for _, rel := range rels {
+		from, fromOK := rel.From.(pkg.Package)
+		to, toOK := rel.To.(pkg.Package)
+		if !fromOK || !toOK {
+			ids = append(ids, string(rel.From.ID())+" ["+string(rel.Type)+"] "+string(rel.To.ID()))
+			continue
+		}
+		ids = append(ids, from.Name+"@"+from.Version+" ["+string(rel.Type)+"] "+to.Name+"@"+to.Version)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func yarnPkgIDs(pkgs []pkg.Package) []string {
+	ids := make([]string, 0, len(pkgs))
+	for _, p := range pkgs {
+		ids = append(ids, p.Name+"@"+p.Version)
+	}
+	sort.Strings(ids)
+	return ids
 }
