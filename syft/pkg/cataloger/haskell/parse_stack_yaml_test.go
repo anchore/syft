@@ -128,3 +128,37 @@ func Test_corruptStackYaml(t *testing.T) {
 		WithError().
 		TestParser(t, parseStackYaml)
 }
+
+func TestParseStackYamlWithGitExtraDeps(t *testing.T) {
+	fixture := "testdata/stack-git-extra-deps.yaml"
+	locationSet := file.NewLocationSet(file.NewLocation(fixture))
+
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "hspec",
+			Version:   "2.9.4",
+			PURL:      "pkg:hackage/hspec@2.9.4",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlEntry{
+				PkgHash: "658a6a74d5a70c040edd6df2a12228c6d9e63082adaad1ed4d0438ad082a0ef3",
+			},
+		},
+		{
+			Name:      "stm",
+			Version:   "2.5.0.2",
+			PURL:      "pkg:hackage/stm@2.5.0.2",
+			Locations: locationSet,
+			Language:  pkg.Haskell,
+			Type:      pkg.HackagePkg,
+			Metadata: pkg.HackageStackYamlEntry{
+				PkgHash: "e4dc6473faaa75fbd7eccab4e3ee1d651d75bb0e49946ef0b8b751ccde771a55",
+			},
+		},
+	}
+
+	var expectedRelationships []artifact.Relationship
+
+	pkgtest.TestFileParser(t, fixture, parseStackYaml, expectedPkgs, expectedRelationships)
+}

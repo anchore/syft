@@ -17,7 +17,7 @@ import (
 var _ generic.Parser = parseStackYaml
 
 type stackYaml struct {
-	ExtraDeps []string `yaml:"extra-deps"`
+	ExtraDeps []yaml.Node `yaml:"extra-deps"`
 }
 
 // parseStackYaml is a parser function for stack.yaml contents, returning all packages discovered.
@@ -31,7 +31,11 @@ func parseStackYaml(_ context.Context, _ file.Resolver, _ *generic.Environment, 
 
 	var pkgs []pkg.Package
 	for _, dep := range stackFile.ExtraDeps {
-		pkgName, pkgVersion, pkgHash := parseStackPackageEncoding(dep)
+		// extra-deps can also be mappings (e.g. a git or archive source), which don't name a hackage version
+		if dep.Kind != yaml.ScalarNode {
+			continue
+		}
+		pkgName, pkgVersion, pkgHash := parseStackPackageEncoding(dep.Value)
 		pkgs = append(
 			pkgs,
 			newPackage(
