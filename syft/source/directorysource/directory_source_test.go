@@ -287,6 +287,75 @@ func Test_DirectorySource_Exclusions(t *testing.T) {
 			exclusions: []string{"/empty"},
 			err:        true,
 		},
+		{
+			input: "testdata/image-simple",
+			desc:  "negation re-includes a file under an excluded directory",
+			glob:  "**",
+			expected: []string{
+				"Dockerfile",
+				"file-1.txt",
+				"file-2.txt",
+				"target/really/nested/file-3.txt",
+			},
+			exclusions: []string{"./target", "!**/nested/**"},
+		},
+		{
+			input: "testdata/image-simple",
+			desc:  "negation re-includes only what it matches",
+			glob:  "**",
+			expected: []string{
+				"Dockerfile",
+				"file-1.txt",
+			},
+			exclusions: []string{"**/*.txt", "!**/file-1.txt"},
+		},
+		{
+			input: "testdata/image-simple",
+			desc:  "negation with a trailing slash re-includes the directory contents",
+			glob:  "**",
+			expected: []string{
+				"Dockerfile",
+				"file-1.txt",
+				"file-2.txt",
+				"target/really/nested/file-3.txt",
+			},
+			exclusions: []string{"./target/", "!./target/really/"},
+		},
+		{
+			input: "testdata/image-simple",
+			desc:  "order matters: an exclusion after the negation wins",
+			glob:  "**",
+			expected: []string{
+				"Dockerfile",
+				"file-1.txt",
+				"file-2.txt",
+			},
+			exclusions: []string{"!**/nested/**", "./target"},
+		},
+		{
+			input: "testdata/image-simple",
+			desc:  "negation only is a no-op",
+			glob:  "**",
+			expected: []string{
+				"Dockerfile",
+				"file-1.txt",
+				"file-2.txt",
+				"target/really/nested/file-3.txt",
+			},
+			exclusions: []string{"!**/nested/**"},
+		},
+		{
+			input:      "testdata/path-detected",
+			desc:       "negated pattern error incorrect start",
+			exclusions: []string{"**/empty", "!empty"},
+			err:        true,
+		},
+		{
+			input:      "testdata/path-detected",
+			desc:       "negated pattern error starting with /",
+			exclusions: []string{"**/empty", "!/empty"},
+			err:        true,
+		},
 	}
 
 	for _, test := range testCases {
@@ -427,6 +496,67 @@ func Test_getDirectoryExclusionFunctions_crossPlatform(t *testing.T) {
 				result := f("", test.path, test.finfo, nil)
 				require.Equal(t, test.walkHint, result)
 			}
+		})
+	}
+}
+
+func Test_getDirectoryExclusionFunctions_negation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("emulates posix paths")
+	}
+	dir := file.ManualInfo{ModeValue: os.ModeDir}
+	regular := file.ManualInfo{}
+
+	tests := []struct {
+		desc       string
+		exclusions []string
+		path       string
+		finfo      os.FileInfo
+		want       error
+	}{
+		{
+			desc:       "excluded directory is not pruned when a negation exists",
+			exclusions: []string{"**/testdata", "!**/testdata/keep/**"},
+			path:       "/root/testdata",
+			finfo:      dir,
+			want:       nil,
+		},
+		{
+			desc:       "file under an excluded directory is skipped",
+			exclusions: []string{"**/testdata", "!**/testdata/keep/**"},
+			path:       "/root/testdata/other/a.txt",
+			finfo:      regular,
+			want:       fileresolver.ErrSkipPath,
+		},
+		{
+			desc:       "file re-included by the negation",
+			exclusions: []string{"**/testdata", "!**/testdata/keep/**"},
+			path:       "/root/testdata/keep/a.txt",
+			finfo:      regular,
+			want:       nil,
+		},
+		{
+			desc:       "exclusion after the negation wins",
+			exclusions: []string{"!**/testdata/keep/**", "**/testdata"},
+			path:       "/root/testdata/keep/a.txt",
+			finfo:      regular,
+			want:       fileresolver.ErrSkipPath,
+		},
+		{
+			desc:       "directory is still pruned without negations",
+			exclusions: []string{"**/testdata"},
+			path:       "/root/testdata",
+			finfo:      dir,
+			want:       fs.SkipDir,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			fns, err := GetDirectoryExclusionFunctions("/root", test.exclusions)
+			require.NoError(t, err)
+			require.Len(t, fns, 1)
+			require.Equal(t, test.want, fns[0]("", test.path, test.finfo, nil))
 		})
 	}
 }

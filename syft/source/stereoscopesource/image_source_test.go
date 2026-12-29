@@ -138,3 +138,30 @@ func Test_Describe(t *testing.T) {
 		require.Equal(t, test.expected, got)
 	}
 }
+
+func Test_getImageExclusionFunction(t *testing.T) {
+	tests := []struct {
+		name       string
+		exclusions []string
+		path       string
+		want       bool
+	}{
+		{name: "no exclusions", path: "/a/b.txt", want: false},
+		{name: "exclusion covers subpaths", exclusions: []string{"/really"}, path: "/really/nested/file.txt", want: true},
+		{name: "negation re-includes a file under an excluded dir", exclusions: []string{"**/testdata", "!**/testdata/keep/**"}, path: "/a/testdata/keep/x.txt", want: false},
+		{name: "negation covers subpaths of the pattern", exclusions: []string{"**/testdata", "!**/testdata/keep"}, path: "/a/testdata/keep/x.txt", want: false},
+		{name: "files outside the negation stay excluded", exclusions: []string{"**/testdata", "!**/testdata/keep/**"}, path: "/a/testdata/other/x.txt", want: true},
+		{name: "exclusion after the negation wins", exclusions: []string{"!**/testdata/keep/**", "**/testdata"}, path: "/a/testdata/keep/x.txt", want: true},
+		{name: "negation only is a no-op", exclusions: []string{"!**/testdata/keep/**"}, path: "/a/testdata/keep/x.txt", want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fn := getImageExclusionFunction(test.exclusions)
+			if len(test.exclusions) == 0 {
+				assert.Nil(t, fn)
+				return
+			}
+			assert.Equal(t, test.want, fn(test.path))
+		})
+	}
+}

@@ -3,6 +3,7 @@ package stereoscopesource
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/distribution/reference"
@@ -175,18 +176,19 @@ func getImageExclusionFunction(exclusions []string) func(string) bool {
 	if len(exclusions) == 0 {
 		return nil
 	}
-	// add subpath exclusions
-	for _, exclusion := range exclusions {
-		exclusions = append(exclusions, exclusion+"/**")
-	}
 	return func(path string) bool {
-		for _, exclusion := range exclusions {
-			matches, err := doublestar.Match(exclusion, path)
-			if err != nil {
-				return false
-			}
-			if matches {
-				return true
+		// the last matching pattern wins, a leading "!" re-includes
+		for i := len(exclusions) - 1; i >= 0; i-- {
+			exclusion, negated := strings.CutPrefix(exclusions[i], "!")
+			// each pattern also covers its subpaths
+			for _, pattern := range []string{exclusion, exclusion + "/**"} {
+				matches, err := doublestar.Match(pattern, path)
+				if err != nil {
+					return false
+				}
+				if matches {
+					return !negated
+				}
 			}
 		}
 		return false
