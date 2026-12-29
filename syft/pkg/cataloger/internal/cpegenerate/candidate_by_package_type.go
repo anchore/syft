@@ -125,7 +125,7 @@ var defaultCandidateAdditions = buildCandidateLookup(
 		{
 			pkg.BinaryPkg,
 			candidateKey{PkgName: "swipl"},
-			candidateAddition{AdditionalProducts: []string{"erlang/otp"}, AdditionalVendors: []string{"erlang"}},
+			candidateAddition{AdditionalProducts: []string{"swi-prolog"}, AdditionalVendors: []string{"swi-prolog"}},
 		},
 		{
 			pkg.BinaryPkg,

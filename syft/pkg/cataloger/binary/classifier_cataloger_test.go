@@ -3607,6 +3607,12 @@ func Test_Cataloger_PackageTypes(t *testing.T) {
 			wantPURL:       "pkg:generic/haproxy@1.5.14",
 			wantCPEs:       []string{"cpe:2.3:a:haproxy:haproxy:1.5.14:*:*:*:*:*:*:*"},
 		},
+		{
+			logicalFixture: "swipl/9.3.8/linux-amd64",
+			wantType:       pkg.BinaryPkg,
+			wantPURL:       "pkg:generic/swipl@9.3.8",
+			wantCPEs:       []string{"cpe:2.3:a:swi-prolog:swi-prolog:9.3.8:*:*:*:*:*:*:*"},
+		},
 	}
 
 	for _, test := range tests {
