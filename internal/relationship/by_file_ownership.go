@@ -97,6 +97,7 @@ func findOwnershipByFilesRelationships(resolver file.Resolver, catalog *pkg.Coll
 	// to check if a file is already owned by the same type of package when we're
 	// determining ownership via symlink.
 	directOwnership := directOwnersByPath(catalog)
+	archivePackages := packagesByArchivePath(catalog)
 
 	// Now establish relationships, considering symlinks
 	for _, candidateOwnerPkg := range catalog.Sorted() {
@@ -139,7 +140,8 @@ func findOwnershipByFilesRelationships(resolver file.Resolver, catalog *pkg.Coll
 				}
 
 				// look for package(s) in the catalog that may be owned by this package and mark the relationship
-				for _, subPackage := range catalog.PackagesByPath(resolvedPath) {
+				ownedPackages := append(catalog.PackagesByPath(resolvedPath), archivePackages[resolvedPath]...)
+				for _, subPackage := range ownedPackages {
 					subID := subPackage.ID()
 					if subID == id {
 						continue
@@ -158,6 +160,24 @@ func findOwnershipByFilesRelationships(resolver file.Resolver, catalog *pkg.Coll
 	}
 
 	return relationships
+}
+
+// packagesByArchivePath includes archive contents in file ownership without changing the exact
+// location lookups of Collection.PackagesByPath. Owning an archive also owns the packages inside it.
+func packagesByArchivePath(catalog *pkg.Collection) map[string][]pkg.Package {
+	packages := make(map[string][]pkg.Package)
+	for _, p := range catalog.Sorted() {
+		paths := strset.New()
+		for _, loc := range p.Locations.ToSlice() {
+			if archive.ContainerPath(loc.Coordinates) != "" {
+				paths.Add(loc.RealPath)
+			}
+		}
+		for _, path := range paths.List() {
+			packages[path] = append(packages[path], p)
+		}
+	}
+	return packages
 }
 
 func directOwnersByPath(catalog *pkg.Collection) map[pkg.Type]*strset.Set {
@@ -222,8 +242,7 @@ func resolvePaths(ownedFilePath string, resolver file.Resolver) []string {
 
 	ownedFilePaths := strset.New(ownedFilePath)
 	for _, loc := range locs {
-		// Owned file paths are currently based on the top-level resolver, which is always the RealPath and includes
-		// all files found within archives at that location
+		// Owned file paths are resolved against the scan root, including when the file is an archive.
 		ownedFilePaths.Add(loc.RealPath)
 	}
 	return ownedFilePaths.List()

@@ -103,8 +103,8 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 			},
 		},
 		{
-			// the archive's own package (when it has one) is found by its path; what is inside it is
-			// linked to that package by CONTAINS, not owned by whoever owns the archive file
+			// The package manager owns the archive's contents too. Consumers use this relationship
+			// to apply distro advisories to bundled dependencies.
 			name: "top-level-owner-of-an-archive-does-not-own-packages-within-it",
 			setup: func(t testing.TB) ([]pkg.Package, []artifact.Relationship) {
 				parent := pkg.Package{
@@ -125,7 +125,12 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 				}
 				child.SetID()
 
-				return []pkg.Package{parent, child}, nil
+				return []pkg.Package{parent, child}, []artifact.Relationship{{
+					From: parent,
+					To:   child,
+					Type: artifact.OwnershipByFileOverlapRelationship,
+					Data: ownershipByFilesMetadata{Files: []string{"/opt/bundle.tar"}},
+				}}
 			},
 		},
 		{
@@ -384,6 +389,129 @@ func TestOwnershipByFilesRelationship(t *testing.T) {
 					t.Errorf("unexpected relationship (-want, +got): %s", d)
 				}
 			}
+		})
+	}
+}
+func TestOwnershipByFilesRelationship_nestedArchives(t *testing.T) {
+	const archivePath = "/opt/bundle.tar.gz"
+	owner := pkg.Package{
+		Name: "app",
+		Type: pkg.ApkPkg,
+		Metadata: pkg.ApkDBEntry{
+			Files: []pkg.ApkFileRecord{{Path: archivePath}},
+		},
+	}
+	owner.SetID()
+
+	for _, tc := range []struct {
+		name      string
+		pkgType   pkg.Type
+		locations []file.Coordinates
+		wantOwned bool
+	}{
+		{
+			name:    "nested jar",
+			pkgType: pkg.JavaPkg,
+			locations: []file.Coordinates{{
+				RealPath: archivePath, FullPath: archivePath + "!/lib/dep.jar",
+			}},
+			wantOwned: true,
+		},
+		{
+			name:    "multiple evidence locations inside deeply nested jar",
+			pkgType: pkg.JavaPkg,
+			locations: []file.Coordinates{
+				{RealPath: archivePath, FullPath: archivePath + "!/lib/dep.jar!/lib/inner.jar"},
+				{RealPath: archivePath, FullPath: archivePath + "!/lib/dep.jar!/lib/inner.jar!/META-INF/MANIFEST.MF"},
+			},
+			wantOwned: true,
+		},
+		{
+			name:    "JavaScript package inside nested ZIP",
+			pkgType: pkg.NpmPkg,
+			locations: []file.Coordinates{{
+				RealPath: archivePath, FullPath: archivePath + "!/app.zip!/node_modules/dep/package.json",
+			}},
+			wantOwned: true,
+		},
+		{
+			name:    "installed Python package with multiple evidence files",
+			pkgType: pkg.PythonPkg,
+			locations: []file.Coordinates{
+				{RealPath: archivePath, FullPath: archivePath + "!/dep.dist-info/METADATA"},
+				{RealPath: archivePath, FullPath: archivePath + "!/dep.dist-info/RECORD"},
+			},
+			wantOwned: true,
+		},
+		{
+			name:    "same entry in another archive",
+			pkgType: pkg.NpmPkg,
+			locations: []file.Coordinates{{
+				RealPath: "/opt/other.tar.gz", FullPath: "/opt/other.tar.gz!/app.zip!/node_modules/dep/package.json",
+			}},
+		},
+		{
+			name:      "archive path is not a directory prefix",
+			pkgType:   pkg.JavaPkg,
+			locations: []file.Coordinates{{RealPath: archivePath + "/lib/dep.jar"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			child := pkg.Package{Name: "dep", Type: tc.pkgType, Locations: file.NewLocationSet()}
+			for _, coordinates := range tc.locations {
+				child.Locations.Add(file.NewLocationFromCoordinates(coordinates))
+			}
+			child.SetID()
+			relations := byFileOwnershipOverlap(nil, pkg.NewCollection(owner, child))
+			if !tc.wantOwned {
+				require.Empty(t, relations)
+				return
+			}
+			require.Len(t, relations, 1)
+			require.Equal(t, owner.ID(), relations[0].From.ID())
+			require.Equal(t, child.ID(), relations[0].To.ID())
+			require.Equal(t, artifact.OwnershipByFileOverlapRelationship, relations[0].Type)
+			require.Equal(t, ownershipByFilesMetadata{Files: []string{archivePath}}, relations[0].Data)
+		})
+	}
+}
+
+func TestOwnershipByFilesRelationship_nestedArchiveSymlink(t *testing.T) {
+	const realPath = "/usr/share/bundle.zip"
+	const linkPath = "/opt/bundle.zip"
+	owner := func(name, path string) pkg.Package {
+		p := pkg.Package{Name: name, Type: pkg.DebPkg, Metadata: pkg.DpkgDBEntry{
+			Files: []pkg.DpkgFileRecord{{Path: path}},
+		}}
+		p.SetID()
+		return p
+	}
+	linkOwner := owner("link-owner", linkPath)
+	realOwner := owner("real-owner", realPath)
+	child := pkg.Package{
+		Name: "dep", Type: pkg.NpmPkg,
+		Locations: file.NewLocationSet(file.NewLocationFromCoordinates(file.Coordinates{
+			RealPath: realPath, FullPath: realPath + "!/node_modules/dep/package.json",
+		})),
+	}
+	child.SetID()
+	resolver := mockFR{translate: map[string]string{linkPath: realPath}}
+
+	for _, hasRealOwner := range []bool{false, true} {
+		name := "symlink owner owns nested package"
+		pkgs := []pkg.Package{linkOwner, child}
+		wantOwner := linkOwner
+		if hasRealOwner {
+			name = "direct owner takes precedence over symlink owner"
+			pkgs = append(pkgs, realOwner)
+			wantOwner = realOwner
+		}
+		t.Run(name, func(t *testing.T) {
+			relations := byFileOwnershipOverlap(resolver, pkg.NewCollection(pkgs...))
+			require.Len(t, relations, 1)
+			require.Equal(t, wantOwner.ID(), relations[0].From.ID())
+			require.Equal(t, child.ID(), relations[0].To.ID())
+			require.Equal(t, ownershipByFilesMetadata{Files: []string{realPath}}, relations[0].Data)
 		})
 	}
 }
