@@ -95,3 +95,39 @@ func Test_packagesFromLogicalDepsJSON_fixture_referenceassembly(t *testing.T) {
 		assert.NotEqual(t, "10.0.0.0", p.Version, "no 10.0.0.0 phantom")
 	}
 }
+
+func Test_runtimeTargets_fixture(t *testing.T) {
+	raw, err := os.ReadFile("testdata/deps-with-runtimetargets/MyApp.deps.json")
+	require.NoError(t, err)
+
+	var deps depsJSON
+	require.NoError(t, json.Unmarshal(raw, &deps))
+	deps.Location = file.NewLocation("/app/MyApp.deps.json")
+
+	doc := getLogicalDepsJSON(deps, nil)
+
+	var pe logicalPE
+	pe.Location = file.NewLocation("/app/runtimes/win/lib/net10.0/System.Management.dll")
+	require.True(t, attachAssociatedExecutables(&doc, pe))
+
+	management := doc.PackagesByNameVersion["System.Management/10.0.16"]
+	require.Len(t, management.Executables, 1)
+	assert.Equal(t, "runtimes/win/lib/net10.0/System.Management.dll", management.Executables[0].TargetPath)
+
+	var unrelated logicalPE
+	unrelated.Location = file.NewLocation("/app/runtimes/linux/lib/net10.0/System.Management.dll")
+	assert.False(t, attachAssociatedExecutables(&doc, unrelated))
+
+	cfg := DefaultCatalogerConfig().WithDepPackagesMustClaimDLL(true).WithDepPackagesMustHaveDLL(false)
+	_, pkgs, _ := packagesFromLogicalDepsJSON(doc, cfg)
+
+	locationsByName := make(map[string][]string)
+	for _, p := range pkgs {
+		for _, l := range p.Locations.ToSlice() {
+			locationsByName[p.Name] = append(locationsByName[p.Name], l.RealPath)
+		}
+	}
+
+	assert.Contains(t, locationsByName, "SkiaSharp.NativeAssets.Linux")
+	assert.Contains(t, locationsByName["System.Management"], "/app/runtimes/win/lib/net10.0/System.Management.dll")
+}
