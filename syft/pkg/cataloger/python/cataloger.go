@@ -17,6 +17,7 @@ func NewPackageCataloger(cfg CatalogerConfig) pkg.Cataloger {
 	setupFileParser := newSetupFileParser(cfg)
 	uvLockParser := newUvLockParser(cfg)
 	pdmLockParser := newPdmLockParser(cfg)
+	pylockParser := newPylockParser(cfg)
 	requirementsFileParser := newRequirementsParser(cfg)
 	return generic.NewCataloger("python-package-cataloger").
 		WithParserByGlobs(requirementsFileParser.parseRequirementsTxt, "**/*requirements*.txt").
@@ -27,7 +28,9 @@ func NewPackageCataloger(cfg CatalogerConfig) pkg.Cataloger {
 		// (created by "uv lock --script <name>.py") are named "<name>.py.lock"
 		// and use the same format, so catalog both.
 		WithParserByGlobs(uvLockParser.parseUvLock, "**/uv.lock", "**/*.py.lock").
-		WithParserByGlobs(pdmLockParser.parsePdmLock, "**/pdm.lock")
+		WithParserByGlobs(pdmLockParser.parsePdmLock, "**/pdm.lock").
+		// PEP 751 lock files are named "pylock.toml" or "pylock.<name>.toml"
+		WithParserByGlobs(pylockParser.parsePylock, "**/pylock.toml", "**/pylock.*.toml")
 }
 
 // NewInstalledPackageCataloger returns a new cataloger for python packages within egg or wheel installation directories.

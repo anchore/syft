@@ -580,6 +580,8 @@ func Test_IndexCataloger_Globs(t *testing.T) {
 				"src/uv.lock",
 				"src/script.py.lock",
 				"src/pdm.lock",
+				"src/pylock.toml",
+				"src/pylock.dev.toml",
 			},
 		},
 	}
