@@ -80,12 +80,20 @@ func parseWordpressPluginFiles(ctx context.Context, resolver file.Resolver, _ *g
 			metadata.Licenses = licenses
 		}
 
+		// Prefer the plugin install directory (its wordpress.org slug) over the
+		// free-text "Plugin Name:" display header when the plugin is installed in
+		// its own subdirectory (e.g. wp-content/plugins/<slug>/<main>.php).
+		pkgName := name.(string)
+		if pluginInstallDirectory != "" && pluginInstallDirectory != "." && pluginInstallDirectory != "/" && pluginInstallDirectory != "plugins" {
+			pkgName = pluginInstallDirectory
+		}
+
 		pkgs = append(
 			pkgs,
 			newWordpressPluginPackage(
 				ctx,
 				resolver,
-				name.(string),
+				pkgName,
 				version.(string),
 				metadata,
 				reader.Location,

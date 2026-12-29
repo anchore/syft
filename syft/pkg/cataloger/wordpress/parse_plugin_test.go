@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"testing/iotest"
 
@@ -20,7 +21,7 @@ func TestParseWordpressPluginFiles(t *testing.T) {
 	locations := file.NewLocationSet(file.NewLocation(fixture))
 	ctx := context.TODO()
 	var expectedPkg = pkg.Package{
-		Name:      "Akismet Anti-spam: Spam Protection",
+		Name:      "akismet",
 		Version:   "5.3",
 		Locations: locations,
 		Type:      pkg.WordpressPluginPkg,
@@ -74,6 +75,40 @@ func TestParseWordpressPluginFiles_shortReads(t *testing.T) {
 	pkgs, _, err := parseWordpressPluginFiles(context.Background(), nil, nil, reader)
 	require.NoError(t, err)
 	require.Len(t, pkgs, 1)
-	assert.Equal(t, "Akismet Anti-spam: Spam Protection", pkgs[0].Name)
+	assert.Equal(t, "akismet", pkgs[0].Name)
 	assert.Equal(t, "5.3", pkgs[0].Version)
+}
+
+func TestParseWordpressPluginFiles_slugVsDisplayHeader(t *testing.T) {
+	tests := []struct {
+		name         string
+		locationPath string
+		content      string
+		wantName     string
+	}{
+		{
+			name:         "prefers install directory slug over display header",
+			locationPath: "wp-content/plugins/invoicing/invoicing.php",
+			content:      "<?php\n/*\nPlugin Name: GetPaid\nVersion: 2.8.10\nLicense: GPLv2\n*/\n",
+			wantName:     "invoicing",
+		},
+		{
+			name:         "falls back to display header for single-file plugin directly in plugins dir",
+			locationPath: "wp-content/plugins/hello.php",
+			content:      "<?php\n/*\nPlugin Name: Hello Dolly\nVersion: 1.7.2\nLicense: GPLv2\n*/\n",
+			wantName:     "Hello Dolly",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reader := file.NewLocationReadCloser(
+				file.NewLocation(tt.locationPath),
+				io.NopCloser(strings.NewReader(tt.content)),
+			)
+			pkgs, _, err := parseWordpressPluginFiles(context.Background(), nil, nil, reader)
+			require.NoError(t, err)
+			require.Len(t, pkgs, 1)
+			assert.Equal(t, tt.wantName, pkgs[0].Name)
+		})
+	}
 }
