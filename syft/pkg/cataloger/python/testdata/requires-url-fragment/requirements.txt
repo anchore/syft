@@ -1,0 +1,1 @@
+FragmentProject == 1.0.0 @ git+https://github.com/owner/repo@v1.0.0#egg=FragmentProject  # a comment

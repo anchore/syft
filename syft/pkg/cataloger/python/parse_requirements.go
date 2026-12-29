@@ -258,16 +258,20 @@ func trimRequirementsTxtLine(line string) string {
 	return line
 }
 
-// removeTrailingComment takes a requirements.txt line and strips off comment strings.
+// removeTrailingComment takes a requirements.txt line and strips off comment strings. As in pip,
+// a comment starts at a "#" that opens the line or follows whitespace, so a "#" inside a URL,
+// such as a "#egg=" or "#sha256=" fragment, is kept.
 func removeTrailingComment(line string) string {
-	parts := strings.SplitN(line, "#", 2)
-	if len(parts) < 2 {
-		// there aren't any comments
-
-		return line
+	for i := 0; i < len(line); i++ {
+		if line[i] != '#' {
+			continue
+		}
+		if i == 0 || unicode.IsSpace(rune(line[i-1])) {
+			return line[:i]
+		}
 	}
 
-	return parts[0]
+	return line
 }
 
 func removeExtras(packageName string) string {
