@@ -86,6 +86,10 @@ func TestParseRequirementsTxt(t *testing.T) {
 			Language:  pkg.Python,
 			Type:      pkg.PythonPkg,
 			Metadata: pkg.PythonRequirementsEntry{
+				Digests: []file.Digest{
+					{Algorithm: "sha256", Value: "a9b3aaa1904eeb78e32394cd46c6f37ac0fb4af6dc488daa58971bdc7d7fcaf3"},
+					{Algorithm: "sha256", Value: "e9535b8c84dc9571a48999094fda7f33e63c3f1b74f3e5f3ac0105a58405bb65"},
+				},
 				Name:              "argh",
 				VersionConstraint: "==0.26.2",
 			},
@@ -98,6 +102,10 @@ func TestParseRequirementsTxt(t *testing.T) {
 			Language:  pkg.Python,
 			Type:      pkg.PythonPkg,
 			Metadata: pkg.PythonRequirementsEntry{
+				Digests: []file.Digest{
+					{Algorithm: "sha256", Value: "a9b3aaa1904eeb78e32394cd46c6f37ac0fb4af6dc488daa58971bdc7d7fcaf3"},
+					{Algorithm: "sha256", Value: "e9535b8c84dc9571a48999094fda7f33e63c3f1b74f3e5f3ac0105a58405bb65"},
+				},
 				Name:              "argh",
 				VersionConstraint: "==0.26.3",
 			},
@@ -495,7 +503,8 @@ func Test_newRequirement(t *testing.T) {
 			want: &unprocessedRequirement{
 				Name:              "pkg",
 				VersionConstraint: "== 1!2.0",
-				Markers:           "python_version < '3.8' --hash=sha256:abc123",
+				Markers:           "python_version < '3.8'",
+				Hashes:            "--hash=sha256:abc123",
 			},
 		},
 		{
@@ -647,4 +656,13 @@ func Test_corruptRequirementsTxt(t *testing.T) {
 		FromFile(t, "testdata/glob-paths/src/requirements.txt").
 		WithError().
 		TestParser(t, rp.parseRequirementsTxt)
+}
+
+func TestRequirementsDigests(t *testing.T) {
+	parser := newRequirementsParser(DefaultCatalogerConfig())
+	p := assertParserDigests(t, parser.parseRequirementsTxt, `example==1.0 ; python_version >= '3.8' \
+ --hash=SHA-512:c \
+ --hash=sha256:b --hash=sha-256:a --hash=SHA256:b --hash=malformed --hash=sha256: # comment
+`)
+	assert.Equal(t, "python_version >= '3.8'", p.Metadata.(pkg.PythonRequirementsEntry).Markers)
 }

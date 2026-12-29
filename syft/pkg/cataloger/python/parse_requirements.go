@@ -39,12 +39,11 @@ const (
 	// markersPattern matches: python_version < "2.7" and sys_platform == "linux"
 	markersPattern = `(;(?P<markers>.*))?`
 
-	// hashesPattern matches: --hash=sha256:a9b3aaa1904eeb78e32394cd46c6f37ac0fb4af6dc488daa58971bdc7d7fcaf3 --hash=sha256:e9535b8c84dc9571a48999094fda7f33e63c3f1b74f3e5f3ac0105a58405bb65
-	hashesPattern = `(?P<hashes>([^\S\r\n]*--hash=[a-zA-Z0-9:]+)+)?`
-
 	// whiteSpaceNoNewlinePattern matches: (any whitespace character except for \r and \n)
 	whiteSpaceNoNewlinePattern = `[^\S\r\n]*`
 )
+
+var requirementHashPattern = regexp.MustCompile(`(?:^|[^\S\r\n])--hash=[^\s]+`)
 
 var requirementPattern = regexp.MustCompile(
 	`^` +
@@ -52,8 +51,7 @@ var requirementPattern = regexp.MustCompile(
 		namePattern +
 		whiteSpaceNoNewlinePattern +
 		versionConstraintPattern +
-		markersPattern +
-		hashesPattern,
+		markersPattern,
 )
 
 type unprocessedRequirement struct {
@@ -67,6 +65,11 @@ type unprocessedRequirement struct {
 func newRequirement(raw string) *unprocessedRequirement {
 	var r unprocessedRequirement
 
+	var hashes []string
+	for _, hash := range requirementHashPattern.FindAllString(raw, -1) {
+		hashes = append(hashes, strings.TrimSpace(hash))
+	}
+	raw = requirementHashPattern.ReplaceAllString(raw, "")
 	values := internal.MatchNamedCaptureGroups(requirementPattern, raw)
 
 	if err := mapstructure.Decode(values, &r); err != nil {
@@ -77,7 +80,7 @@ func newRequirement(raw string) *unprocessedRequirement {
 	r.VersionConstraint = strings.TrimSpace(r.VersionConstraint)
 	r.Markers = strings.TrimSpace(r.Markers)
 	r.URL = strings.TrimSpace(r.URL)
-	r.Hashes = strings.TrimSpace(r.Hashes)
+	r.Hashes = strings.Join(hashes, " ")
 
 	if r.Name == "" {
 		return nil
@@ -160,6 +163,7 @@ func (rp requirementsParser) parseRequirementsTxt(ctx context.Context, _ file.Re
 					VersionConstraint: req.VersionConstraint,
 					URL:               parseURL(req.URL),
 					Markers:           req.Markers,
+					Digests:           parseRequirementDigests(req.Hashes),
 				},
 				reader.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
 			),
@@ -318,4 +322,12 @@ func parseURL(line string) string {
 	}
 
 	return ""
+}
+
+func parseRequirementDigests(hashes string) []file.Digest {
+	var raw []string
+	for _, hash := range strings.Fields(hashes) {
+		raw = append(raw, strings.TrimPrefix(hash, "--hash="))
+	}
+	return parseDigests(raw)
 }

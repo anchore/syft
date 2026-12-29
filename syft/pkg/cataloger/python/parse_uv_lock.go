@@ -144,8 +144,13 @@ func extractUvExtras(p uvPackage) []pkg.PythonUvLockExtraEntry {
 }
 
 func newPythonUvLockEntry(p uvPackage) pkg.PythonUvLockEntry {
+	hashes := []string{p.Sdist.Hash}
+	for _, wheel := range p.Wheels {
+		hashes = append(hashes, wheel.Hash)
+	}
 	return pkg.PythonUvLockEntry{
 		Index:        extractUvIndex(p),
+		Digests:      parseDigests(hashes),
 		Dependencies: extractUvDependencies(p),
 		Extras:       extractUvExtras(p),
 	}
