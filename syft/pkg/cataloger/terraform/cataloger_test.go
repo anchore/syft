@@ -1,9 +1,14 @@
 package terraform
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/internal/fileresolver"
 	"github.com/anchore/syft/syft/pkg"
@@ -11,8 +16,6 @@ import (
 )
 
 func TestTerraformCataloger(t *testing.T) {
-	c := NewLockCataloger()
-
 	fileLoc := file.NewLocation(".terraform.lock.hcl")
 	location := fileLoc.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)
 
@@ -97,7 +100,78 @@ func TestTerraformCataloger(t *testing.T) {
 			pkgtest.NewCatalogTester().
 				WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", tt.name))).
 				Expects(tt.expected, nil).
-				TestCataloger(t, c)
+				TestCataloger(t, NewLockCataloger(DefaultCatalogerConfig()))
 		})
 	}
+}
+
+func TestTerraformCatalogerInvalidAddressGetsNoLicense(t *testing.T) {
+	// the with-licenses tree, with a lock file whose address and version would glob every provider in it
+	dir := t.TempDir()
+	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("testdata", "with-licenses"))))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".terraform.lock.hcl"), []byte(`
+provider "registry.terraform.io/*/*" {
+  version = "*"
+  hashes  = []
+}
+`), 0o600))
+
+	pkgtest.NewCatalogTester().
+		WithResolver(fileresolver.NewFromUnindexedDirectory(dir)).
+		WithoutTestObserver().
+		ExpectsAssertion(func(t *testing.T, pkgs []pkg.Package, _ []artifact.Relationship) {
+			require.Len(t, pkgs, 1)
+			assert.Equal(t, "registry.terraform.io/*/*", pkgs[0].Name)
+			assert.Equal(t, "*", pkgs[0].Version)
+			assert.True(t, pkgs[0].Licenses.Empty(), "expected no licenses for an invalid provider address")
+		}).
+		TestCataloger(t, NewLockCataloger(DefaultCatalogerConfig()))
+}
+
+func TestTerraformCatalogerWithLicenses(t *testing.T) {
+	c := NewLockCataloger(DefaultCatalogerConfig())
+
+	pkgtest.NewCatalogTester().
+		WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", "with-licenses"))).
+		ExpectsAssertion(func(t *testing.T, pkgs []pkg.Package, relationships []artifact.Relationship) {
+			require.Len(t, pkgs, 2)
+
+			var widgetPkg, gadgetPkg pkg.Package
+			for _, p := range pkgs {
+				switch p.Name {
+				case "registry.terraform.io/acme/widget":
+					widgetPkg = p
+				case "registry.terraform.io/acme/gadget":
+					gadgetPkg = p
+				}
+			}
+
+			require.Equal(t, "5.72.1", widgetPkg.Version)
+			require.Equal(t, "6.8.0", gadgetPkg.Version)
+
+			widgetLicenses := widgetPkg.Licenses.ToSlice()
+			require.Len(t, widgetLicenses, 1, "expected the widget provider to have one license from local .terraform cache")
+			assert.Equal(t, "MIT", widgetLicenses[0].SPDXExpression)
+			assert.Equal(t, "MIT", widgetLicenses[0].Value)
+
+			assert.True(t, gadgetPkg.Licenses.Empty(), "expected the gadget provider to have no licenses")
+		}).
+		TestCataloger(t, c)
+}
+
+func TestTerraformCatalogerNestedLockFile(t *testing.T) {
+	pkgtest.NewCatalogTester().
+		WithResolver(fileresolver.NewFromUnindexedDirectory(filepath.Join("testdata", "nested"))).
+		ExpectsAssertion(func(t *testing.T, pkgs []pkg.Package, _ []artifact.Relationship) {
+			require.Len(t, pkgs, 1)
+			assert.Equal(t, "registry.terraform.io/acme/widget", pkgs[0].Name)
+
+			licenses := pkgs[0].Licenses.ToSlice()
+			require.Len(t, licenses, 1, "expected the license from the lock file directory's .terraform cache")
+			assert.Equal(t, "MIT", licenses[0].SPDXExpression)
+			locations := licenses[0].Locations.ToSlice()
+			require.Len(t, locations, 1)
+			assert.Equal(t, "infra/.terraform/providers/registry.terraform.io/acme/widget/5.72.1/linux_amd64/LICENSE.txt", locations[0].RealPath)
+		}).
+		TestCataloger(t, NewLockCataloger(DefaultCatalogerConfig()))
 }

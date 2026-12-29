@@ -59,6 +59,9 @@ const (
 	// Python ecosystem labels
 	Python = "python"
 
+	// Terraform ecosystem labels
+	Terraform = "terraform"
+
 	// C/C++ ecosystem labels
 	Cpp   = "cpp"
 	Vcpkg = "vcpkg"
@@ -202,7 +205,13 @@ func DefaultPackageTaskFactories() Factories {
 		newSimplePackageTaskFactory("sbom-cataloger", sbomCataloger.NewCataloger, "sbom"), // note: not evidence of installed packages
 		newSimplePackageTaskFactory("bitnami-cataloger", bitnamiSbomCataloger.NewCataloger, "bitnami", pkgcataloging.InstalledTag, pkgcataloging.ImageTag),
 		newSimplePackageTaskFactory("wordpress-plugins-cataloger", wordpress.NewWordpressPluginCataloger, pkgcataloging.DirectoryTag, pkgcataloging.ImageTag, "wordpress"),
-		newSimplePackageTaskFactory("terraform-lock-cataloger", terraform.NewLockCataloger, pkgcataloging.DeclaredTag, pkgcataloging.DirectoryTag, "terraform"),
+		newPackageTaskFactory(
+			"terraform-lock-cataloger",
+			func(cfg CatalogingFactoryConfig) pkg.Cataloger {
+				return terraform.NewLockCataloger(cfg.PackagesConfig.Terraform)
+			},
+			pkgcataloging.DeclaredTag, pkgcataloging.DirectoryTag, Terraform,
+		),
 		newSimplePackageTaskFactory("homebrew-cataloger", homebrew.NewCataloger, pkgcataloging.DirectoryTag, pkgcataloging.InstalledTag, pkgcataloging.ImageTag, "homebrew"),
 		newSimplePackageTaskFactory("apple-app-bundle-cataloger", apple.NewAppBundleCataloger, pkgcataloging.DirectoryTag, pkgcataloging.InstalledTag, pkgcataloging.ImageTag, "apple"),
 		newSimplePackageTaskFactory("conda-meta-cataloger", conda.NewCondaMetaCataloger, pkgcataloging.DirectoryTag, pkgcataloging.InstalledTag, pkgcataloging.PackageTag, "conda"),
