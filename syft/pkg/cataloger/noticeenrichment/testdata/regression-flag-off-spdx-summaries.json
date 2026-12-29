@@ -1,0 +1,16 @@
+[
+  {
+    "name": "other-pkg",
+    "version": "2.0.0",
+    "licenseDeclared": "MIT",
+    "copyrightText": "NOASSERTION",
+    "noticeCopyright": ""
+  },
+  {
+    "name": "swift-concurrency-extras",
+    "version": "1.0.0",
+    "licenseDeclared": "NOASSERTION",
+    "copyrightText": "NOASSERTION",
+    "noticeCopyright": ""
+  }
+]

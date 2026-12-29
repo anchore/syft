@@ -80,6 +80,7 @@ linters:
       - third_party$
       - builtin$
       - examples$
+      - docs_mod
 
 # do not enable...
 #    - deadcode          # The owner seems to have abandoned the linter. Replaced by "unused".
@@ -124,6 +125,7 @@ formatters:
       - third_party$
       - builtin$
       - examples$
+      - docs_mod
   settings:
     gci:
       # See https://golangci-lint.run/docs/formatters/configuration/#gci
