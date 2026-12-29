@@ -8,6 +8,9 @@ release:
 env:
   - DOCKER_CLI_EXPERIMENTAL=enabled
   - CGO_ENABLED=0
+  # build with the NIST-certified Go Cryptographic Module (FIPS 140-3). FIPS mode is off by default (see the
+  # go:debug directive in cmd/syft/main.go); users opt in at runtime with GODEBUG=fips140=on
+  - GOFIPS140=certified
 
 builds:
   - id: linux-build
