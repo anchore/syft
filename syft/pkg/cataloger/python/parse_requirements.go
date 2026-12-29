@@ -218,30 +218,66 @@ func guessVersion(constraint string) string {
 		}
 	}
 
+	// Prefer an exact constraint over lower-bound constraints,
+	// regardless of its position in the constraint list.
+	var pinnedVersion *pep440.Version
+	for _, part := range constraints {
+		part = strings.TrimSpace(part)
+
+		var candidate string
+		switch {
+		case strings.HasPrefix(part, "==="):
+			candidate = strings.TrimSpace(strings.TrimPrefix(part, "==="))
+		case strings.HasPrefix(part, "=="):
+			candidate = strings.TrimSpace(strings.TrimPrefix(part, "=="))
+		default:
+			continue
+		}
+
+		version, err := pep440.Parse(candidate)
+		if err != nil {
+			continue
+		}
+		if _, excluded := filteredVersions[version.String()]; excluded {
+			return ""
+		}
+
+		if pinnedVersion != nil && pinnedVersion.String() != version.String() {
+			return ""
+		}
+		pinnedVersion = &version
+	}
+
+	if pinnedVersion != nil {
+		return pinnedVersion.String()
+	}
+
 	var closestVersion *pep440.Version
 	for _, part := range constraints {
-		// ignore any parts that do not have '=' in them, >,<,~ are not valid semver
+		// Ignore exact constraints; they were handled above.
+		if strings.HasPrefix(strings.TrimSpace(part), "==") {
+			continue
+		}
+
+		// Ignore parts without '=': > and < are not version candidates.
 		parts := strings.SplitAfter(part, "=")
 		if len(parts) < 2 {
 			continue
 		}
+
 		version, err := pep440.Parse(strings.TrimSpace(parts[1]))
 		if err != nil {
-			// ignore any parts that are not valid semver
 			continue
 		}
-		if _, ok := filteredVersions[version.String()]; ok {
+		if _, excluded := filteredVersions[version.String()]; excluded {
 			continue
-		}
-
-		if _, pinned, ok := strings.Cut(part, "=="); ok {
-			return strings.TrimSpace(pinned)
 		}
 
 		if closestVersion == nil || version.GreaterThan(*closestVersion) {
 			closestVersion = &version
 		}
 	}
+
 	if closestVersion == nil {
 		return ""
 	}
