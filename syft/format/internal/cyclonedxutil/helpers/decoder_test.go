@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/anchore/syft/syft/artifact"
+	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/sbom"
 )
@@ -480,6 +481,37 @@ func Test_useBomRefOverDerivedSyftArtifactID(t *testing.T) {
 	assert.Len(t, pkgsWithoutID, 1)
 	assert.NotEqual(t, "", pkgsWithoutID[0].ID())
 
+}
+
+func Test_collectFiles_decodesExecutable(t *testing.T) {
+	executable := file.Executable{
+		Format:            file.ELF,
+		HasEntrypoint:     true,
+		ImportedLibraries: []string{"libc.so.6", "libm.so.6"},
+		ELFSecurityFeatures: &file.ELFSecurityFeatures{
+			StackCanary:        new(true),
+			NoExecutable:       true,
+			RelocationReadOnly: file.RelocationReadOnlyFull,
+		},
+		Identifiers: []file.ExecutableIdentifier{
+			{Kind: file.ELFGNUBuildID, Value: "0123456789abcdef0123456789abcdef01234567"},
+			{Kind: file.GoBuildID, Value: "abc/def/ghi/jkl"},
+		},
+	}
+
+	s := &sbom.SBOM{}
+	collectFiles([]cyclonedx.Component{
+		{
+			Type:       cyclonedx.ComponentTypeFile,
+			Name:       "/bin/app",
+			Properties: EncodeExecutable(executable),
+		},
+		{Type: cyclonedx.ComponentTypeFile, Name: "/etc/config"},
+	}, nil, s)
+
+	assert.Equal(t, map[file.Coordinates]file.Executable{
+		file.NewCoordinates("/bin/app", ""): executable,
+	}, s.Artifacts.Executables)
 }
 
 func Test_collectFiles_refusedChainIsDropped(t *testing.T) {
