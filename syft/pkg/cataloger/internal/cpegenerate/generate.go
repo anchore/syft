@@ -167,19 +167,20 @@ func FromPackageAttributes(p pkg.Package) []cpe.CPE {
 		return nil
 	}
 
+	version := cpeVersion(p)
 	keys := strset.New()
 	cpes := make([]cpe.Attributes, 0)
 	for _, ts := range targetSWs {
 		for _, product := range products {
 			for _, vendor := range vendors {
 				// prevent duplicate entries...
-				key := fmt.Sprintf("%s|%s|%s|%s", product, vendor, p.Version, ts)
+				key := fmt.Sprintf("%s|%s|%s|%s", product, vendor, version, ts)
 				if keys.Has(key) {
 					continue
 				}
 				keys.Add(key)
 				// add a new entry...
-				if c := newCPE(product, vendor, p.Version, ts); c != nil {
+				if c := newCPE(product, vendor, version, ts); c != nil {
 					cpes = append(cpes, *c)
 				}
 			}
@@ -532,4 +533,13 @@ func endsWithNumber(s string) bool {
 	r := []rune(s)
 	last := r[len(r)-1]
 	return unicode.IsDigit(last)
+}
+
+// cpeVersion is the version to put into CPEs. vcpkg package versions carry the port revision ("1.11.1#3"),
+// a packaging detail upstream (NVD) version ranges know nothing about, so the bare upstream version is used.
+func cpeVersion(p pkg.Package) string {
+	if m, ok := p.Metadata.(pkg.VcpkgManifest); ok && m.Version != "" {
+		return m.Version
+	}
+	return p.Version
 }
