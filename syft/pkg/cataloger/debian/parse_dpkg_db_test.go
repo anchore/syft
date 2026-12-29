@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -17,6 +18,40 @@ import (
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/pkgtest"
 )
+
+func Test_parseDpkgStatusUsesCurrentPackageState(t *testing.T) {
+	tests := []struct {
+		name   string
+		status string
+		listed bool
+	}{
+		{name: "installed", status: "install ok installed", listed: true},
+		{name: "selected for removal", status: "deinstall ok installed", listed: true},
+		{name: "selected for purge", status: "purge ok installed", listed: true},
+		{name: "removed", status: "deinstall ok config-files"},
+		{name: "removed and selected for purge", status: "purge ok config-files"},
+		{name: "not installed", status: "install ok not-installed"},
+		{name: "unpacked", status: "install ok unpacked", listed: true},
+		{name: "status omitted", listed: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry := "Package: example\nVersion: 1.0\n"
+			if tt.status != "" {
+				entry += "Status: " + tt.status + "\n"
+			}
+			packages, err := parseDpkgStatus(strings.NewReader(entry))
+			require.NoError(t, err)
+			if tt.listed {
+				require.Len(t, packages, 1)
+				assert.Equal(t, "example", packages[0].Package)
+			} else {
+				assert.Empty(t, packages)
+			}
+		})
+	}
+}
 
 func Test_parseDpkgStatus(t *testing.T) {
 	tests := []struct {
