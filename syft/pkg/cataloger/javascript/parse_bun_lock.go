@@ -217,23 +217,25 @@ func isLocalBunPackage(version string) bool {
 }
 
 // parseBunPackageIdentifier extracts the package name and version from a bun.lock identifier.
+// A package name holds no "@" except the leading one of a scope, so the name ends at the first "@"
+// after that. The version can hold more, as in "f@git+ssh://git@github.com/user/f.git#sha" or a
+// scoped tarball URL such as "@scope/pkg@https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz".
 func parseBunPackageIdentifier(identifier string) (name, version string, ok bool) {
-	// Find the last @ symbol which separates name from version
-	lastAtIndex := strings.LastIndex(identifier, "@")
-	if lastAtIndex == -1 {
+	if len(identifier) < 2 {
+		return "", "", false
+	}
+	// start the search at index 1 so that the leading "@" of a scoped name is skipped
+	sep := strings.Index(identifier[1:], "@")
+	if sep == -1 {
+		return "", "", false
+	}
+	sep++
+	if sep == len(identifier)-1 {
 		return "", "", false
 	}
 
-	// Handle scoped packages (@scope/package@version)
-	if strings.HasPrefix(identifier, "@") && lastAtIndex > 0 {
-		name = identifier[:lastAtIndex]
-		version = identifier[lastAtIndex+1:]
-		return name, version, true
-	}
-
-	// Handle non-scoped packages (package@version)
-	name = identifier[:lastAtIndex]
-	version = identifier[lastAtIndex+1:]
+	name = identifier[:sep]
+	version = identifier[sep+1:]
 	return name, version, true
 }
 
