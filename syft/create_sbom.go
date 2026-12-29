@@ -21,6 +21,7 @@ import (
 	"github.com/anchore/syft/syft/cataloging"
 	"github.com/anchore/syft/syft/event/monitor"
 	"github.com/anchore/syft/syft/pkg"
+	"github.com/anchore/syft/syft/pkg/cataloger/noticeenrichment"
 	"github.com/anchore/syft/syft/sbom"
 	"github.com/anchore/syft/syft/source"
 )
@@ -60,6 +61,7 @@ func CreateSBOM(ctx context.Context, src source.Source, cfg *CreateSBOMConfig) (
 				Files:          cfg.Files,
 				Archive:        cfg.Archive,
 				Licenses:       cfg.Licenses,
+				Notice:         cfg.Notice,
 				Catalogers:     *audit,
 				ExtraConfigs:   cfg.ToolConfiguration,
 			},
@@ -104,6 +106,8 @@ func CreateSBOM(ctx context.Context, src source.Source, cfg *CreateSBOMConfig) (
 
 	packageCatalogingProgress.SetCompleted()
 	catalogingProgress.SetCompleted()
+
+	noticeenrichment.ApplyFilesystemEnrichment(ctx, cfg.Notice, resolver, s.Artifacts.Packages)
 
 	return &s, nil
 }

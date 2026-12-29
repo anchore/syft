@@ -63,6 +63,7 @@ type Catalog struct {
 
 	// configuration for inclusion of unknown information within elements
 	Unknowns unknownsConfig `yaml:"unknowns" mapstructure:"unknowns"`
+	Notice   noticeConfig   `yaml:"notice" json:"notice" mapstructure:"notice"`
 }
 
 var _ interface {
@@ -89,6 +90,7 @@ func DefaultCatalog() Catalog {
 		File:          defaultFileConfig(),
 		Relationships: defaultRelationshipsConfig(),
 		Unknowns:      defaultUnknowns(),
+		Notice:        defaultNoticeConfig(),
 		Source:        defaultSourceConfig(),
 		Parallelism:   cfg.Parallelism,
 	}
@@ -105,6 +107,7 @@ func (cfg Catalog) ToSBOMConfig(id clio.Identification) *syft.CreateSBOMConfig {
 		WithArchiveConfig(cfg.ToArchiveConfig()).
 		WithPackagesConfig(cfg.ToPackagesConfig()).
 		WithLicenseConfig(cfg.ToLicenseConfig()).
+		WithNoticeFilesystemEnrichmentConfig(cfg.Notice.ToNoticeConfig()).
 		WithFilesConfig(cfg.ToFilesConfig()).
 		WithCatalogerSelection(
 			cataloging.NewSelectionRequest().
@@ -265,6 +268,8 @@ func (cfg *Catalog) AddFlags(flags clio.FlagSet) {
 
 	flags.StringVarP(&cfg.Source.Supplier, "source-supplier", "",
 		"the organization that supplied the component, which often may be the manufacturer, distributor, or repackager")
+
+	cfg.addNoticeFlags(flags)
 }
 
 func (cfg *Catalog) DescribeFields(descriptions fangs.FieldDescriptionSet) {

@@ -49,6 +49,9 @@ type Package struct {
 
 	// Metadata is additional data found while parsing the package source
 	Metadata any
+
+	// NoticeFilesystem is optional enrichment from notice filesystem pass (License / copyright); nil if unset.
+	NoticeFilesystem *NoticeFilesystemMetadata `hash:"ignore"`
 }
 
 func (p *Package) OverrideID(id artifact.ID) {

@@ -577,7 +577,7 @@ func toPackages(rels *relationship.Index, catalog *pkg.Collection, sbom sbom.SBO
 			//   (i) the SPDX document creator has made no attempt to determine this field; or
 			//   (ii) the SPDX document creator has intentionally provided no information (no meaning should be implied by doing so).
 			//
-			PackageCopyrightText: noAssertion,
+			PackageCopyrightText: packageCopyrightText(p, noAssertion),
 
 			// 7.18: Package Summary Description
 			// Cardinality: optional, one
@@ -650,6 +650,13 @@ func toPackageChecksums(p pkg.Package) ([]spdx.Checksum, bool) {
 		}
 	}
 	return checksums, filesAnalyzed
+}
+
+func packageCopyrightText(p pkg.Package, fallback string) string {
+	if text := p.NoticeCopyrightText(); text != "" {
+		return text
+	}
+	return fallback
 }
 
 func toPackageOriginator(p pkg.Package) *spdx.Originator {
