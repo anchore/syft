@@ -357,6 +357,21 @@ func parsePnpmPackageKey(key, separator string) (name, version string, ok bool) 
 	// Strip leading slash
 	key = strings.TrimPrefix(key, "/")
 
+	if separator == "@" {
+		// a package name holds no "@" except the leading one of a scope, so the name ends at the
+		// first "@" after that. The version can hold more, as in a git URL with a user
+		// ("foo@git+ssh://git@host/foo.git#sha") or a tarball URL with a scope in its path.
+		if len(key) < 2 {
+			return "", "", false
+		}
+		sep := strings.Index(key[1:], "@")
+		if sep == -1 {
+			return "", "", false
+		}
+		sep++
+		return key[:sep], key[sep+1:], true
+	}
+
 	parts := strings.Split(key, separator)
 	if len(parts) < 2 {
 		return "", "", false
