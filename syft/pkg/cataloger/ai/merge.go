@@ -16,6 +16,12 @@ func mergeSafeTensorsGroup(members []pkg.Package) pkg.Package {
 	locSet := unionLocations(members)
 	aggregates, shards := bucketSafeTensorsMembers(members)
 
+	// Parsers run concurrently, so members arrive in completion order. Sort the
+	// shards by their content-derived hash before folding so the single-valued
+	// merged fields (Quantization, first-wins UserMetadata keys) do not depend on
+	// which parser happened to finish first.
+	sort.Slice(shards, func(i, j int) bool { return shards[i].MetadataHash < shards[j].MetadataHash })
+
 	merged := pkg.SafeTensorsModelInfo{Format: "safetensors"}
 	mergeAggregatesInto(&merged, aggregates)
 	shardTensorTotal, hashes := mergeShardsInto(&merged, shards)
@@ -69,14 +75,19 @@ func mergeAggregatesInto(merged *pkg.SafeTensorsModelInfo, aggregates []pkg.Safe
 // the rollup. Shards carry only the content-derived fields (Quantization,
 // Parameters, UserMetadata), so those are the only fields folded in here.
 // TensorCount and Parameters are summed because each shard holds a distinct
-// slice of the model; Quantization takes the first value since all shards share
-// one precision.
+// slice of the model. Quantization is the dtype covering the largest share of
+// the model's parameters (ties broken lexicographically), matching the
+// dominant-dtype rule used per file; shards can carry different precisions, so
+// taking one shard's value would misreport the model.
 func mergeShardsInto(merged *pkg.SafeTensorsModelInfo, shards []pkg.SafeTensorsModelInfo) (shardTensorTotal uint64, hashes []string) {
 	seenKV := map[string]bool{}
+	paramsByDType := map[string]uint64{}
 	for _, s := range shards {
 		shardTensorTotal += s.TensorCount
 		merged.Parameters = saturatingAdd(merged.Parameters, s.Parameters)
-		firstNonEmpty(&merged.Quantization, s.Quantization)
+		if s.Quantization != "" {
+			paramsByDType[s.Quantization] = saturatingAdd(paramsByDType[s.Quantization], s.Parameters)
+		}
 		for _, kv := range s.UserMetadata {
 			if seenKV[kv.Key] {
 				continue
@@ -88,7 +99,24 @@ func mergeShardsInto(merged *pkg.SafeTensorsModelInfo, shards []pkg.SafeTensorsM
 			hashes = append(hashes, s.MetadataHash)
 		}
 	}
+	if merged.Quantization == "" {
+		merged.Quantization = dominantShardDType(paramsByDType)
+	}
 	return shardTensorTotal, hashes
+}
+
+// dominantShardDType returns the dtype covering the largest number of
+// parameters across shards. Ties break lexicographically so the choice does not
+// depend on map iteration order.
+func dominantShardDType(paramsByDType map[string]uint64) string {
+	var best string
+	var bestParams uint64
+	for dtype, params := range paramsByDType {
+		if best == "" || params > bestParams || (params == bestParams && dtype < best) {
+			best, bestParams = dtype, params
+		}
+	}
+	return best
 }
 
 func firstNonEmpty(dst *string, v string) {
