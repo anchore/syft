@@ -291,6 +291,38 @@ func Test_FileComponents(t *testing.T) {
 			},
 		},
 		{
+			name: "the scanned file itself is not duplicated as a file component",
+			sbom: sbom.SBOM{
+				Source: source.Description{
+					Name: "conan.lock",
+					Metadata: source.FileMetadata{
+						Path: "/home/user/project/conan.lock",
+					},
+				},
+				Artifacts: sbom.Artifacts{
+					Packages: pkg.NewCollection(p1),
+					FileMetadata: map[file.Coordinates]file.Metadata{
+						{RealPath: "/conan.lock"}: {Path: "/conan.lock", Type: stfile.TypeRegular},
+					},
+					FileDigests: map[file.Coordinates][]file.Digest{
+						{RealPath: "/conan.lock"}: {
+							{
+								Algorithm: "sha256",
+								Value:     "xyz12345",
+							},
+						},
+					},
+				},
+			},
+			want: []cyclonedx.Component{
+				{
+					BOMRef: "2a1fc74ade23e357",
+					Type:   cyclonedx.ComponentTypeLibrary,
+					Name:   "p1",
+				},
+			},
+		},
+		{
 			name: "sbom with no files serialized correctly",
 			sbom: sbom.SBOM{
 				Artifacts: sbom.Artifacts{
