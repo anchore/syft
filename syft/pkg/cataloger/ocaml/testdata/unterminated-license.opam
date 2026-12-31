@@ -1,0 +1,7 @@
+opam-version: "2.0"
+version: "1.5.0"
+synopsis: "Simple, consistent wrappers for common string operations"
+maintainer: "Hadley Wickham <hadley@rstudio.com>"
+license: "MIT
+homepage: "https://stringr.tidyverse.org"
+bug-reports: "https://github.com/tidyverse/stringr/issues"
