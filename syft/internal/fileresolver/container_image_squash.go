@@ -11,7 +11,10 @@ import (
 	"github.com/anchore/syft/syft/file"
 )
 
-var _ file.Resolver = (*ContainerImageSquash)(nil)
+var (
+	_ file.Resolver              = (*ContainerImageSquash)(nil)
+	_ file.AllLayersPathResolver = (*ContainerImageSquash)(nil)
+)
 
 // ContainerImageSquash implements path and content access for the Squashed source option for container image data sources.
 type ContainerImageSquash struct {
@@ -76,6 +79,16 @@ func (r *ContainerImageSquash) FilesByPath(paths ...string) ([]file.Location, er
 	}
 
 	return uniqueLocations, nil
+}
+
+// FilesByPathAllLayers returns all file.Locations matching paths across every image layer.
+func (r *ContainerImageSquash) FilesByPathAllLayers(paths ...string) ([]file.Location, error) {
+	allLayers, err := NewFromContainerImageAllLayers(r.img)
+	if err != nil {
+		return nil, err
+	}
+	allLayers.markVisibility = false
+	return allLayers.FilesByPath(paths...)
 }
 
 // FilesByGlob returns all file.References that match the given path glob pattern within the squashed representation of the image.
