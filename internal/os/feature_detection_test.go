@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -342,4 +343,178 @@ func fixtureResolverForDir(t *testing.T, dir string) file.Resolver {
 		return nil
 	}))
 	return fixtureResolver{files: files}
+}
+
+
+func Test_findRhelFeatures(t *testing.T) {
+	tests := []struct {
+		name           string
+		releaseID      string
+		squashed       map[string]string
+		allLayers      map[string][]string
+		expectedResult bool
+	}{
+		{
+			name:      "content-sets with baseos-eus enables extended support",
+			releaseID: "rhel",
+			squashed: map[string]string{
+				"/root/buildinfo/content-sets.json": `{"content_sets":["rhel-9-for-x86_64-baseos-eus-rpms__9_DOT_6"],"from_dnf_hint":false}`,
+			},
+			expectedResult: true,
+		},
+		{
+			name:      "content-sets with appstream-eus enables extended support",
+			releaseID: "rhel",
+			squashed: map[string]string{
+				"/root/buildinfo/content-sets.json": `{"content_sets":["rhel-9-for-x86_64-appstream-eus-rpms__9_DOT_6"]}`,
+			},
+			expectedResult: true,
+		},
+		{
+			name:      "content-sets with e4s repos enables extended support",
+			releaseID: "rhel",
+			squashed: map[string]string{
+				"/root/buildinfo/content-sets.json": `{"content_sets":["rhel-9-for-x86_64-baseos-e4s-rpms__9_DOT_6","rhel-9-for-x86_64-appstream-e4s-rpms__9_DOT_6"]}`,
+			},
+			expectedResult: true,
+		},
+		{
+			name:      "content-sets with mainline rhel repos keeps extended support disabled",
+			releaseID: "rhel",
+			squashed: map[string]string{
+				"/root/buildinfo/content-sets.json": `{"content_sets":["rhel-9-for-x86_64-baseos-rpms","rhel-9-for-x86_64-appstream-rpms"]}`,
+			},
+			expectedResult: false,
+		},
+		{
+			name:      "content-sets with null array keeps extended support disabled",
+			releaseID: "rhel",
+			squashed: map[string]string{
+				"/root/buildinfo/content-sets.json": `{"content_sets":null,"from_dnf_hint":true}`,
+			},
+			expectedResult: false,
+		},
+		{
+			name:      "lower-layer content-sets EUS is detected when top layer has null",
+			releaseID: "rhel",
+			squashed: map[string]string{
+				"/root/buildinfo/content-sets.json": `{"content_sets":null,"from_dnf_hint":true}`,
+			},
+			allLayers: map[string][]string{
+				"/root/buildinfo/content-sets.json": {
+					`{"content_sets":["rhel-9-for-x86_64-baseos-eus-rpms__9_DOT_6"],"from_dnf_hint":false}`,
+					`{"content_sets":null,"from_dnf_hint":true}`,
+					`{"content_sets":["rhel-9-for-x86_64-baseos-e4s-rpms__9_DOT_6"]}`,
+					`{"content_sets":null,"from_dnf_hint":true}`,
+				},
+			},
+			expectedResult: true,
+		},
+		{
+			name:      "malformed layer content-sets does not suppress valid EUS layer",
+			releaseID: "rhel",
+			allLayers: map[string][]string{
+				"/root/buildinfo/content-sets.json": {
+					`{not-valid-json`,
+					`{"content_sets":["rhel-9-for-x86_64-appstream-e4s-rpms__9_DOT_6"]}`,
+				},
+			},
+			expectedResult: true,
+		},
+		{
+			name:      "non-rhel ignores content-sets EUS",
+			releaseID: "fedora",
+			squashed: map[string]string{
+				"/root/buildinfo/content-sets.json": `{"content_sets":["rhel-9-for-x86_64-baseos-eus-rpms__9_DOT_6"]}`,
+			},
+			expectedResult: false,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resolver := inMemoryLayerResolver{
+				squashed:  test.squashed,
+				allLayers: test.allLayers,
+			}
+
+			s := sbom.SBOM{}
+			s.Artifacts.LinuxDistribution = &linux.Release{ID: test.releaseID}
+			s.Artifacts.Packages = pkg.NewCollection()
+
+			require.NoError(t, os.DetectFeatures(context.Background(), resolver, sbomsync.NewBuilder(&s)))
+			require.Equal(t, test.expectedResult, s.Artifacts.LinuxDistribution.ExtendedSupport)
+		})
+	}
+}
+
+func Test_findRhelFeatures_manifestGlobErrorDoesNotSuppressContentSets(t *testing.T) {
+	dir := t.TempDir()
+	csPath := filepath.Join(dir, "root", "buildinfo", "content-sets.json")
+	require.NoError(t, stdos.MkdirAll(filepath.Dir(csPath), 0o755))
+	require.NoError(t, stdos.WriteFile(csPath, []byte(`{"content_sets":["rhel-9-for-x86_64-baseos-eus-rpms__9_DOT_6"]}`), 0o600))
+
+	resolver := errOnGlobResolver{
+		fixtureResolver: fixtureResolverForDir(t, dir).(fixtureResolver),
+		errOnGlob:       "/root/buildinfo/content_manifests/*.json",
+	}
+
+	s := sbom.SBOM{}
+	s.Artifacts.LinuxDistribution = &linux.Release{ID: "rhel"}
+	s.Artifacts.Packages = pkg.NewCollection()
+
+	require.NoError(t, os.DetectFeatures(context.Background(), resolver, sbomsync.NewBuilder(&s)))
+	require.True(t, s.Artifacts.LinuxDistribution.ExtendedSupport)
+}
+
+type inMemoryLayerResolver struct {
+	file.Resolver
+	squashed  map[string]string
+	allLayers map[string][]string
+}
+
+func (r inMemoryLayerResolver) FilesByGlob(patterns ...string) ([]file.Location, error) {
+	var out []file.Location
+	for logical, content := range r.squashed {
+		for _, p := range patterns {
+			if ok, _ := path.Match(p, logical); ok {
+				loc := file.NewLocation(logical)
+				loc.RealPath = content
+				out = append(out, loc)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (r inMemoryLayerResolver) FilesByPath(paths ...string) ([]file.Location, error) {
+	var out []file.Location
+	for _, p := range paths {
+		if content, ok := r.squashed[p]; ok {
+			loc := file.NewLocation(p)
+			loc.RealPath = content
+			out = append(out, loc)
+		}
+	}
+	return out, nil
+}
+
+func (r inMemoryLayerResolver) FilesByPathAllLayers(paths ...string) ([]file.Location, error) {
+	if len(r.allLayers) == 0 {
+		return r.FilesByPath(paths...)
+	}
+	var out []file.Location
+	for _, p := range paths {
+		for _, content := range r.allLayers[p] {
+			loc := file.NewLocation(p)
+			loc.RealPath = content
+			out = append(out, loc)
+		}
+	}
+	return out, nil
+}
+
+func (r inMemoryLayerResolver) FileContentsByLocation(l file.Location) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(l.RealPath)), nil
 }
