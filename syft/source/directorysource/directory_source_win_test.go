@@ -48,6 +48,20 @@ func Test_DirectorySource_crossPlatformExclusions(t *testing.T) {
 			exclude: "*/*.txt",
 			match:   false,
 		},
+		{
+			desc:    "windows root with glob characters",
+			root:    "C:\\User\\[old] {a,b}",
+			path:    "C:\\User\\[old] {a,b}\\thing.txt",
+			exclude: "./*.txt",
+			match:   true,
+		},
+		{
+			desc:    "windows root with glob characters does not match a sibling",
+			root:    "C:\\User\\[ab]",
+			path:    "C:\\User\\a\\thing.txt",
+			exclude: "./*.txt",
+			match:   false,
+		},
 	}
 
 	for _, test := range testCases {
