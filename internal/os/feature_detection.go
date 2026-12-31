@@ -35,28 +35,83 @@ func DetectFeatures(_ context.Context, resolver file.Resolver, builder sbomsync.
 	return nil
 }
 
-// rhelEUSPatterns match a RHEL content manifest referencing an extended-update-support (EUS) repo.
-var rhelEUSPatterns = []*regexp.Regexp{regexp.MustCompile(`baseos-eus`), regexp.MustCompile(`baseos-eus|appstream-eus`)}
+// rhelEUSPatterns match a RHEL content manifest or content-sets repo referencing an EUS or E4S stream.
+var rhelEUSPatterns = []*regexp.Regexp{regexp.MustCompile(`baseos-eus|appstream-eus|baseos-e4s|appstream-e4s`)}
 
 func findRhelFeatures(resolver file.Resolver, release *linux.Release) error {
 	if release == nil || release.ID != "rhel" {
 		return nil
 	}
+
+	var errs error
+
 	contentManifestFiles, err := resolver.FilesByGlob("/root/buildinfo/content_manifests/*.json")
 	if err != nil {
-		return fmt.Errorf("unable to find content manifests: %w", err)
+		errs = errors.Join(errs, fmt.Errorf("unable to find content manifests: %w", err))
+	} else {
+		for _, contentManifestFile := range contentManifestFiles {
+			found, err := fileMatchesAny(resolver, contentManifestFile, rhelEUSPatterns...)
+			if err != nil {
+				errs = errors.Join(errs, fmt.Errorf("unable to read content manifest from %s: %w", contentManifestFile.FullNestedPath(), err))
+				continue
+			}
+			if found {
+				release.ExtendedSupport = true
+				return errs
+			}
+		}
 	}
-	for _, contentManifestFile := range contentManifestFiles {
-		found, err := fileMatchesAny(resolver, contentManifestFile, rhelEUSPatterns...)
+
+	// OpenShift RHEL images record content sets per layer in /root/buildinfo/content-sets.json, and top
+	// layers with from_dnf_hint often overwrite it with content_sets: null, so inspect all layers when possible.
+	contentSetFiles, err := filesByPathAllLayers(resolver, "/root/buildinfo/content-sets.json")
+	if err != nil {
+		return errors.Join(errs, fmt.Errorf("unable to find content sets: %w", err))
+	}
+	for _, contentSetFile := range contentSetFiles {
+		found, err := contentSetsHaveEUS(resolver, contentSetFile)
 		if err != nil {
-			return fmt.Errorf("unable to read content manifest from %s: %w", contentManifestFile.FullNestedPath(), err)
+			errs = errors.Join(errs, err)
+			continue
 		}
 		if found {
 			release.ExtendedSupport = true
-			break
+			return errs
 		}
 	}
-	return nil
+
+	return errs
+}
+
+func filesByPathAllLayers(resolver file.Resolver, paths ...string) ([]file.Location, error) {
+	if allLayersResolver, ok := resolver.(file.AllLayersPathResolver); ok {
+		return allLayersResolver.FilesByPathAllLayers(paths...)
+	}
+	return resolver.FilesByPath(paths...)
+}
+
+func contentSetsHaveEUS(resolver file.Resolver, location file.Location) (bool, error) {
+	contents, err := resolver.FileContentsByLocation(location)
+	if err != nil {
+		return false, fmt.Errorf("unable to read content sets from %s: %w", location.FullNestedPath(), err)
+	}
+	defer internal.CloseAndLogError(contents, location.FullNestedPath())
+
+	var doc struct {
+		ContentSets []string `json:"content_sets"`
+	}
+	if err := json.NewDecoder(contents).Decode(&doc); err != nil {
+		return false, fmt.Errorf("unable to parse content sets from %s: %w", location.FullNestedPath(), err)
+	}
+
+	for _, entry := range doc.ContentSets {
+		for _, pattern := range rhelEUSPatterns {
+			if pattern.MatchString(entry) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // Ubuntu Pro (formerly Ubuntu Advantage) is Canonical's subscription that unlocks Expanded Security
