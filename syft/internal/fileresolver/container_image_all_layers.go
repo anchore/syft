@@ -12,7 +12,10 @@ import (
 	"github.com/anchore/syft/syft/file"
 )
 
-var _ file.Resolver = (*ContainerImageAllLayers)(nil)
+var (
+	_ file.Resolver              = (*ContainerImageAllLayers)(nil)
+	_ file.AllLayersPathResolver = (*ContainerImageAllLayers)(nil)
+)
 
 // ContainerImageAllLayers implements path and content access for the AllLayers source option for container image data sources.
 type ContainerImageAllLayers struct {
@@ -123,6 +126,11 @@ func (r *ContainerImageAllLayers) FilesByPath(paths ...string) ([]file.Location,
 		}
 	}
 	return uniqueLocations, nil
+}
+
+// FilesByPathAllLayers returns all file.Locations matching paths across every image layer.
+func (r *ContainerImageAllLayers) FilesByPathAllLayers(paths ...string) ([]file.Location, error) {
+	return r.FilesByPath(paths...)
 }
 
 // FilesByGlob returns all file.References that match the given path glob pattern from any layer in the image.
