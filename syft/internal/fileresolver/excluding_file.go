@@ -8,6 +8,8 @@ import (
 	"github.com/anchore/syft/syft/file"
 )
 
+var _ file.AllLayersPathResolver = (*excluding)(nil)
+
 type excludeFn func(string) bool
 
 // excluding decorates a resolver with an exclusion function that is used to
@@ -49,6 +51,15 @@ func (r *excluding) HasPath(path string) bool {
 
 func (r *excluding) FilesByPath(paths ...string) ([]file.Location, error) {
 	locations, err := r.delegate.FilesByPath(paths...)
+	return filterLocations(locations, err, r.excludeFn)
+}
+
+func (r *excluding) FilesByPathAllLayers(paths ...string) ([]file.Location, error) {
+	allLayersResolver, ok := r.delegate.(file.AllLayersPathResolver)
+	if !ok {
+		return r.FilesByPath(paths...)
+	}
+	locations, err := allLayersResolver.FilesByPathAllLayers(paths...)
 	return filterLocations(locations, err, r.excludeFn)
 }
 
