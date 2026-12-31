@@ -20,9 +20,9 @@ func parseOpamPackage(ctx context.Context, _ file.Resolver, _ *generic.Environme
 	var pkgs []pkg.Package
 
 	opamVersionRe := regexp.MustCompile(`(?m)opam-version:\s*"[0-9]+\.[0-9]+"`)
-	versionRe := regexp.MustCompile(`(?m)^version:\s*"(?P<version>[^"]*)"`)
-	licenseRe := regexp.MustCompile(`(?m)^license:\s*(?P<license>(?:"[^"]*")|(?:\[[^\]]*\]))`)
-	homepageRe := regexp.MustCompile(`(?m)homepage:\s*"(?P<url>[^"]+)"`)
+	versionRe := regexp.MustCompile(`(?m)^version:\s*"(?P<version>[^"\n]*)"`)
+	licenseRe := regexp.MustCompile(`(?m)^license:\s*(?P<license>(?:"[^"\n]*")|(?:\[[^\]]*\]))`)
+	homepageRe := regexp.MustCompile(`(?m)homepage:\s*"(?P<url>[^"\n]+)"`)
 	urlRe := regexp.MustCompile(`(?m)url\s*{(?P<url>[^}]+)}`)
 
 	data, err := io.ReadAll(reader) //nolint:gocritic // regex matching requires full buffer
