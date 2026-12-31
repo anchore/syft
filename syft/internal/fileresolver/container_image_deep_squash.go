@@ -8,7 +8,10 @@ import (
 	"github.com/anchore/syft/syft/file"
 )
 
-var _ file.Resolver = (*ContainerImageDeepSquash)(nil)
+var (
+	_ file.Resolver              = (*ContainerImageDeepSquash)(nil)
+	_ file.AllLayersPathResolver = (*ContainerImageDeepSquash)(nil)
+)
 
 // ContainerImageDeepSquash implements path and content access for the paths in the squashed tree, but with additional
 // depth from all layers. The goal of this is to allow for producing results where the first layer which the material
@@ -65,6 +68,11 @@ func (i *ContainerImageDeepSquash) FilesByPath(paths ...string) ([]file.Location
 	}
 
 	return i.mergeLocations(squashedLocations, allLayersLocations), nil
+}
+
+// FilesByPathAllLayers returns all file.Locations matching paths across every image layer.
+func (i *ContainerImageDeepSquash) FilesByPathAllLayers(paths ...string) ([]file.Location, error) {
+	return i.allLayers.FilesByPath(paths...)
 }
 
 // FilesByGlob returns all file.References that match the given path glob pattern from any layer in the image.
