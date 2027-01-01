@@ -100,6 +100,10 @@ func defaultAttestOutputOptions() options.Output {
 }
 
 func runAttest(ctx context.Context, id clio.Identification, opts *attestOptions, userInput string) error {
+	if err := opts.ValidateFileOutput(); err != nil {
+		return fmt.Errorf("'syft attest' only uploads to the image registry: %w", err)
+	}
+
 	// TODO: what other validation here besides binary name?
 	if !commandExists(cosignBinName) {
 		return fmt.Errorf("'syft attest' requires cosign to be installed, however it does not appear to be on PATH")

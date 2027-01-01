@@ -68,8 +68,12 @@ func (o *Output) AddFlags(flags clio.FlagSet) {
 	}
 	sort.Strings(names)
 
-	flags.StringArrayVarP(&o.Outputs, "output", "o",
-		fmt.Sprintf("report output format (<format>=<file> to output to a file), formats=%v", names))
+	description := "report output format"
+	if o.AllowToFile {
+		description += " (<format>=<file> to output to a file)"
+	}
+
+	flags.StringArrayVarP(&o.Outputs, "output", "o", fmt.Sprintf("%s, formats=%v", description, names))
 }
 
 func (o *Output) DescribeFields(descriptions clio.FieldDescriptionSet) {
@@ -99,15 +103,26 @@ func (o Output) SBOMWriter() (sbom.Writer, error) {
 		return nil, err
 	}
 
-	if !o.AllowToFile {
-		for _, opt := range o.Outputs {
-			if strings.Contains(opt, "=") {
-				return nil, fmt.Errorf("file output is not allowed ('-o format=path' should be '-o format')")
-			}
-		}
+	if err := o.ValidateFileOutput(); err != nil {
+		return nil, err
 	}
 
 	return makeSBOMWriter(o.Outputs, o.LegacyFile, encoders)
+}
+
+// ValidateFileOutput returns an error if any output is directed to a file when the command does not allow it.
+func (o Output) ValidateFileOutput() error {
+	if o.AllowToFile {
+		return nil
+	}
+
+	for _, output := range o.Outputs {
+		if name, _, toFile := strings.Cut(output, "="); toFile {
+			return fmt.Errorf("file output is not allowed ('-o %s' should be '-o %s')", output, name)
+		}
+	}
+
+	return nil
 }
 
 func (o Output) OutputNameSet() *strset.Set {
