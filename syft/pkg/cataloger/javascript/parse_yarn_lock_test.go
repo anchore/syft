@@ -1125,3 +1125,163 @@ func TestParseYarnV1LockFile_missingValues(t *testing.T) {
 		})
 	}
 }
+
+// A lockfile may hold several versions of one package name, each with its own
+// dependencies. The dev-dependency graph is keyed by name, so the entries must not
+// be allowed to overwrite each other's edges: a package required by any version of
+// a production dependency has to stay out of the dev-only set no matter what order
+// the entries arrive in.
+func TestFindDevOnlyPkgs_multipleVersionsOfOneName(t *testing.T) {
+	sharedV1 := yarnPackage{
+		Name:         "shared-name",
+		Version:      "1.0.0",
+		Dependencies: map[string]string{"prod-leaf": "^1.0.0"},
+	}
+	sharedV2 := yarnPackage{
+		Name:         "shared-name",
+		Version:      "2.0.0",
+		Dependencies: map[string]string{},
+	}
+	prodRoot := yarnPackage{
+		Name:         "prod-root",
+		Version:      "1.0.0",
+		Dependencies: map[string]string{"shared-name": "^1.0.0"},
+	}
+	devRoot := yarnPackage{
+		Name:         "dev-root",
+		Version:      "1.0.0",
+		Dependencies: map[string]string{"shared-name": "^2.0.0"},
+	}
+	prodLeaf := yarnPackage{
+		Name:         "prod-leaf",
+		Version:      "1.0.0",
+		Dependencies: map[string]string{},
+	}
+
+	prodDeps := map[string]string{"prod-root": "^1.0.0"}
+	devDeps := map[string]string{"dev-root": "^1.0.0", "prod-leaf": "^1.0.0"}
+
+	tests := []struct {
+		name  string
+		input []yarnPackage
+	}{
+		{
+			// shared-name@2.0.0 last: its empty dependency set must not erase the
+			// prod-leaf edge that shared-name@1.0.0 carries.
+			name:  "version with dependencies first",
+			input: []yarnPackage{prodRoot, devRoot, prodLeaf, sharedV1, sharedV2},
+		},
+		{
+			name:  "version with dependencies last",
+			input: []yarnPackage{prodRoot, devRoot, prodLeaf, sharedV2, sharedV1},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			devOnly := findDevOnlyPkgs(tt.input, prodDeps, devDeps)
+
+			// dev-root is the only name not reachable from a production dependency.
+			assert.Equal(t, map[string]bool{"dev-root": true}, devOnly)
+			assert.False(t, devOnly["prod-leaf"], "prod-leaf is required by shared-name@1.0.0, which prod-root depends on")
+		})
+	}
+}
+
+// The yarn berry parser ranges over a decoded map, so the entry order changes
+// between runs. Parsing the same lockfile repeatedly must yield the same packages,
+// and a package reachable from a production dependency must never be dropped.
+func TestParseYarnBerry_multipleVersionsOfOneNameIsDeterministic(t *testing.T) {
+	fixtureDir := "testdata/yarn-berry-multi-version"
+	fixture := fixtureDir + "/yarn.lock"
+	locations := file.NewLocationSet(file.NewLocation(fixture))
+
+	// prod-leaf is reachable from prod-root through shared-name@1.0.0, so it is kept
+	// even though it is also declared as a devDependency.
+	//
+	// shared-name@2.0.0 is reached only through dev-root, but the dev-only set is keyed
+	// by name and shared-name is a production dependency, so it is kept too.
+	expectedPkgs := []pkg.Package{
+		{
+			Name:      "prod-leaf",
+			Version:   "1.0.0",
+			Locations: locations,
+			PURL:      "pkg:npm/prod-leaf@1.0.0",
+			Language:  pkg.JavaScript,
+			Type:      pkg.NpmPkg,
+			Metadata: pkg.YarnLockEntry{
+				Resolved:  "prod-leaf@npm:1.0.0",
+				Integrity: "bbb222",
+			},
+		},
+		{
+			Name:      "prod-root",
+			Version:   "1.0.0",
+			Locations: locations,
+			PURL:      "pkg:npm/prod-root@1.0.0",
+			Language:  pkg.JavaScript,
+			Type:      pkg.NpmPkg,
+			Metadata: pkg.YarnLockEntry{
+				Resolved:     "prod-root@npm:1.0.0",
+				Integrity:    "ccc333",
+				Dependencies: map[string]string{"shared-name": "^1.0.0"},
+			},
+		},
+		{
+			Name:      "shared-name",
+			Version:   "1.0.0",
+			Locations: locations,
+			PURL:      "pkg:npm/shared-name@1.0.0",
+			Language:  pkg.JavaScript,
+			Type:      pkg.NpmPkg,
+			Metadata: pkg.YarnLockEntry{
+				Resolved:     "shared-name@npm:1.0.0",
+				Integrity:    "ddd444",
+				Dependencies: map[string]string{"prod-leaf": "^1.0.0"},
+			},
+		},
+		{
+			Name:      "shared-name",
+			Version:   "2.0.0",
+			Locations: locations,
+			PURL:      "pkg:npm/shared-name@2.0.0",
+			Language:  pkg.JavaScript,
+			Type:      pkg.NpmPkg,
+			Metadata: pkg.YarnLockEntry{
+				Resolved:  "shared-name@npm:2.0.0",
+				Integrity: "eee555",
+			},
+		},
+	}
+
+	// the specifier matches a requirement by name, so prod-root is linked to both
+	// versions of shared-name.
+	expectedRels := []artifact.Relationship{
+		{
+			From: expectedPkgs[0], // prod-leaf
+			To:   expectedPkgs[2], // shared-name@1.0.0
+			Type: artifact.DependencyOfRelationship,
+		},
+		{
+			From: expectedPkgs[2], // shared-name@1.0.0
+			To:   expectedPkgs[1], // prod-root
+			Type: artifact.DependencyOfRelationship,
+		},
+		{
+			From: expectedPkgs[3], // shared-name@2.0.0
+			To:   expectedPkgs[1], // prod-root
+			Type: artifact.DependencyOfRelationship,
+		},
+	}
+
+	adapter := newGenericYarnLockAdapter(CatalogerConfig{})
+
+	// map iteration order is random per run, so a single pass can pass by luck.
+	for i := 0; i < 20; i++ {
+		pkgtest.NewCatalogTester().
+			FromDirectory(t, fixtureDir).
+			FromFile(t, fixture).
+			Expects(expectedPkgs, expectedRels).
+			TestParser(t, adapter.parseYarnLock)
+	}
+}
