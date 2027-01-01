@@ -75,6 +75,25 @@ func TestParseOpamPackage(t *testing.T) {
 				},
 			},
 		},
+		{
+			// the license line never closes its quote: the value must not run on into the following lines
+			fixture: "testdata/unterminated-license.opam",
+			want: []pkg.Package{
+				{
+					Name:      "unterminated-license",
+					Version:   "1.5.0",
+					PURL:      "pkg:opam/unterminated-license@1.5.0",
+					Locations: file.NewLocationSet(file.NewLocation("testdata/unterminated-license.opam")),
+					Language:  pkg.OCaml,
+					Type:      pkg.OpamPkg,
+					Metadata: pkg.OpamPackage{
+						Name:     "unterminated-license",
+						Version:  "1.5.0",
+						Homepage: "https://stringr.tidyverse.org",
+					},
+				},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
