@@ -1,0 +1,19 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "alpha-1.0",
+  "documentNamespace": "https://example.com/spdx/alpha-1.0",
+  "creationInfo": {"created": "2026-01-01T00:00:00Z", "creators": ["Tool: example"]},
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Package",
+      "name": "alpha",
+      "versionInfo": "1.0",
+      "downloadLocation": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:pypi/alpha@1.0"}]
+    }
+  ],
+  "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package"}]
+}
