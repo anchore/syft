@@ -295,6 +295,8 @@ func (j *archiveParser) discoverMainPackage(ctx context.Context) (*pkg.Package, 
 		return nil, nil
 	}
 
+	j.fileInfo = j.fileInfo.withBundleIdentity(manifest)
+
 	name, version, lics, parsedPom := j.discoverNameVersionLicense(ctx, manifest)
 	var pkgPomProject *pkg.JavaPomProject
 	if parsedPom != nil {

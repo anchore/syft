@@ -1,7 +1,9 @@
 package java
 
 import (
+	"archive/zip"
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -1625,6 +1627,64 @@ func Test_parseJavaArchive_regressions(t *testing.T) {
 					}),
 				).
 				TestParser(t, gap.parseJavaArchive)
+		})
+	}
+}
+
+// regression: https://github.com/anchore/syft/issues/1187
+func Test_parseJavaArchive_bundleFilenames(t *testing.T) {
+	tests := []struct {
+		filename        string
+		symbolicName    string
+		bundleVersion   string
+		expectedName    string
+		expectedVersion string
+	}{
+		{
+			// the version qualifier contains a dash
+			filename:        "org.eclipse.osgi_3.18.0.v20220516-2155.jar",
+			symbolicName:    "org.eclipse.osgi; singleton:=true",
+			bundleVersion:   "3.18.0.v20220516-2155",
+			expectedName:    "org.eclipse.osgi",
+			expectedVersion: "3.18.0.v20220516-2155",
+		},
+		{
+			// the name contains something that looks like the start of a version
+			filename:        "org.eclipse.core.filesystem.linux.x86_64.nl_ja_4.22.0.v20211218020001.jar",
+			symbolicName:    "org.eclipse.core.filesystem.linux.x86_64.nl_ja",
+			bundleVersion:   "4.22.0.v20211218020001",
+			expectedName:    "org.eclipse.core.filesystem.linux.x86_64.nl_ja",
+			expectedVersion: "4.22.0.v20211218020001",
+		},
+		{
+			// the manifest does not account for the filename, so the filename is used as is
+			filename:        "kafka_2.13-3.2.2.jar",
+			symbolicName:    "kafka",
+			bundleVersion:   "3.2.2",
+			expectedName:    "kafka_2.13",
+			expectedVersion: "3.2.2",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.filename, func(t *testing.T) {
+			var jar bytes.Buffer
+			w := zip.NewWriter(&jar)
+			f, err := w.Create("META-INF/MANIFEST.MF")
+			require.NoError(t, err)
+			_, err = fmt.Fprintf(f, "Manifest-Version: 1.0\nBundle-SymbolicName: %s\nBundle-Version: %s\n", tt.symbolicName, tt.bundleVersion)
+			require.NoError(t, err)
+			require.NoError(t, w.Close())
+
+			gap := newGenericArchiveParserAdapter(ArchiveCatalogerConfig{})
+			pkgs, _, err := gap.parseJavaArchive(pkgtest.Context(t), nil, nil, file.LocationReadCloser{
+				Location:   file.NewLocation("plugins/" + tt.filename),
+				ReadCloser: io.NopCloser(&jar),
+			})
+			require.NoError(t, err)
+			require.Len(t, pkgs, 1)
+			assert.Equal(t, tt.expectedName, pkgs[0].Name)
+			assert.Equal(t, tt.expectedVersion, pkgs[0].Version)
 		})
 	}
 }

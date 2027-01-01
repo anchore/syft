@@ -102,6 +102,25 @@ func newJavaArchiveFilename(raw string) archiveFilename {
 	}
 }
 
+// withBundleIdentity corrects the name and version of archives named by the OSGi convention of
+// <Bundle-SymbolicName>_<Bundle-Version>. Where the version starts is ambiguous from the filename alone, since both
+// parts may contain any of the delimiters (e.g. "org.eclipse.osgi_3.18.0.v20220516-2155.jar"), so the manifest is only
+// used when it accounts for the whole filename.
+func (a archiveFilename) withBundleIdentity(manifest *pkg.JavaManifest) archiveFilename {
+	// the symbolic name may be followed by directives, e.g. "org.eclipse.osgi; singleton:=true"
+	name, _, _ := strings.Cut(manifest.Main.MustGet("Bundle-SymbolicName"), ";")
+	name = strings.TrimSpace(name)
+	version := manifest.Main.MustGet("Bundle-Version")
+
+	if name == "" || version == "" || filepath.Base(a.raw) != name+"_"+version+filepath.Ext(a.raw) {
+		return a
+	}
+
+	a.name = name
+	a.version = version
+	return a
+}
+
 func (a archiveFilename) extension() string {
 	return strings.TrimPrefix(filepath.Ext(a.raw), ".")
 }
