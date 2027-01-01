@@ -348,7 +348,6 @@ func Test_toBomDescriptor(t *testing.T) {
 					Components: &[]cyclonedx.Component{
 						{
 							Type:    cyclonedx.ComponentTypeApplication,
-							Author:  "anchore",
 							Name:    "test-image",
 							Version: "1.0.0",
 						},
@@ -411,7 +410,6 @@ func Test_toBomDescriptor(t *testing.T) {
 					Components: &[]cyclonedx.Component{
 						{
 							Type:    cyclonedx.ComponentTypeApplication,
-							Author:  "anchore",
 							Name:    "test-image",
 							Version: "1.0.0",
 						},
@@ -669,4 +667,22 @@ func Test_nestedArchiveFiles(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []file.Coordinates{top, war, a, b, inA, inB, inWar}, got)
 	assert.Equal(t, map[file.Coordinates][]file.Digest{inA: sha}, decoded.Artifacts.FileDigests)
+}
+
+func TestToolAttribution(t *testing.T) {
+	for _, tc := range []struct{ name, author string }{
+		{"syft", "anchore"},
+		{"", "anchore"},
+		{"cdxgen", ""},
+		{"syft-wrapper", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			meta := toBomDescriptor(tc.name, "1.2.3", source.Description{})
+			require.Len(t, *meta.Tools.Components, 1)
+			tool := (*meta.Tools.Components)[0]
+			assert.Equal(t, tc.name, tool.Name)
+			assert.Equal(t, "1.2.3", tool.Version)
+			assert.Equal(t, tc.author, tool.Author)
+		})
+	}
 }

@@ -1549,3 +1549,19 @@ func Test_toFiles_archiveType(t *testing.T) {
 		"c.txt":     {"TEXT"},
 	}, got)
 }
+
+func TestToolAttribution(t *testing.T) {
+	for _, name := range []string{"syft", "cdxgen", "syft-wrapper", ""} {
+		t.Run(name, func(t *testing.T) {
+			doc := ToFormatModel(sbom.SBOM{
+				Descriptor: sbom.Descriptor{Name: name, Version: "1.2.3"},
+				Artifacts:  sbom.Artifacts{Packages: pkg.NewCollection()},
+			})
+			want := []spdx.Creator{{CreatorType: "Tool", Creator: name + "-1.2.3"}}
+			if name == "syft" || name == "" {
+				want = append([]spdx.Creator{{CreatorType: "Organization", Creator: "Anchore, Inc"}}, want...)
+			}
+			assert.Equal(t, want, doc.CreationInfo.Creators)
+		})
+	}
+}
