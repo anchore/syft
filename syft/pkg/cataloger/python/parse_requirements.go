@@ -34,7 +34,13 @@ const (
 	// alternate segment separators '-' and '_'. See:
 	// https://packaging.python.org/en/latest/specifications/version-specifiers/#version-scheme
 	//   1!2.0   1.0rc1   1.0-alpha-1   1.0_beta_2   1.0.post1   1.0.dev1   1.2.3+gcr.2   2.8.*
-	versionConstraintPattern = `(?P<versionConstraint>([^\S\r\n]*[~=>!<]+\s*[0-9a-zA-Z.*+!_-]+[^\S\r\n]*,?)+)?(@[^\S\r\n]*(?P<url>[^;]*))?`
+	versionConstraintPattern = `(?P<versionConstraint>(` + versionClausePattern + `)+)?(@[^\S\r\n]*(?P<url>[^;]*))?`
+
+	// versionTokenPattern matches: 2.8.*
+	versionTokenPattern = `[0-9a-zA-Z.*+!_-]`
+
+	// versionClausePattern matches: == 2.8.*,
+	versionClausePattern = `[^\S\r\n]*[~=>!<]+\s*` + versionTokenPattern + `+[^\S\r\n]*,?`
 
 	// markersPattern matches: python_version < "2.7" and sys_platform == "linux"
 	markersPattern = `(;(?P<markers>.*))?`
@@ -56,6 +62,11 @@ var requirementPattern = regexp.MustCompile(
 		hashesPattern,
 )
 
+// parenthesizedConstraintPattern matches: requests (>=2.0,<3)
+// the brackets are a PEP 345 leftover that must still be accepted. See:
+// https://packaging.python.org/en/latest/specifications/dependency-specifiers/
+var parenthesizedConstraintPattern = regexp.MustCompile(`^([^(;@~=<>!]*)\(((?:` + versionClausePattern + `)+)\)`)
+
 type unprocessedRequirement struct {
 	Name              string `mapstructure:"name"`
 	VersionConstraint string `mapstructure:"versionConstraint"`
@@ -66,6 +77,9 @@ type unprocessedRequirement struct {
 
 func newRequirement(raw string) *unprocessedRequirement {
 	var r unprocessedRequirement
+
+	// drop the brackets around a version constraint, keeping it separated from whatever follows
+	raw = parenthesizedConstraintPattern.ReplaceAllString(raw, "${1}${2} ")
 
 	values := internal.MatchNamedCaptureGroups(requirementPattern, raw)
 
