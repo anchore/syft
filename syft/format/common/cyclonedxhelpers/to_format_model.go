@@ -51,6 +51,9 @@ func ToFormatModel(s sbom.SBOM) *cyclonedx.BOM {
 	components := make([]cyclonedx.Component, len(packages))
 	for i, p := range packages {
 		components[i] = helpers.EncodeComponent(p, s.Source.Supplier, locationSorter)
+		if sha := formatInternal.ModelSHA256(p, &s); sha != "" {
+			components[i].Hashes = &[]cyclonedx.Hash{{Algorithm: cyclonedx.HashAlgoSHA256, Value: sha}}
+		}
 	}
 	components = append(components, toOSComponent(s.Artifacts.LinuxDistribution)...)
 
