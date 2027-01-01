@@ -1,8 +1,12 @@
 package options
 
 import (
+	"fmt"
+
 	"github.com/anchore/clio"
 	"github.com/anchore/syft/syft/format"
+	"github.com/anchore/syft/syft/format/cyclonedxjson"
+	"github.com/anchore/syft/syft/format/cyclonedxxml"
 	"github.com/anchore/syft/syft/format/spdxtagvalue"
 	"github.com/anchore/syft/syft/sbom"
 )
@@ -27,6 +31,14 @@ func (o *Format) PostLoad() error {
 	o.SPDXJSON.Pretty = multiLevelOption[bool](false, o.Pretty, o.SPDXJSON.Pretty)
 	o.CyclonedxJSON.Pretty = multiLevelOption[bool](false, o.Pretty, o.CyclonedxJSON.Pretty)
 	o.CyclonedxXML.Pretty = multiLevelOption[bool](false, o.Pretty, o.CyclonedxXML.Pretty)
+
+	// report a bad value once rather than for each spec version, and before attest scans
+	if _, err := cyclonedxjson.NewFormatEncoderWithConfig(o.CyclonedxJSON.config(cyclonedxjson.DefaultEncoderConfig().Version)); err != nil {
+		return fmt.Errorf("format.cyclonedx-json: %w", err)
+	}
+	if _, err := cyclonedxxml.NewFormatEncoderWithConfig(o.CyclonedxXML.config(cyclonedxxml.DefaultEncoderConfig().Version)); err != nil {
+		return fmt.Errorf("format.cyclonedx-xml: %w", err)
+	}
 
 	return nil
 }
@@ -56,6 +68,15 @@ note: inherits default value from 'format.pretty' or 'false' if parent is unset`
 	descriptions.Add(&o.SPDXJSON.Pretty, prettyDescription)
 	descriptions.Add(&o.CyclonedxJSON.Pretty, prettyDescription)
 	descriptions.Add(&o.CyclonedxXML.Pretty, prettyDescription)
+
+	ownedFilesDescription := `select which of the files owned by a package are listed on its component (spec version 1.3 or later).
+Grype uses these to tell when a package was installed by another one, such as a python package by an RPM.
+Options include:
+ - "all": all owned files, which can make the SBOM much larger
+ - "overlapping": only the owned files that another package was found by (requires relationships.package-file-ownership-overlap)
+ - "none": no files; use this if the SBOM will be merged with the SBOM of another image`
+	descriptions.Add(&o.CyclonedxJSON.OwnedFiles, ownedFilesDescription)
+	descriptions.Add(&o.CyclonedxXML.OwnedFiles, ownedFilesDescription)
 }
 
 func DefaultFormat() Format {

@@ -1,6 +1,7 @@
 package cyclonedxutil
 
 import (
+	"fmt"
 	"io"
 	"slices"
 
@@ -11,25 +12,33 @@ import (
 )
 
 type Encoder struct {
-	version cyclonedx.SpecVersion
-	format  cyclonedx.BOMFileFormat
-	pretty  bool
+	version    cyclonedx.SpecVersion
+	format     cyclonedx.BOMFileFormat
+	pretty     bool
+	ownedFiles string
 }
 
-func NewEncoder(version string, format cyclonedx.BOMFileFormat, pretty bool) (Encoder, error) {
+func NewEncoder(version string, format cyclonedx.BOMFileFormat, pretty bool, ownedFiles string) (Encoder, error) {
 	specVersion, err := SpecVersionFromString(version)
 	if err != nil {
 		return Encoder{}, err
 	}
+	switch ownedFiles {
+	case "", AllOwnedFiles, OverlappingOwnedFiles, NoOwnedFiles: // empty means overlapping
+	default:
+		return Encoder{}, fmt.Errorf("invalid owned files selection: %q, must be one of: %s, %s, %s", ownedFiles, AllOwnedFiles, OverlappingOwnedFiles, NoOwnedFiles)
+	}
 	return Encoder{
-		version: specVersion,
-		format:  format,
-		pretty:  pretty,
+		version:    specVersion,
+		format:     format,
+		pretty:     pretty,
+		ownedFiles: ownedFiles,
 	}, nil
 }
 
 func (e Encoder) Encode(writer io.Writer, s sbom.SBOM) error {
 	bom := cyclonedxhelpers.ToFormatModel(s)
+	addOwnedFiles(bom, s, e.ownedFiles)
 	if e.version < cyclonedx.SpecVersion1_6 {
 		// cyclonedx-go does not downgrade this 1.6+ reference type for older spec versions
 		// (see https://github.com/CycloneDX/cyclonedx-go/issues/291), so drop it rather than emit an invalid document

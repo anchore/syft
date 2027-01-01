@@ -213,6 +213,20 @@ func decodeLocations(vals map[string]string) file.LocationSet {
 	return file.NewLocationSet(out...)
 }
 
+// metadataFields adds the owned files to the fields to decode; a cyclonedx tag would encode all of them, not the selected ones
+func metadataFields(f reflect.StructField) (string, bool) {
+	if name, ok := CycloneDXFields(f); ok {
+		return name, true
+	}
+	switch f.Name {
+	case "Files":
+		return "files", true
+	case "Path": // files:N holds just the path of a file record
+		return "", true
+	}
+	return "", false
+}
+
 func decodePackageMetadata(vals map[string]string, c *cyclonedx.Component, typeName string) any {
 	if typeName != "" && c.Properties != nil {
 		metadataType := packagemetadata.ReflectTypeFromJSONName(typeName)
@@ -220,7 +234,7 @@ func decodePackageMetadata(vals map[string]string, c *cyclonedx.Component, typeN
 			return nil
 		}
 		metaPtrTyp := reflect.PointerTo(metadataType)
-		metaPtr := Decode(metaPtrTyp, vals, "syft:metadata", CycloneDXFields)
+		metaPtr := Decode(metaPtrTyp, vals, "syft:metadata", metadataFields)
 
 		// Map all explicit metadata properties
 		decodeAuthor(c.Author, metaPtr)
