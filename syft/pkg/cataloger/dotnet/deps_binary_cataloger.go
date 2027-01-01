@@ -265,6 +265,10 @@ func attachAssociatedExecutables(dep *logicalDepsJSON, pe logicalPE) bool {
 // isParentOf checks if parentFile's directory is a prefix of childFile's directory.
 func isParentOf(parentFile, childFile string) bool {
 	parentDir := path.Dir(parentFile)
+	if parentDir == "." {
+		// a relative path at the resolver root is the parent of every other relative path
+		return true
+	}
 	childDir := path.Dir(childFile)
 	return strings.HasPrefix(childDir, parentDir)
 }
