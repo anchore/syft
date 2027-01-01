@@ -102,7 +102,7 @@ require (
 	modernc.org/sqlite v1.64.0
 )
 
-require github.com/pierrec/lz4/v4 v4.1.35
+require github.com/pierrec/lz4/v4 v4.2.0
 
 require github.com/github/go-spdx/v2 v2.8.0
 
