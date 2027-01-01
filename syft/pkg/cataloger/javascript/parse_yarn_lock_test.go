@@ -3,9 +3,11 @@ package javascript
 import (
 	"context"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -1122,6 +1124,148 @@ func TestParseYarnV1LockFile_missingValues(t *testing.T) {
 			})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestLockCataloger_YarnWorkspaceProdDependencies(t *testing.T) {
+	// shared-pkg is a production dependency of packages/api, but the root package.json only
+	// reaches it through dev-pkg.
+	const yarnV1Lock = `# yarn lockfile v1
+
+
+dev-pkg@^1.0.0:
+  version "1.0.0"
+  resolved "https://registry.yarnpkg.com/dev-pkg/-/dev-pkg-1.0.0.tgz#0000000000000000000000000000000000000001"
+  dependencies:
+    shared-pkg "^1.0.0"
+
+shared-pkg@^1.0.0:
+  version "1.0.0"
+  resolved "https://registry.yarnpkg.com/shared-pkg/-/shared-pkg-1.0.0.tgz#0000000000000000000000000000000000000002"
+  dependencies:
+    shared-transitive "^1.0.0"
+
+shared-transitive@^1.0.0:
+  version "1.0.0"
+  resolved "https://registry.yarnpkg.com/shared-transitive/-/shared-transitive-1.0.0.tgz#0000000000000000000000000000000000000003"
+`
+	const yarnBerryLock = `__metadata:
+  version: 8
+  cacheKey: 10
+
+"api@workspace:packages/api":
+  version: 0.0.0-use.local
+  resolution: "api@workspace:packages/api"
+  dependencies:
+    shared-pkg: "npm:^1.0.0"
+  languageName: unknown
+  linkType: soft
+
+"dev-pkg@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "dev-pkg@npm:1.0.0"
+  dependencies:
+    shared-pkg: "npm:^1.0.0"
+  languageName: node
+  linkType: hard
+
+"shared-pkg@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "shared-pkg@npm:1.0.0"
+  dependencies:
+    shared-transitive: "npm:^1.0.0"
+  languageName: node
+  linkType: hard
+
+"shared-transitive@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "shared-transitive@npm:1.0.0"
+  languageName: node
+  linkType: hard
+`
+	const workspacePackageJSON = `{"name": "api", "version": "1.0.0", "dependencies": {"shared-pkg": "^1.0.0"}}`
+
+	v1ProdOnly := []string{
+		"shared-pkg @ 1.0.0 (yarn.lock)",
+		"shared-transitive @ 1.0.0 (yarn.lock)",
+	}
+	v1All := append([]string{"dev-pkg @ 1.0.0 (yarn.lock)"}, v1ProdOnly...)
+
+	tests := []struct {
+		name       string
+		lock       string
+		workspaces string
+		files      map[string]string
+		expected   []string
+	}{
+		{
+			name:       "yarn v1 with a list of workspaces",
+			lock:       yarnV1Lock,
+			workspaces: `["packages/*"]`,
+			files:      map[string]string{"packages/api/package.json": workspacePackageJSON},
+			expected:   v1ProdOnly,
+		},
+		{
+			name:       "yarn v1 with a workspaces object",
+			lock:       yarnV1Lock,
+			workspaces: `{"packages": ["packages/*"], "nohoist": []}`,
+			files:      map[string]string{"packages/api/package.json": workspacePackageJSON},
+			expected:   v1ProdOnly,
+		},
+		{
+			name:       "yarn berry",
+			lock:       yarnBerryLock,
+			workspaces: `["./packages/api"]`,
+			files:      map[string]string{"packages/api/package.json": workspacePackageJSON},
+			expected:   append([]string{"api @ 0.0.0-use.local (yarn.lock)"}, v1ProdOnly...),
+		},
+		{
+			name:       "workspace package.json in node_modules is ignored",
+			lock:       yarnV1Lock,
+			workspaces: `["packages/**"]`,
+			files: map[string]string{
+				"packages/api/package.json":                      workspacePackageJSON,
+				"packages/api/node_modules/any-pkg/package.json": `{"name": "any-pkg", "dependencies": {"dev-pkg": "^1.0.0"}}`,
+			},
+			expected: v1ProdOnly,
+		},
+		{
+			name:       "nothing is filtered when the workspaces are missing",
+			lock:       yarnV1Lock,
+			workspaces: `["packages/*"]`,
+			expected:   v1All,
+		},
+		{
+			name:       "nothing is filtered when a workspace is unreadable",
+			lock:       yarnV1Lock,
+			workspaces: `["packages/*"]`,
+			files: map[string]string{
+				"packages/api/package.json": workspacePackageJSON,
+				"packages/web/package.json": `{`,
+			},
+			expected: v1All,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			files := map[string]string{
+				"yarn.lock":    tt.lock,
+				"package.json": `{"name": "root", "private": true, "workspaces": ` + tt.workspaces + `, "devDependencies": {"dev-pkg": "^1.0.0"}}`,
+			}
+			maps.Copy(files, tt.files)
+			for name, contents := range files {
+				p := filepath.Join(dir, filepath.FromSlash(name))
+				require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+				require.NoError(t, os.WriteFile(p, []byte(contents), 0o600))
+			}
+
+			pkgtest.NewCatalogTester().
+				FromDirectory(t, dir).
+				ExpectsPackageStrings(tt.expected).
+				TestCataloger(t, NewLockCataloger(CatalogerConfig{}))
 		})
 	}
 }

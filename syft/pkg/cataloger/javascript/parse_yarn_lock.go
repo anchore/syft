@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path"
 	"regexp"
 	"strings"
 
@@ -78,10 +79,10 @@ func newGenericYarnLockAdapter(cfg CatalogerConfig) genericYarnLockAdapter {
 	}
 }
 
-// readPackageJSONDeps reads the package.json adjacent to the given lockfile location.
-// NOTE: in yarn workspaces, only the root package.json is consulted. Packages declared
-// as devDependencies only in a workspace package.json (not the root) will not be detected
-// as dev-only. This is a safe degradation — those packages will be included in the SBOM
+// readPackageJSONDeps reads the package.json adjacent to the given lockfile location. In yarn workspaces a
+// single lockfile covers every workspace, so the production dependencies of each workspace are included too.
+// NOTE: packages declared as devDependencies only in a workspace package.json (not the root) will not be
+// detected as dev-only. This is a safe degradation — those packages will be included in the SBOM
 // rather than incorrectly filtered out.
 func readPackageJSONDeps(resolver file.Resolver, lockfileLocation file.Location) (prod, dev map[string]string) {
 	prod = make(map[string]string)
@@ -97,27 +98,100 @@ func readPackageJSONDeps(resolver file.Resolver, lockfileLocation file.Location)
 		return prod, dev
 	}
 
-	reader, err := resolver.FileContentsByLocation(*pkgJSONLocation)
+	pkgJSON, err := readPackageJSON(resolver, *pkgJSONLocation)
 	if err != nil {
 		log.WithFields("location", pkgJSONLocation.FullNestedPath(), "error", err).Debug("could not read package.json for dev dependency detection")
-		return prod, dev
-	}
-	defer internal.CloseAndLogError(reader, pkgJSONLocation.FullNestedPath())
-
-	var pkgJSON packageJSON
-	if err := json.NewDecoder(reader).Decode(&pkgJSON); err != nil {
-		log.WithFields("location", pkgJSONLocation.FullNestedPath(), "error", err).Debug("could not parse package.json for dev dependency detection")
 		return prod, dev
 	}
 
 	if pkgJSON.Dependencies != nil {
 		prod = pkgJSON.Dependencies
 	}
+
+	if globs := yarnWorkspaceGlobs(pkgJSON.Workspaces); len(globs) > 0 {
+		if err := addWorkspaceProdDeps(resolver, *pkgJSONLocation, globs, prod); err != nil {
+			// without the workspace manifests there is no telling which packages are dev-only, so keep them all
+			log.WithFields("location", pkgJSONLocation.FullNestedPath(), "error", err).Debug("could not read yarn workspaces, skipping dev dependency detection")
+			return prod, dev
+		}
+	}
+
 	if pkgJSON.DevDependencies != nil {
 		dev = pkgJSON.DevDependencies
 	}
 
 	return prod, dev
+}
+
+func readPackageJSON(resolver file.Resolver, location file.Location) (*packageJSON, error) {
+	reader, err := resolver.FileContentsByLocation(location)
+	if err != nil {
+		return nil, err
+	}
+	defer internal.CloseAndLogError(reader, location.FullNestedPath())
+
+	var pkgJSON packageJSON
+	if err := json.NewDecoder(reader).Decode(&pkgJSON); err != nil {
+		return nil, fmt.Errorf("could not parse package.json: %w", err)
+	}
+	return &pkgJSON, nil
+}
+
+// yarnWorkspaceGlobs returns the workspace directory patterns of a root package.json, which are declared as
+// either a list ("workspaces": ["packages/*"]) or an object ("workspaces": {"packages": ["packages/*"]}).
+func yarnWorkspaceGlobs(raw json.RawMessage) []string {
+	var globs []string
+	if err := json.Unmarshal(raw, &globs); err == nil {
+		return globs
+	}
+
+	var object struct {
+		Packages []string `json:"packages"`
+	}
+	if err := json.Unmarshal(raw, &object); err == nil {
+		return object.Packages
+	}
+
+	return nil
+}
+
+// addWorkspaceProdDeps adds the production dependencies of every workspace matching the given patterns to prod.
+func addWorkspaceProdDeps(resolver file.Resolver, root file.Location, globs []string, prod map[string]string) error {
+	var found bool
+	for _, glob := range globs {
+		if strings.HasPrefix(glob, "!") {
+			// reading an excluded workspace can only keep more packages
+			continue
+		}
+
+		locations, err := resolver.FilesByGlob(path.Join(path.Dir(root.RealPath), glob, "package.json"))
+		if err != nil {
+			return fmt.Errorf("unable to find workspaces matching %q: %w", glob, err)
+		}
+
+		for _, location := range locations {
+			if pathContainsNodeModulesDirectory(location.RealPath) {
+				continue
+			}
+
+			workspace, err := readPackageJSON(resolver, location)
+			if err != nil {
+				return fmt.Errorf("unable to read workspace %q: %w", location.RealPath, err)
+			}
+			found = true
+
+			for name, version := range workspace.Dependencies {
+				if _, exists := prod[name]; !exists {
+					prod[name] = version
+				}
+			}
+		}
+	}
+
+	if !found {
+		return fmt.Errorf("no workspace package.json found")
+	}
+	return nil
 }
 
 // findReachable returns all package names reachable from the given roots via BFS

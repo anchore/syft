@@ -39,6 +39,7 @@ type packageJSON struct {
 	DevDependencies map[string]string `json:"devDependencies"`
 	Repository      repository        `json:"repository"`
 	Private         bool              `json:"private"`
+	Workspaces      json.RawMessage   `json:"workspaces"`
 }
 
 type person struct {
