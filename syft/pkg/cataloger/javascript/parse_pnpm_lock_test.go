@@ -909,3 +909,70 @@ func Test_pnpmDocumentVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestParsePnpmPackageKey(t *testing.T) {
+	tests := []struct {
+		name      string
+		key       string
+		separator string
+		wantName  string
+		wantVer   string
+		wantOK    bool
+	}{
+		{
+			name:      "registry package",
+			key:       "is-glob@4.0.3",
+			separator: "@",
+			wantName:  "is-glob",
+			wantVer:   "4.0.3",
+			wantOK:    true,
+		},
+		{
+			name:      "scoped package with peer suffix",
+			key:       "/@babel/helper-plugin-utils@7.24.7(@babel/core@7.24.7)",
+			separator: "@",
+			wantName:  "@babel/helper-plugin-utils",
+			wantVer:   "7.24.7",
+			wantOK:    true,
+		},
+		{
+			name:      "git dependency with a user in the url",
+			key:       "foo@git+ssh://git@gitlab.example.com/team/foo.git#4e4d91c",
+			separator: "@",
+			wantName:  "foo",
+			wantVer:   "git+ssh://git@gitlab.example.com/team/foo.git#4e4d91c",
+			wantOK:    true,
+		},
+		{
+			name:      "scoped tarball dependency",
+			key:       "@scope/pkg@https://npm.pkg.github.com/download/@scope/pkg/1.0.0/0123abcd",
+			separator: "@",
+			wantName:  "@scope/pkg",
+			wantVer:   "https://npm.pkg.github.com/download/@scope/pkg/1.0.0/0123abcd",
+			wantOK:    true,
+		},
+		{
+			name:      "v5 key",
+			key:       "/@babel/runtime/7.16.7",
+			separator: "/",
+			wantName:  "@babel/runtime",
+			wantVer:   "7.16.7",
+			wantOK:    true,
+		},
+		{
+			name:      "no version",
+			key:       "@scope/pkg",
+			separator: "@",
+			wantOK:    false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotName, gotVer, gotOK := parsePnpmPackageKey(tt.key, tt.separator)
+			assert.Equal(t, tt.wantOK, gotOK)
+			assert.Equal(t, tt.wantName, gotName)
+			assert.Equal(t, tt.wantVer, gotVer)
+		})
+	}
+}
