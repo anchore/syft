@@ -51,6 +51,44 @@ func Test_ParseHomebrewPackage(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:    "compound license expression",
+			fixture: "testdata/formulas/fd/10.2.0/.brew/fd.rb",
+			expected: pkg.Package{
+				Name:    "fd",
+				Version: "10.2.0",
+				Type:    pkg.HomebrewPkg,
+				Locations: file.NewLocationSet(
+					file.NewLocation("testdata/formulas/fd/10.2.0/.brew/fd.rb").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+				),
+				Licenses: pkg.NewLicenseSet(pkg.NewLicensesFromValues("Apache-2.0 OR MIT")...),
+				FoundBy:  "homebrew-cataloger",
+				PURL:     "pkg:brew/fd@10.2.0",
+				Metadata: pkg.HomebrewFormula{
+					Homepage:    "https://github.com/sharkdp/fd",
+					Description: "Simple, fast and user-friendly alternative to find",
+				},
+			},
+		},
+		{
+			name:    "license with exception",
+			fixture: "testdata/formulas/llvm/19.1.7/.brew/llvm.rb",
+			expected: pkg.Package{
+				Name:    "llvm",
+				Version: "19.1.7",
+				Type:    pkg.HomebrewPkg,
+				Locations: file.NewLocationSet(
+					file.NewLocation("testdata/formulas/llvm/19.1.7/.brew/llvm.rb").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+				),
+				Licenses: pkg.NewLicenseSet(pkg.NewLicensesFromValues("Apache-2.0 WITH LLVM-exception")...),
+				FoundBy:  "homebrew-cataloger",
+				PURL:     "pkg:brew/llvm@19.1.7",
+				Metadata: pkg.HomebrewFormula{
+					Homepage:    "https://llvm.org/",
+					Description: "Next-gen compiler infrastructure",
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
