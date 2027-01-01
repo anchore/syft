@@ -2,8 +2,11 @@ package githubactions
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
+
+	"github.com/distribution/reference"
 
 	"github.com/anchore/packageurl-go"
 	"github.com/anchore/syft/internal/log"
@@ -42,11 +45,18 @@ func newGithubActionWorkflowPackageUsage(name, version string, workflowLocation 
 }
 
 func newGithubActionPackageUsage(name, version string, workflowLocation file.Location, m pkg.GitHubActionsUseStatement) *pkg.Package {
+	var purl string
+	if image, ok := strings.CutPrefix(m.Value, "docker://"); ok {
+		purl = ociPackageURL(image)
+	} else {
+		purl = packageURL(name, version)
+	}
+
 	p := &pkg.Package{
 		Name:      name,
 		Version:   version,
 		Locations: file.NewLocationSet(workflowLocation.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)),
-		PURL:      packageURL(name, version),
+		PURL:      purl,
 		Type:      pkg.GithubActionPkg,
 		Metadata:  m,
 	}
@@ -54,6 +64,22 @@ func newGithubActionPackageUsage(name, version string, workflowLocation file.Loc
 	p.SetID()
 
 	return p
+}
+
+func ociPackageURL(image string) string {
+	ref, err := reference.ParseNormalizedNamed(image)
+	if err != nil {
+		return ""
+	}
+	qualifiers := packageurl.Qualifiers{{Key: "repository_url", Value: ref.Name()}}
+	if tagged, ok := ref.(reference.Tagged); ok {
+		qualifiers = append(qualifiers, packageurl.Qualifier{Key: "tag", Value: tagged.Tag()})
+	}
+	var version string
+	if digested, ok := ref.(reference.Digested); ok {
+		version = digested.Digest().String()
+	}
+	return packageurl.NewPackageURL(packageurl.TypeOCI, "", path.Base(ref.Name()), version, qualifiers, "").ToString()
 }
 
 func parseStepUsageStatement(use, comment string) (string, string) {
@@ -88,9 +114,7 @@ func packageURL(name, version string) string {
 	var subPath string
 	var namespace string
 
-	// docker:// references are OCI images, not GitHub repos.
-	// They don't fit the pkg:github PURL shape, so skip them entirely
-	// (same treatment as local composite actions below).
+	// A malformed Docker reference cannot identify a GitHub repository.
 	if strings.HasPrefix(name, "docker:") {
 		return ""
 	}
