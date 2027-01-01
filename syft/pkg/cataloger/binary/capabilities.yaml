@@ -385,6 +385,16 @@ catalogers:
             type: BinaryPkg
       - method: glob
         criteria:
+          - '**/libruby.so*'
+        packages:
+          - class: ruby-binary-lib
+            name: ruby
+            purl: pkg:generic/ruby
+            cpes:
+              - cpe:2.3:a:ruby-lang:ruby:*:*:*:*:*:*:*:*
+            type: BinaryPkg
+      - method: glob
+        criteria:
           - '**/erlexec'
         packages:
           - class: erlang-binary

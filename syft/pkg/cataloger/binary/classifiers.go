@@ -533,6 +533,15 @@ func DefaultClassifiers() []binutils.Classifier {
 			CPEs:    singleCPE("cpe:2.3:a:ruby-lang:ruby:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
 		},
 		{
+			// the ruby binary may link to a soname symlink that is missing from the image, so also check the library directly
+			Class:           "ruby-binary-lib",
+			FileGlob:        "**/libruby.so*",
+			EvidenceMatcher: rubyMatcher,
+			Package:         "ruby",
+			PURL:            mustPURL("pkg:generic/ruby@version"),
+			CPEs:            singleCPE("cpe:2.3:a:ruby-lang:ruby:*:*:*:*:*:*:*:*", cpe.NVDDictionaryLookupSource),
+		},
+		{
 			Class:    "erlang-binary",
 			FileGlob: "**/erlexec",
 			EvidenceMatcher: binutils.MatchAny(

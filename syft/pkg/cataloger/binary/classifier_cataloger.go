@@ -114,8 +114,9 @@ func mergePackages(target *pkg.Package, extra *pkg.Package) {
 	// entries, but also surface results for libpython separately as primary evidence when there is
 	// no python binary referencing it
 	for _, location := range extra.Locations.ToSlice() {
-		// if we already have the same location, don't include duplicates
-		if target.Locations.Contains(location) {
+		// if we already have the same file, don't include duplicates, even when it was found through a different
+		// path, e.g. the ruby binary references libruby.so.3.3, which is a symlink to libruby.so.3.3.0
+		if containsFile(target.Locations, location) {
 			continue
 		}
 		addedEvidence = true
@@ -131,6 +132,16 @@ func mergePackages(target *pkg.Package, extra *pkg.Package) {
 		meta.Matches = append(meta.Matches, m.Matches...)
 	}
 	target.Metadata = meta
+}
+
+// containsFile returns true if the set has a location for the same file, regardless of the path used to access it
+func containsFile(locations file.LocationSet, location file.Location) bool {
+	for _, l := range locations.ToUnorderedSlice() {
+		if l.Coordinates == location.Coordinates {
+			return true
+		}
+	}
+	return false
 }
 
 func catalog(resolver file.Resolver, cls binutils.Classifier) (packages []pkg.Package, err error) {

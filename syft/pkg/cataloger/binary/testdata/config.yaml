@@ -841,6 +841,15 @@ from-images:
       - /usr/local/bin/python3.4
       - /usr/local/lib/libpython3.4m.so.1.0
 
+  # note: this image does not have the libruby.so.3.2 symlink that the ruby binary links to
+  - name: ruby-shared-lib
+    version: 3.2.1
+    images:
+      - ref: rubylang/ruby:3.2.1-jammy-amd64-7a04a2654b938d96a521d2f8eff3439e19b8fa60@sha256:74c7c59e2ea170fb643219f9b613da0d0ee06a0ba51117ccf31b0711be7ea8ce
+        platform: linux/amd64
+    paths:
+      - /usr/local/lib/libruby.so.3.2.1
+
   - name: ruby-bullseye-shared-libs
     version: 3.2.1
     images:

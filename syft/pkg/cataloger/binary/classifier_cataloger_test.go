@@ -1285,6 +1285,18 @@ func Test_Cataloger_PositiveCases(t *testing.T) {
 			},
 		},
 		{
+			// the ruby binary links to a libruby symlink that does not exist, so libruby is surfaced as primary evidence
+			logicalFixture: "ruby-shared-lib/3.2.1/linux-amd64",
+			expected: pkg.Package{
+				Name:      "ruby",
+				Version:   "3.2.1",
+				Type:      "binary",
+				PURL:      "pkg:generic/ruby@3.2.1",
+				Locations: locations("libruby.so.3.2.1"),
+				Metadata:  metadata("ruby-binary-lib"),
+			},
+		},
+		{
 			logicalFixture: "ruby/1.9.3p551/linux-amd64",
 			expected: pkg.Package{
 				Name:      "ruby",
@@ -3927,6 +3939,40 @@ func (p *panicyResolver) FileMetadataByLocation(_ file.Location) (file.Metadata,
 }
 
 var _ file.Resolver = (*panicyResolver)(nil)
+
+func Test_mergePackages_sameFileDifferentAccessPath(t *testing.T) {
+	rubyBinary := file.NewLocation("/usr/local/bin/ruby")
+	// the ruby binary finds the library through a symlink
+	viaSymlink := file.NewVirtualLocation("/usr/local/lib/libruby.so.3.3.0", "/usr/local/lib/libruby.so.3.3")
+	direct := file.NewLocation("/usr/local/lib/libruby.so.3.3.0")
+	other := file.NewLocation("/opt/ruby/lib/libruby.so.3.3.0")
+
+	newPackage := func(class string, locations ...file.Location) pkg.Package {
+		var matches []pkg.ClassifierMatch
+		for _, l := range locations {
+			matches = append(matches, pkg.ClassifierMatch{Classifier: class, Location: l})
+		}
+		return pkg.Package{
+			Name:      "ruby",
+			Version:   "3.3.0",
+			Locations: file.NewLocationSet(locations...),
+			Metadata:  pkg.BinarySignature{Matches: matches},
+		}
+	}
+
+	target := newPackage("ruby-binary", rubyBinary, viaSymlink)
+	original := newPackage("ruby-binary", rubyBinary, viaSymlink)
+
+	sameFile := newPackage("ruby-binary-lib", direct)
+	mergePackages(&target, &sameFile)
+	assert.Equal(t, original.Locations.ToSlice(), target.Locations.ToSlice())
+	assert.Equal(t, original.Metadata, target.Metadata)
+
+	differentFile := newPackage("ruby-binary-lib", other)
+	mergePackages(&target, &differentFile)
+	assert.ElementsMatch(t, []file.Location{rubyBinary, viaSymlink, other}, target.Locations.ToSlice())
+	assert.Len(t, target.Metadata.(pkg.BinarySignature).Matches, 3)
+}
 
 func Test_Cataloger_ResilientToErrors(t *testing.T) {
 	c := NewClassifierCataloger(DefaultClassifierCatalogerConfig())
