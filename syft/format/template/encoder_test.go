@@ -82,6 +82,38 @@ func TestFormatWithOptionAndHasField(t *testing.T) {
 	)
 }
 
+func TestHasField(t *testing.T) {
+	type metadata struct{ Author string }
+	type metadataKey string
+	fields := map[string]any{"author": nil, "verified": false}
+
+	tests := []struct {
+		name     string
+		input    any
+		field    string
+		expected bool
+	}{
+		{"struct field", metadata{}, "Author", true},
+		{"absent struct field", metadata{}, "author", false},
+		{"pointer to struct", &metadata{}, "Author", true},
+		{"nil pointer", (*metadata)(nil), "Author", false},
+		{"map key with nil value", fields, "author", true},
+		{"map key with false value", fields, "verified", true},
+		{"absent map key", fields, "Author", false},
+		{"pointer to map", &fields, "author", true},
+		{"named string map key", map[metadataKey]string{"author": ""}, "author", true},
+		{"non-string map key", map[int]string{1: ""}, "1", false},
+		{"nil map", map[string]any(nil), "author", false},
+		{"nil input", nil, "author", false},
+		{"scalar input", "author", "author", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, hasField(tt.input, tt.field))
+		})
+	}
+}
+
 func TestFuncMap_ExposesDateFunctions_ExcludesEnvAndNetwork(t *testing.T) {
 	enc, err := NewFormatEncoder(DefaultEncoderConfig())
 	require.NoError(t, err)
