@@ -365,6 +365,39 @@ func TestSelectName(t *testing.T) {
 			expected: "atlassian-gadgets-api",
 		},
 		{
+			// example: pkg:maven/org.apache.pekko/pekko-http-core_2.12@1.0.1, as named by sbt-native-packager
+			desc: "Filename is vendor id + artifact id with a dash and a scala version",
+			manifest: pkg.JavaManifest{
+				Main: pkg.KeyValues{
+					{Key: "Implementation-Title", Value: "pekko-http-core"},
+					{Key: "Implementation-Vendor-Id", Value: "org.apache.pekko"},
+				},
+			},
+			archive:  newJavaArchiveFilename("/something/org.apache.pekko.pekko-http-core_2.12-1.0.1.jar"),
+			expected: "pekko-http-core_2.12",
+		},
+		{
+			desc: "Keep the vendor id in the name for org.eclipse",
+			manifest: pkg.JavaManifest{
+				Main: pkg.KeyValues{
+					{Key: "Implementation-Vendor-Id", Value: "org.eclipse.ant"},
+				},
+			},
+			archive:  newJavaArchiveFilename("/something/org.eclipse.ant.core-3.7.0.jar"),
+			expected: "org.eclipse.ant.core",
+		},
+		{
+			desc: "Filename does not start with the vendor id",
+			manifest: pkg.JavaManifest{
+				Main: pkg.KeyValues{
+					{Key: "Implementation-Title", Value: "pekko-http-core"},
+					{Key: "Implementation-Vendor-Id", Value: "org.apache.pekko"},
+				},
+			},
+			archive:  newJavaArchiveFilename("/something/pekko-http-core_2.12-1.0.1.jar"),
+			expected: "pekko-http-core_2.12",
+		},
+		{
 			desc:     "Filename has period that is not groupid + artifact id",
 			manifest: pkg.JavaManifest{},
 			archive:  newJavaArchiveFilename("/something/http4s-crypto_2.12-0.1.0.jar"),
