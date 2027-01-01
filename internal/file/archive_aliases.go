@@ -31,7 +31,20 @@ var compoundExtensionAliases = map[string]string{
 func IdentifyArchive(ctx context.Context, path string, r io.Reader) (archives.Format, io.Reader, error) {
 	// First, try to identify using the alias-mapped path (filename-based detection)
 	normalizedPath := handleCompoundArchiveAliases(path)
-	return archives.Identify(ctx, normalizedPath, r)
+	format, reader, err := archives.Identify(ctx, normalizedPath, r)
+	if err != nil {
+		return format, reader, err
+	}
+
+	// When no stream is provided, archives.Identify matches on filename using substring
+	// checks (e.g. strings.Contains(name, ".tar")), which falsely matches files like
+	// "sample.tar.gz_hashed.json". Require the path to actually end with the format's
+	// extension when identifying by name alone.
+	if r == nil && format != nil && !strings.HasSuffix(strings.ToLower(normalizedPath), strings.ToLower(format.Extension())) {
+		return nil, nil, archives.NoMatch
+	}
+
+	return format, reader, nil
 }
 
 // handleCompoundArchiveAliases normalizes archive file paths that use compound extension
