@@ -44,16 +44,22 @@ func newCocoaPodsPackage(name, version, hash string, locations ...file.Location)
 	return p
 }
 
+// cocoaPodsPackageURL returns the purl for a pod. Podfile.lock lists subspecs as
+// "<pod>/<subspec>" (e.g. "PINCache/Core"). The purl spec puts the subspec in the
+// subpath rather than in the name, so "PINCache/Core" at 3.0.3 becomes
+// pkg:cocoapods/PINCache@3.0.3#Core.
 func cocoaPodsPackageURL(name, version string) string {
 	var qualifiers packageurl.Qualifiers
+
+	podName, subspec, _ := strings.Cut(name, "/")
 
 	return packageurl.NewPackageURL(
 		packageurl.TypeCocoapods,
 		"",
-		name,
+		podName,
 		version,
 		qualifiers,
-		"",
+		subspec,
 	).ToString()
 }
 

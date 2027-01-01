@@ -96,6 +96,30 @@ func Test_cocoaPodsPackageURL(t *testing.T) {
 			},
 			want: "pkg:cocoapods/name@v0.1.0",
 		},
+		{
+			name: "subspec goes in the subpath",
+			args: args{
+				name:    "PINCache/Core",
+				version: "3.0.3",
+			},
+			want: "pkg:cocoapods/PINCache@3.0.3#Core",
+		},
+		{
+			name: "subspec with a plus sign",
+			args: args{
+				name:    "GoogleUtilities/NSData+zlib",
+				version: "7.5.2",
+			},
+			want: "pkg:cocoapods/GoogleUtilities@7.5.2#NSData+zlib",
+		},
+		{
+			name: "nested subspec keeps every segment",
+			args: args{
+				name:    "Texture/PINRemoteImage/Core",
+				version: "3.1.0",
+			},
+			want: "pkg:cocoapods/Texture@3.1.0#PINRemoteImage/Core",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -43,7 +43,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "PINCache/Arc-exception-safe",
 			Version:   "3.0.3",
-			PURL:      "pkg:cocoapods/PINCache%2FArc-exception-safe@3.0.3",
+			PURL:      "pkg:cocoapods/PINCache@3.0.3#Arc-exception-safe",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -54,7 +54,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "PINCache/Core",
 			Version:   "3.0.3",
-			PURL:      "pkg:cocoapods/PINCache%2FCore@3.0.3",
+			PURL:      "pkg:cocoapods/PINCache@3.0.3#Core",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -76,7 +76,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "PINRemoteImage/Core",
 			Version:   "3.0.3",
-			PURL:      "pkg:cocoapods/PINRemoteImage%2FCore@3.0.3",
+			PURL:      "pkg:cocoapods/PINRemoteImage@3.0.3#Core",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -87,7 +87,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "PINRemoteImage/iOS",
 			Version:   "3.0.3",
-			PURL:      "pkg:cocoapods/PINRemoteImage%2FiOS@3.0.3",
+			PURL:      "pkg:cocoapods/PINRemoteImage@3.0.3#iOS",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -98,7 +98,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "PINRemoteImage/PINCache",
 			Version:   "3.0.3",
-			PURL:      "pkg:cocoapods/PINRemoteImage%2FPINCache@3.0.3",
+			PURL:      "pkg:cocoapods/PINRemoteImage@3.0.3#PINCache",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -142,7 +142,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "Texture/AssetsLibrary",
 			Version:   "3.1.0",
-			PURL:      "pkg:cocoapods/Texture%2FAssetsLibrary@3.1.0",
+			PURL:      "pkg:cocoapods/Texture@3.1.0#AssetsLibrary",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -153,7 +153,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "Texture/Core",
 			Version:   "3.1.0",
-			PURL:      "pkg:cocoapods/Texture%2FCore@3.1.0",
+			PURL:      "pkg:cocoapods/Texture@3.1.0#Core",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -164,7 +164,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "Texture/MapKit",
 			Version:   "3.1.0",
-			PURL:      "pkg:cocoapods/Texture%2FMapKit@3.1.0",
+			PURL:      "pkg:cocoapods/Texture@3.1.0#MapKit",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -175,7 +175,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "Texture/Photos",
 			Version:   "3.1.0",
-			PURL:      "pkg:cocoapods/Texture%2FPhotos@3.1.0",
+			PURL:      "pkg:cocoapods/Texture@3.1.0#Photos",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -186,7 +186,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "Texture/PINRemoteImage",
 			Version:   "3.1.0",
-			PURL:      "pkg:cocoapods/Texture%2FPINRemoteImage@3.1.0",
+			PURL:      "pkg:cocoapods/Texture@3.1.0#PINRemoteImage",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -197,7 +197,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "Texture/Video",
 			Version:   "3.1.0",
-			PURL:      "pkg:cocoapods/Texture%2FVideo@3.1.0",
+			PURL:      "pkg:cocoapods/Texture@3.1.0#Video",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -219,7 +219,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "TextureSwiftSupport/Components",
 			Version:   "3.13.0",
-			PURL:      "pkg:cocoapods/TextureSwiftSupport%2FComponents@3.13.0",
+			PURL:      "pkg:cocoapods/TextureSwiftSupport@3.13.0#Components",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -230,7 +230,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "TextureSwiftSupport/Experiments",
 			Version:   "3.13.0",
-			PURL:      "pkg:cocoapods/TextureSwiftSupport%2FExperiments@3.13.0",
+			PURL:      "pkg:cocoapods/TextureSwiftSupport@3.13.0#Experiments",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -241,7 +241,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "TextureSwiftSupport/Extensions",
 			Version:   "3.13.0",
-			PURL:      "pkg:cocoapods/TextureSwiftSupport%2FExtensions@3.13.0",
+			PURL:      "pkg:cocoapods/TextureSwiftSupport@3.13.0#Extensions",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
@@ -252,7 +252,7 @@ func TestParsePodfileLock(t *testing.T) {
 		{
 			Name:      "TextureSwiftSupport/LayoutSpecBuilders",
 			Version:   "3.13.0",
-			PURL:      "pkg:cocoapods/TextureSwiftSupport%2FLayoutSpecBuilders@3.13.0",
+			PURL:      "pkg:cocoapods/TextureSwiftSupport@3.13.0#LayoutSpecBuilders",
 			Locations: locations,
 			Language:  pkg.Swift,
 			Type:      pkg.CocoapodsPkg,
