@@ -33,7 +33,7 @@ func newCocoaPodsPackage(name, version, hash string, locations ...file.Location)
 		PURL:      cocoaPodsPackageURL(name, version),
 		Locations: file.NewLocationSet(locations...),
 		Type:      pkg.CocoapodsPkg,
-		Language:  pkg.Swift,
+		Language:  pkg.UnknownLanguage, // Podfile.lock does not say which language a pod is written in
 		Metadata: pkg.CocoaPodfileLockEntry{
 			Checksum: hash,
 		},

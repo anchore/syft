@@ -95,8 +95,11 @@ func LanguageByName(name string) Language {
 		return Dart
 	case string(Dotnet), ".net", packageurl.TypeNuget:
 		return Dotnet
-	case packageurl.TypeCocoapods, packageurl.TypeSwift, string(CocoapodsPkg):
+	case packageurl.TypeSwift:
 		return Swift
+	case packageurl.TypeCocoapods, string(CocoapodsPkg):
+		// a pod can be written in any language that runs on the Objective-C runtime (e.g. Objective-C or Swift)
+		return UnknownLanguage
 	case "swipl", string(SwiplPackPkg):
 		return Swipl
 	case "ocaml", string(OpamPkg):

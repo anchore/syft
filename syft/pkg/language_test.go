@@ -56,6 +56,10 @@ func TestLanguageFromPURL(t *testing.T) {
 		},
 		{
 			purl: "pkg:cocoapods/GlossButtonNode@3.1.2",
+			want: UnknownLanguage,
+		},
+		{
+			purl: "pkg:swift/github.com/apple/swift-nio@2.29.0",
 			want: Swift,
 		},
 		{
@@ -241,11 +245,11 @@ func TestLanguageByName(t *testing.T) {
 		},
 		{
 			name:     "pod",
-			language: Swift,
+			language: UnknownLanguage,
 		},
 		{
 			name:     "cocoapods",
-			language: Swift,
+			language: UnknownLanguage,
 		},
 		{
 			name:     "unknown",
