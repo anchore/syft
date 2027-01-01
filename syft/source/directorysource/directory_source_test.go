@@ -386,6 +386,30 @@ func Test_getDirectoryExclusionFunctions_crossPlatform(t *testing.T) {
 			finfo:    file.ManualInfo{},
 			walkHint: nil,
 		},
+		{
+			desc:     "root with glob characters",
+			root:     `/usr/[var]/{a,b}/c*?\d`,
+			path:     `/usr/[var]/{a,b}/c*?\d/etc.txt`,
+			exclude:  "./*.txt",
+			finfo:    file.ManualInfo{},
+			walkHint: fileresolver.ErrSkipPath,
+		},
+		{
+			desc:     "root with an unclosed bracket",
+			root:     "/usr/[var",
+			path:     "/usr/[var/lib",
+			exclude:  "**/lib",
+			finfo:    file.ManualInfo{ModeValue: os.ModeDir},
+			walkHint: fs.SkipDir,
+		},
+		{
+			desc:     "root with glob characters does not match a sibling",
+			root:     "/usr/[ab]",
+			path:     "/usr/a/etc.txt",
+			exclude:  "./*.txt",
+			finfo:    file.ManualInfo{},
+			walkHint: nil,
+		},
 		// NOTE: since these tests will run in linux and macOS, the windows paths will be
 		// considered relative if they do not start with a forward slash and paths with backslashes
 		// won't be modified by the filepath.ToSlash call, so these are emulating the result of
@@ -427,6 +451,39 @@ func Test_getDirectoryExclusionFunctions_crossPlatform(t *testing.T) {
 				result := f("", test.path, test.finfo, nil)
 				require.Equal(t, test.walkHint, result)
 			}
+		})
+	}
+}
+
+func Test_DirectorySource_excludeWithGlobCharactersInRoot(t *testing.T) {
+	for _, name := range []string{"[old]", "a[b", "{a,b}"} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), name)
+			for _, dir := range []string{"keep", "skip"} {
+				require.NoError(t, os.MkdirAll(filepath.Join(root, dir), 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(root, dir, "file.txt"), nil, 0o600))
+			}
+
+			src, err := New(Config{
+				Path:    root,
+				Exclude: source.ExcludeConfig{Paths: []string{"./skip"}},
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				require.NoError(t, src.Close())
+			})
+
+			res, err := src.FileResolver(source.SquashedScope)
+			require.NoError(t, err)
+
+			locations, err := res.FilesByGlob("**/file.txt")
+			require.NoError(t, err)
+
+			var actual []string
+			for _, l := range locations {
+				actual = append(actual, l.RealPath)
+			}
+			assert.Equal(t, []string{"keep/file.txt"}, actual)
 		})
 	}
 }

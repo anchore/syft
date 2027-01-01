@@ -131,6 +131,17 @@ func (s *directorySource) Close() error {
 	return nil
 }
 
+// globEscaper escapes the characters that have a special meaning in doublestar patterns.
+var globEscaper = strings.NewReplacer(
+	`\`, `\\`,
+	`*`, `\*`,
+	`?`, `\?`,
+	`[`, `\[`,
+	`]`, `\]`,
+	`{`, `\{`,
+	`}`, `\}`,
+)
+
 func GetDirectoryExclusionFunctions(root string, exclusions []string) ([]fileresolver.PathIndexVisitor, error) {
 	if len(exclusions) == 0 {
 		return nil, nil
@@ -153,6 +164,9 @@ func GetDirectoryExclusionFunctions(root string, exclusions []string) ([]fileres
 	if !strings.HasSuffix(root, "/") {
 		root += "/"
 	}
+
+	// the root is a literal path: a directory name like "[old]" must not be interpreted as part of the pattern
+	root = globEscaper.Replace(root)
 
 	// the given patterns are the source's configuration (see source.PathExcluder), so they are not rewritten in place
 	rooted := make([]string, 0, len(exclusions))
