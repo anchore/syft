@@ -303,6 +303,51 @@ func TestParseRequirementsTxtWithLicenseEnrichment(t *testing.T) {
 	}
 }
 
+// pip starts a comment only at a "#" that opens the line or follows whitespace, so the
+// fragment of a URL (#egg=, #subdirectory=, #sha256=) is part of the requirement.
+func TestParseRequirementsTxtKeepsURLFragment(t *testing.T) {
+	fixture := "testdata/requires-url-fragment/requirements.txt"
+	location := file.NewLocation(fixture).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)
+	rp := newRequirementsParser(DefaultCatalogerConfig())
+	pkgtest.NewCatalogTester().
+		FromFile(t, fixture).
+		Expects([]pkg.Package{
+			{
+				Name:      "fragmentproject",
+				Version:   "1.0.0",
+				PURL:      "pkg:pypi/fragmentproject@1.0.0",
+				Locations: file.NewLocationSet(location),
+				Language:  pkg.Python,
+				Type:      pkg.PythonPkg,
+				Metadata: pkg.PythonRequirementsEntry{
+					Name:              "FragmentProject",
+					VersionConstraint: "== 1.0.0",
+					URL:               "git+https://github.com/owner/repo@v1.0.0#egg=FragmentProject",
+				},
+			},
+		}, nil).
+		TestParser(t, rp.parseRequirementsTxt)
+}
+
+func Test_removeTrailingComment(t *testing.T) {
+	tests := []struct {
+		line string
+		want string
+	}{
+		{line: "foo==1.0", want: "foo==1.0"},
+		{line: "foo==1.0 # a comment", want: "foo==1.0 "},
+		{line: "foo==1.0\t# a comment", want: "foo==1.0\t"},
+		{line: "# a whole line comment", want: ""},
+		{line: "foo @ https://example.com/foo-1.0.whl#sha256=abc", want: "foo @ https://example.com/foo-1.0.whl#sha256=abc"},
+		{line: "foo @ git+https://github.com/o/r#egg=foo # comment", want: "foo @ git+https://github.com/o/r#egg=foo "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.line, func(t *testing.T) {
+			assert.Equal(t, tt.want, removeTrailingComment(tt.line))
+		})
+	}
+}
+
 func Test_newRequirement(t *testing.T) {
 
 	tests := []struct {
