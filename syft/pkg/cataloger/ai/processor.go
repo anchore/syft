@@ -4,10 +4,12 @@ import (
 	"context"
 	"path"
 	"sort"
+	"strings"
 
 	"github.com/anchore/syft/internal/log"
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
+	"github.com/anchore/syft/syft/internal/fileresolver"
 	"github.com/anchore/syft/syft/pkg"
 )
 
@@ -93,6 +95,14 @@ func mergeDirModels(ctx context.Context, resolver file.Resolver, pkgs []pkg.Pack
 
 		md := merged.Metadata.(pkg.SafeTensorsModelInfo)
 		id := resolveSafeTensorsDirIdentity(ctx, resolver, dir, &md)
+		// An explicit file scan has no parent directory in its resolver.
+		// Only that source can use the selected filename as a fallback.
+		if _, single := resolver.(*fileresolver.File); single && id.fallbackName == "" {
+			if loc := primaryEvidenceLocation(merged); loc != nil {
+				base := path.Base(loc.LocalPath())
+				id.fallbackName = sanitizeModelName(strings.TrimSuffix(base, ".safetensors"))
+			}
+		}
 		merged.Metadata = md // write architecture enrichment back before assembly
 
 		if p, ok := assembleSafeTensorsPackage(merged, id); ok {
