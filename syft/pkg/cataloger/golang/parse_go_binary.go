@@ -295,7 +295,6 @@ func (c *goBinaryCataloger) findMainModuleVersion(metadata *pkg.GolangBinaryBuil
 	vcsVersion, hasVersion := gbs.Get("vcs.revision")
 	timestamp, hasTimestamp := gbs.Get("vcs.time")
 
-	var ldflags, majorVersion, fullVersion string
 	if c.mainModuleVersion.FromLDFlags && metadata != nil {
 		// we've found a specific version from the ldflags! use it as the version.
 		// why not combine that with the pseudo version (e.g. v1.2.3-0.20210101000000-abcdef123456)?
@@ -303,10 +302,9 @@ func (c *goBinaryCataloger) findMainModuleVersion(metadata *pkg.GolangBinaryBuil
 		// there is a matching vcs tag to match that could be referenced. This assumption could
 		// be incorrect in terms of the go.mod contents, but is not incorrect in terms of the logical
 		// version of the package.
-		ldflags, _ = metadata.BuildSettings.Get("-ldflags")
+		ldflags, _ := metadata.BuildSettings.Get("-ldflags")
 
-		majorVersion, fullVersion = extractVersionFromLDFlags(ldflags, metadata.MainModule)
-		if fullVersion != "" {
+		if _, fullVersion := extractVersionFromLDFlags(ldflags, metadata.MainModule); fullVersion != "" {
 			return fullVersion
 		}
 	}
@@ -323,7 +321,7 @@ func (c *goBinaryCataloger) findMainModuleVersion(metadata *pkg.GolangBinaryBuil
 		}
 	}
 
-	// fallback to using the go standard pseudo v0.0.0 version
+	// fallback to using a go standard pseudo-version matching any major version suffix in the module path
 	if c.mainModuleVersion.FromBuildSettings && hasVersion && hasTimestamp {
 		version := vcsVersion
 		//NOTE: err is ignored, because if parsing fails
@@ -334,10 +332,24 @@ func (c *goBinaryCataloger) findMainModuleVersion(metadata *pkg.GolangBinaryBuil
 			version = vcsVersion[:12]
 		}
 
-		return module.PseudoVersion(majorVersion, fullVersion, ts, version)
+		var majorVersion string
+		if metadata != nil {
+			majorVersion = majorVersionFromModulePath(metadata.MainModule)
+		}
+
+		return module.PseudoVersion(majorVersion, "", ts, version)
 	}
 
 	return ""
+}
+
+func majorVersionFromModulePath(modulePath string) string {
+	_, pathMajor, ok := module.SplitPathVersion(modulePath)
+	// SplitPathVersion accepts malformed ".v-unstable" suffixes, which would panic in PathMajorPrefix.
+	if !ok || pathMajor == "" || pathMajor == ".v-unstable" {
+		return ""
+	}
+	return module.PathMajorPrefix(pathMajor)
 }
 
 func extractVersionFromContents(reader io.Reader) string {
