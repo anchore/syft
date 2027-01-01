@@ -35,7 +35,8 @@ func newSnapcraftClient() *snapcraftClient {
 
 // snapcraftInfo represents the response from the snapcraft info API
 type snapcraftInfo struct {
-	ChannelMap []snapChannelMapEntry `json:"channel-map"`
+	DefaultTrack string                `json:"default-track"`
+	ChannelMap   []snapChannelMapEntry `json:"channel-map"`
 }
 
 type snapChannelMapEntry struct {
@@ -123,6 +124,10 @@ func isEligibleChannel(candidate, request string) (bool, error) {
 	}
 
 	if rTrack != "" {
+		// The store can omit the latest track from channel names (for example, "stable").
+		if cTrack == "" {
+			cTrack = "latest"
+		}
 		return cTrack == rTrack && cRisk == rRisk && (cBranch == rBranch || rBranch == ""), nil
 	}
 
@@ -219,8 +224,13 @@ func (c *snapcraftClient) GetSnapDownloadURL(id snapIdentity) (string, error) {
 		return "", fmt.Errorf("failed to parse JSON response: %w", err)
 	}
 
+	matchID := id
+	if track, risk, _ := splitChannel(id.Channel); id.Revision == NotSpecifiedRevision && info.DefaultTrack != "" && track == "" && risk != "" {
+		matchID.Channel = info.DefaultTrack + "/" + id.Channel
+	}
+
 	for _, cm := range info.ChannelMap {
-		url, err2 := matchSnapDownloadURL(cm, id)
+		url, err2 := matchSnapDownloadURL(cm, matchID)
 		if url == "" && err2 == nil {
 			continue
 		}
