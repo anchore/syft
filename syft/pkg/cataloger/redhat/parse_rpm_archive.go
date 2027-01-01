@@ -48,12 +48,45 @@ type pgp4Sig struct {
 	Date       int32
 }
 
+// pubKeyLookup and hashLookup name the OpenPGP algorithm IDs (RFC 9580
+// sections 9.1 and 9.5) the way rpm prints them in %{...:pgpsig}.
+// ref. https://github.com/rpm-software-management/rpm/blob/master/rpmio/rpmpgpval.hh
 var pubKeyLookup = map[uint8]string{
-	0x01: "RSA",
+	1:  "RSA",
+	2:  "RSA(Encrypt-Only)",
+	3:  "RSA(Sign-Only)",
+	16: "Elgamal(Encrypt-Only)",
+	17: "DSA",
+	18: "Elliptic Curve",
+	19: "ECDSA",
+	20: "Elgamal",
+	21: "Diffie-Hellman (X9.42)",
+	22: "EdDSA",
+	25: "X25519",
+	26: "X448",
+	27: "Ed25519",
+	28: "Ed448",
+	30: "ML-DSA-65+Ed25519",
+	31: "ML-DSA-87+Ed448",
+	32: "SLH-DSA-SHAKE-128s",
+	33: "SLH-DSA-SHAKE-128f",
+	34: "SLH-DSA-SHAKE-256s",
+	35: "ML-KEM-768+X25519",
+	36: "ML-KEM-1024+X448",
 }
 var hashLookup = map[uint8]string{
-	0x02: "SHA1",
-	0x08: "SHA256",
+	1:  "MD5",
+	2:  "SHA1",
+	3:  "RIPEMD160",
+	5:  "MD2",
+	6:  "TIGER192",
+	7:  "HAVAL-5-160",
+	8:  "SHA256",
+	9:  "SHA384",
+	10: "SHA512",
+	11: "SHA224",
+	12: "SHA3-256",
+	14: "SHA3-512",
 }
 
 // parseRpmArchive parses a single RPM
