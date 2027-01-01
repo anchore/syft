@@ -3,9 +3,12 @@ package binary
 import (
 	"bytes"
 	"context"
+	"debug/elf"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
+	"regexp"
 
 	"github.com/anchore/syft/internal"
 	"github.com/anchore/syft/internal/log"
@@ -38,6 +41,8 @@ type elfBinaryPackageNotes struct {
 	// Ideally in syft 2.0 this field should be replaced with the pkg.ELFBinaryPackageNoteJSONPayload.OSCPE field directly (with the struct tag corrected).
 	CorrectOSCPE string        `json:"osCpe,omitempty"`
 	Location     file.Location `json:"-"`
+	// bunRuntime marks the Bun runtime found in a compiled Bun executable rather than a .note.package payload
+	bunRuntime bool
 }
 
 type elfPackageKey struct {
@@ -63,6 +68,7 @@ func (c *elfPackageCataloger) Catalog(ctx context.Context, resolver file.Resolve
 	}
 
 	// first find all ELF binaries that have notes
+	var pkgs []pkg.Package
 	var notesByLocation = make(map[elfPackageKey][]elfBinaryPackageNotes)
 	for _, location := range locations {
 		notes, key, err := parseElfPackageNotes(resolver, location, c)
@@ -73,13 +79,16 @@ func (c *elfPackageCataloger) Catalog(ctx context.Context, resolver file.Resolve
 		if notes == nil {
 			continue
 		}
+		if notes.bunRuntime {
+			pkgs = append(pkgs, newBunRuntimePackage(notes.Version, location))
+			continue
+		}
 		notesByLocation[key] = append(notesByLocation[key], *notes)
 	}
 
 	// now we have all ELF binaries that have notes, let's create packages for them.
 	// we do this in a second pass since it is possible that we have multiple ELF binaries with the same name and version
 	// which means the set of binaries collectively represent a single logical package.
-	var pkgs []pkg.Package
 	for _, notes := range notesByLocation {
 		noteLocations := file.NewLocationSet()
 		for _, note := range notes {
@@ -154,7 +163,7 @@ func getELFNotes(r file.LocationReadCloser) (*elfBinaryPackageNotes, error) {
 
 	noteSection := f.Section(".note.package")
 	if noteSection == nil {
-		return nil, nil
+		return bunRuntimeNotes(f)
 	}
 
 	notes, err := noteSection.Data()
@@ -187,6 +196,60 @@ func getELFNotes(r file.LocationReadCloser) (*elfBinaryPackageNotes, error) {
 	}
 
 	return nil, err
+}
+
+// a compiled Bun executable (bun build --compile) carries the bundled app in a .bun section: a uint64 payload
+// length, then the payload, which ends with this trailer. The bun binary itself has an empty payload.
+var (
+	bunTrailer        = []byte("\n---- Bun! ----\n")
+	bunVersionPattern = regexp.MustCompile(`[Bb]un v([0-9]+\.[0-9]+\.[0-9]+)`)
+)
+
+func bunRuntimeNotes(f *elf.File) (*elfBinaryPackageNotes, error) {
+	bunSection := f.Section(".bun")
+	if bunSection == nil || bunSection.Size < 8 {
+		return nil, nil
+	}
+
+	r := bunSection.Open()
+	var payloadSize uint64
+	if err := binary.Read(r, f.ByteOrder, &payloadSize); err != nil {
+		return nil, err
+	}
+	if payloadSize < uint64(len(bunTrailer)) || payloadSize > bunSection.Size-8 {
+		return nil, nil
+	}
+
+	trailer := make([]byte, len(bunTrailer))
+	if _, err := r.Seek(int64(8+payloadSize)-int64(len(trailer)), io.SeekStart); err != nil {
+		return nil, err
+	}
+	if _, err := io.ReadFull(r, trailer); err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(trailer, bunTrailer) {
+		return nil, nil
+	}
+
+	// the runtime version is in .rodata; the payload is left out since the bundled app can mention other versions
+	rodata := f.Section(".rodata")
+	if rodata == nil {
+		return nil, nil
+	}
+	data, err := rodata.Data()
+	if err != nil {
+		return nil, err
+	}
+	match := bunVersionPattern.FindSubmatch(data)
+	if match == nil {
+		return nil, nil
+	}
+
+	return &elfBinaryPackageNotes{
+		Name:       "bun",
+		Version:    string(match[1]),
+		bunRuntime: true,
+	}, nil
 }
 
 func unmarshalELFPackageNotesPayload(data []byte) (*elfBinaryPackageNotes, error) {

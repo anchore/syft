@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	extFile "github.com/anchore/stereoscope/pkg/file"
+	"github.com/anchore/syft/syft/cpe"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
 	"github.com/anchore/syft/syft/pkg/cataloger/internal/pkgtest"
@@ -65,6 +66,17 @@ func Test_ELFPackageCataloger(t *testing.T) {
 						SourceRepo: "https://github.com/someone/somewhere.git",
 						Commit:     "5534c38d0ffef9a3f83154f0b7a7fb6ab0ab6dbb",
 					},
+				},
+				{
+					// the .bun section of bin/bun has no payload, so only the compiled app is reported
+					Name:    "bun",
+					Version: "1.2.3",
+					PURL:    "pkg:generic/bun@1.2.3",
+					CPEs:    []cpe.CPE{cpe.Must("cpe:2.3:a:oven-sh:bun:1.2.3:*:*:*:*:*:*:*", cpe.GeneratedSource)},
+					Locations: file.NewLocationSet(
+						file.NewLocation("/usr/local/bin/elftests/elfbinbun/bin/bunapp").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation),
+					),
+					Type: pkg.BinaryPkg,
 				},
 			},
 			wantErr: require.Error,

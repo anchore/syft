@@ -26,6 +26,23 @@ func newELFPackage(ctx context.Context, metadata elfBinaryPackageNotes, location
 	return p
 }
 
+// newBunRuntimePackage describes the runtime in a compiled Bun executable the same way the bun-binary
+// classifier describes the bun binary.
+func newBunRuntimePackage(version string, location file.Location) pkg.Package {
+	p := pkg.Package{
+		Name:      "bun",
+		Version:   version,
+		Type:      pkg.BinaryPkg,
+		PURL:      packageurl.NewPackageURL(packageurl.TypeGeneric, "", "bun", version, nil, "").ToString(),
+		CPEs:      []cpe.CPE{cpe.Must("cpe:2.3:a:oven-sh:bun:"+version+":*:*:*:*:*:*:*", cpe.GeneratedSource)},
+		Locations: file.NewLocationSet(location.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)),
+	}
+
+	p.SetID()
+
+	return p
+}
+
 func elfPackageURL(metadata elfBinaryPackageNotes) string {
 	var qualifiers []packageurl.Qualifier
 

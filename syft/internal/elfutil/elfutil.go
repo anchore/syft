@@ -82,6 +82,9 @@ var sectionsReadByName = map[string]struct{}{
 	".gopclntab":    {},
 	".note.package": {},
 	".modinfo":      {},
+	// compiled Bun executables, read by the ELF package cataloger
+	".bun":    {},
+	".rodata": {},
 	// identifier notes read by the executable cataloger
 	".note.gnu.build-id": {},
 	".note.go.buildid":   {},
