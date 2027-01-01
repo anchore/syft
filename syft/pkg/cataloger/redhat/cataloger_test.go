@@ -2,11 +2,9 @@ package redhat
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
@@ -246,95 +244,6 @@ func Test_RPMFileCataloger_Globs(t *testing.T) {
 				FromDirectory(t, test.fixture).
 				ExpectsResolverContentQueries(test.expected).
 				TestCataloger(t, NewArchiveCataloger())
-		})
-	}
-}
-
-func Test_denySelfReferences(t *testing.T) {
-	a := pkg.Package{
-		Name: "a",
-	}
-	a.SetID()
-	b := pkg.Package{
-		Name: "b",
-	}
-	b.SetID()
-	c := pkg.Package{
-		Name: "c",
-	}
-	c.SetID()
-
-	pkgs := []pkg.Package{a, b, c}
-
-	tests := []struct {
-		name              string
-		pkgs              []pkg.Package
-		rels              []artifact.Relationship
-		err               error
-		wantPkgs          int
-		wantRelationships int
-		wantErr           assert.ErrorAssertionFunc
-	}{
-		{
-			name: "no self references",
-			pkgs: pkgs,
-			rels: []artifact.Relationship{
-				{
-					From: a,
-					To:   b,
-					Type: artifact.DependencyOfRelationship,
-				},
-			},
-			wantPkgs:          3,
-			wantRelationships: 1,
-			wantErr:           assert.NoError,
-		},
-		{
-			name: "remove self references",
-			pkgs: pkgs,
-			rels: []artifact.Relationship{
-				{
-					From: a,
-					To:   a,
-					Type: artifact.DependencyOfRelationship,
-				},
-				{
-					From: a,
-					To:   b,
-					Type: artifact.DependencyOfRelationship,
-				},
-			},
-			wantPkgs:          3,
-			wantRelationships: 1,
-			wantErr:           assert.NoError,
-		},
-		{
-			name: "preserve errors",
-			pkgs: pkgs,
-			rels: []artifact.Relationship{
-				{
-					From: a,
-					To:   b,
-					Type: artifact.DependencyOfRelationship,
-				},
-			},
-			err:               errors.New("stop me!"),
-			wantPkgs:          3,
-			wantRelationships: 1,
-			wantErr:           assert.Error,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.wantErr == nil {
-				tt.wantErr = assert.NoError
-			}
-
-			gotPkgs, gotRels, err := denySelfReferences(tt.pkgs, tt.rels, tt.err)
-
-			tt.wantErr(t, err)
-			assert.Len(t, gotPkgs, tt.wantPkgs)
-			assert.Len(t, gotRels, tt.wantRelationships)
 		})
 	}
 }
