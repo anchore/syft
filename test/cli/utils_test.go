@@ -90,7 +90,7 @@ func runCycloneDXInDocker(t testing.TB, env map[string]string, image string, f *
 		allArgs = append(allArgs, "--platform=linux/amd64")
 	}
 
-	allArgs = append(allArgs, "-v", fmt.Sprintf("%s:/sbom", f.Name()))
+	allArgs = append(allArgs, "-v", fmt.Sprintf("%s:/sbom:z", f.Name()))
 
 	allArgs = append(allArgs, image)
 	allArgs = append(allArgs, args...)
