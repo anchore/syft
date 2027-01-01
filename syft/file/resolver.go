@@ -63,6 +63,12 @@ type OCIMediaTypeResolver interface {
 	FilesByMediaType(types ...string) ([]Location, error)
 }
 
+// AllLayersPathResolver fetches file references matching the given paths across all image layers,
+// even when the primary resolver only exposes a squashed view.
+type AllLayersPathResolver interface {
+	FilesByPathAllLayers(paths ...string) ([]Location, error)
+}
+
 // LocationResolver provides iteration over all file locations in a source.
 type LocationResolver interface {
 	// AllLocations returns a channel of all file references from the underlying source.

@@ -201,3 +201,41 @@ func (r *mockResolver) AllLocations(ctx context.Context) <-chan file.Location {
 	}()
 	return c
 }
+
+
+type mockAllLayersResolver struct {
+	mockResolver
+	allLayers []string
+}
+
+func (r *mockAllLayersResolver) FilesByPathAllLayers(_ ...string) ([]file.Location, error) {
+	out := make([]file.Location, 0, len(r.allLayers))
+	for _, p := range r.allLayers {
+		out = append(out, file.NewLocation(p))
+	}
+	return out, nil
+}
+
+func TestExcludingResolver_FilesByPathAllLayers(t *testing.T) {
+	t.Run("delegates and filters when supported", func(t *testing.T) {
+		resolver := &mockAllLayersResolver{
+			mockResolver: mockResolver{locations: []string{"/squashed"}},
+			allLayers:    []string{"/layer-1", "/excluded", "/layer-3"},
+		}
+		er := NewExcludingDecorator(resolver, func(s string) bool { return s == "/excluded" })
+		allLayers, ok := er.(file.AllLayersPathResolver)
+		assert.True(t, ok)
+		locs, err := allLayers.FilesByPathAllLayers("/ignored")
+		assert.NoError(t, err)
+		assert.Equal(t, []string{"/layer-1", "/layer-3"}, locationPaths(locs))
+	})
+
+	t.Run("falls back to FilesByPath when unsupported", func(t *testing.T) {
+		resolver := &mockResolver{locations: []string{"/kept", "/excluded"}}
+		er := NewExcludingDecorator(resolver, func(s string) bool { return s == "/excluded" })
+		allLayers := er.(file.AllLayersPathResolver)
+		locs, err := allLayers.FilesByPathAllLayers("/ignored")
+		assert.NoError(t, err)
+		assert.Equal(t, []string{"/kept"}, locationPaths(locs))
+	})
+}
