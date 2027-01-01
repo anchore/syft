@@ -3,6 +3,8 @@ package dart
 import (
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/pkg"
@@ -67,4 +69,52 @@ func TestParsePubspec(t *testing.T) {
 			pkgtest.TestFileParser(t, test.fixture, parsePubspec, test.expectedPackages, test.expectedRelationships)
 		})
 	}
+}
+
+func TestParsePubspecPlatforms(t *testing.T) {
+	tests := []struct {
+		name      string
+		platforms string
+		want      []string
+	}{
+		{
+			name: "mapping",
+			platforms: `platforms:
+  macos:
+  android:
+  ios:`,
+			want: []string{"android", "ios", "macos"},
+		},
+		{
+			name:      "list",
+			platforms: "platforms: [macos, android, ios]",
+			want:      []string{"macos", "android", "ios"},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			expected := pkg.Package{
+				Name:      "sqflite",
+				Version:   "2.4.8",
+				PURL:      "pkg:pub/sqflite@2.4.8",
+				Locations: file.NewLocationSet(file.NewLocation("pubspec.yaml")),
+				Language:  pkg.Dart,
+				Type:      pkg.DartPubPkg,
+				Metadata:  pkg.DartPubspec{Platforms: test.want},
+			}
+			pkgtest.NewCatalogTester().
+				FromString("pubspec.yaml", "name: sqflite\nversion: 2.4.8\n"+test.platforms).
+				WithErrorAssertion(require.NoError).
+				Expects([]pkg.Package{expected}, nil).
+				TestParser(t, parsePubspec)
+		})
+	}
+}
+
+func TestParsePubspecInvalidPlatforms(t *testing.T) {
+	pkgtest.NewCatalogTester().
+		FromString("pubspec.yaml", "platforms: android").
+		WithError().
+		TestParser(t, parsePubspec)
 }
