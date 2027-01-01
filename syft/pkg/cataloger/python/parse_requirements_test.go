@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
@@ -646,5 +647,31 @@ func Test_corruptRequirementsTxt(t *testing.T) {
 	pkgtest.NewCatalogTester().
 		FromFile(t, "testdata/glob-paths/src/requirements.txt").
 		WithError().
+		TestParser(t, rp.parseRequirementsTxt)
+}
+
+// pip option lines, such as -r, -c and --index-url, are not requirements and
+// should not be reported as lines that could not be parsed.
+func TestParseRequirementsTxtSkipsOptionLines(t *testing.T) {
+	fixture := "testdata/requires-options/requirements.txt"
+	location := file.NewLocation(fixture).WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)
+	rp := newRequirementsParser(DefaultCatalogerConfig())
+	pkgtest.NewCatalogTester().
+		FromFile(t, fixture).
+		WithErrorAssertion(require.NoError).
+		Expects([]pkg.Package{
+			{
+				Name:      "requests",
+				Version:   "2.31.0",
+				PURL:      "pkg:pypi/requests@2.31.0",
+				Locations: file.NewLocationSet(location),
+				Language:  pkg.Python,
+				Type:      pkg.PythonPkg,
+				Metadata: pkg.PythonRequirementsEntry{
+					Name:              "requests",
+					VersionConstraint: "==2.31.0",
+				},
+			},
+		}, nil).
 		TestParser(t, rp.parseRequirementsTxt)
 }

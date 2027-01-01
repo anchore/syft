@@ -126,8 +126,10 @@ func (rp requirementsParser) parseRequirementsTxt(ctx context.Context, _ file.Re
 			continue
 		}
 
-		if strings.HasPrefix(line, "-e") {
-			// editable packages aren't parsed (yet)
+		if strings.HasPrefix(line, "-") {
+			// a line that starts with "-" is a pip option, not a requirement: -r and -c name other
+			// files, -i and --index-url name an index, and -e marks an editable package, which
+			// isn't parsed (yet)
 			continue
 		}
 

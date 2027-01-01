@@ -1,0 +1,10 @@
+--index-url https://pypi.org/simple
+--extra-index-url https://example.com/simple
+-r base.txt
+--requirement other.txt
+-c constraints.txt
+--constraint more-constraints.txt
+-i https://pypi.org/simple
+--trusted-host example.com
+--pre
+requests==2.31.0
