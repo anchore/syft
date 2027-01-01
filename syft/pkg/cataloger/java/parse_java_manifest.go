@@ -145,6 +145,27 @@ func extractNameFromApacheMavenBundlePlugin(manifest *pkg.JavaManifest) string {
 	return ""
 }
 
+// extractNameFromGroupIDPrefixedFilename returns the artifact ID from a filename like "<groupId>.<artifactId>", where the
+// group ID is the Implementation-Vendor-Id of the manifest. Returns an empty string for any other filename, and for
+// org.eclipse.*, where the artifact ID itself starts with the group ID.
+func extractNameFromGroupIDPrefixedFilename(manifest *pkg.JavaManifest, a archiveFilename) string {
+	if manifest == nil || strings.HasPrefix(a.name, "org.eclipse.") {
+		return ""
+	}
+
+	vendorID := manifest.Main.MustGet("Implementation-Vendor-Id")
+	if vendorID == "" {
+		return ""
+	}
+
+	name, found := strings.CutPrefix(a.name, vendorID+".")
+	if !found {
+		return ""
+	}
+
+	return name
+}
+
 func extractNameFromArchiveFilename(a archiveFilename) string {
 	if strings.Contains(a.name, ".") {
 		// special case: this *might* be a group id + artifact id. By convention artifact ids do not have "." in them;
@@ -190,6 +211,12 @@ func isValidJavaIdentifier(field string) bool {
 
 func selectName(manifest *pkg.JavaManifest, filenameObj archiveFilename) string {
 	name := extractNameFromApacheMavenBundlePlugin(manifest)
+	if name != "" {
+		return name
+	}
+
+	// the filename might start with the group ID, e.g. sbt-native-packager names jars "<groupId>.<artifactId>-<version>.jar"
+	name = extractNameFromGroupIDPrefixedFilename(manifest, filenameObj)
 	if name != "" {
 		return name
 	}
