@@ -240,6 +240,49 @@ func TestParseRebarLock(t *testing.T) {
 				},
 			},
 		},
+		{
+			// git_subdir dependencies and apps that are fetched from a differently named hex package
+			fixture: "testdata/rebar-3.lock",
+			expected: []pkg.Package{
+				{
+					Name:     "cowlib",
+					Version:  "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+					Language: pkg.Erlang,
+					Type:     pkg.HexPkg,
+					PURL:     "pkg:hex/cowlib@0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+					Metadata: pkg.ErlangRebarLockEntry{
+						Name:    "cowlib",
+						Version: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+					},
+				},
+				{
+					Name:     "jsx",
+					Version:  "3.1.0",
+					Language: pkg.Erlang,
+					Type:     pkg.HexPkg,
+					PURL:     "pkg:hex/jsx@3.1.0",
+					Metadata: pkg.ErlangRebarLockEntry{
+						Name:       "jsx",
+						Version:    "3.1.0",
+						PkgHash:    "D12516BAA0BB23A59BB35DCCAF02A1BD08243FCBB9EFE24F2D9D056CCFF71268",
+						PkgHashExt: "0C5CC8FDC11B53CC25CF65AC6705AD39E54ECC56D1C22E4ADB8F5A53FB9427F3",
+					},
+				},
+				{
+					Name:     "jiffy",
+					Version:  "1.1.1",
+					Language: pkg.Erlang,
+					Type:     pkg.HexPkg,
+					PURL:     "pkg:hex/jiffy@1.1.1",
+					Metadata: pkg.ErlangRebarLockEntry{
+						Name:       "jiffy",
+						Version:    "1.1.1",
+						PkgHash:    "ACA10F47AA91697BF24AB9582C74E00E8E95474C7EF9F76D4F1A338D0F5DE21B",
+						PkgHashExt: "62E1F0581C3C19C33A725C781DFA88410D8BFF1BBAFC3885A2552286B4785C4C",
+					},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
