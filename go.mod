@@ -41,7 +41,7 @@ require (
 	github.com/facebookincubator/nvdtools v0.1.5
 	github.com/gkampitakis/go-snaps v0.5.26
 	github.com/go-git/go-billy/v5 v5.9.2
-	github.com/go-git/go-git/v5 v5.19.4
+	github.com/go-git/go-git/v5 v5.19.5
 	github.com/go-test/deep v1.2.0
 	github.com/go-viper/mapstructure/v2 v2.6.0
 	github.com/goccy/go-yaml v1.19.2
