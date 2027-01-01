@@ -462,6 +462,34 @@ func TestParseBunPackageIdentifier(t *testing.T) {
 			wantVer:    "1.0.0",
 			wantOK:     true,
 		},
+		{
+			name:       "git dependency with a user in the url",
+			identifier: "f@git+ssh://git@github.com/user/f.git#4e4d91c",
+			wantName:   "f",
+			wantVer:    "git+ssh://git@github.com/user/f.git#4e4d91c",
+			wantOK:     true,
+		},
+		{
+			name:       "scoped tarball dependency",
+			identifier: "@scope/pkg@https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz",
+			wantName:   "@scope/pkg",
+			wantVer:    "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz",
+			wantOK:     true,
+		},
+		{
+			name:       "no version after @",
+			identifier: "lodash@",
+			wantName:   "",
+			wantVer:    "",
+			wantOK:     false,
+		},
+		{
+			name:       "github dependency",
+			identifier: "minimist@github:substack/minimist#3754568",
+			wantName:   "minimist",
+			wantVer:    "github:substack/minimist#3754568",
+			wantOK:     true,
+		},
 	}
 
 	for _, tt := range tests {
