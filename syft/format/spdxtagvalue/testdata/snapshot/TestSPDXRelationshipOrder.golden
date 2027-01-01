@@ -95,7 +95,7 @@ SPDXID: SPDXRef-Package-python-package-1-2f52f617f1548337
 PackageVersion: 1.0.1
 PackageSupplier: NOASSERTION
 PackageDownloadLocation: NOASSERTION
-FilesAnalyzed: false
+FilesAnalyzed: true
 PackageSourceInfo: acquired package info from installed python package manifest file: /somefile-1.txt
 PackageLicenseConcluded: NOASSERTION
 PackageLicenseDeclared: MIT
