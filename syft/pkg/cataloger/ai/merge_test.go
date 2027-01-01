@@ -135,6 +135,30 @@ func TestMergeSafeTensorsGroup(t *testing.T) {
 		}, md.UserMetadata)
 	})
 
+	t.Run("shard order does not change the merged metadata or package ID", func(t *testing.T) {
+		// Parsers run concurrently, so shards can arrive in any order. The merge
+		// must pick the same quantization and the same value for a shared
+		// UserMetadata key regardless of which shard is seen first.
+		s1 := shardMeta("aaaa", 3)
+		s1.Quantization = "F32"
+		s1.Parameters = 100
+		s1.UserMetadata = pkg.KeyValues{{Key: "part", Value: "0"}}
+		s2 := shardMeta("bbbb", 5)
+		s2.Quantization = "BF16"
+		s2.Parameters = 900
+		s2.UserMetadata = pkg.KeyValues{{Key: "part", Value: "1"}}
+
+		a := mergeSafeTensorsGroup([]pkg.Package{stPkg(s1, "/m/a.safetensors"), stPkg(s2, "/m/b.safetensors")})
+		b := mergeSafeTensorsGroup([]pkg.Package{stPkg(s2, "/m/b.safetensors"), stPkg(s1, "/m/a.safetensors")})
+
+		assert.Equal(t, a.Metadata, b.Metadata, "merged metadata must not depend on the order shards arrive in")
+		assert.Equal(t, "BF16", a.Metadata.(pkg.SafeTensorsModelInfo).Quantization, "the dtype covering the most parameters is reported")
+
+		a.SetID()
+		b.SetID()
+		assert.Equal(t, a.ID(), b.ID(), "package ID must not depend on the order shards arrive in")
+	})
+
 	t.Run("members without safetensors metadata are ignored in the rollup", func(t *testing.T) {
 		notST := pkg.Package{
 			Type:      pkg.ModelPkg,
