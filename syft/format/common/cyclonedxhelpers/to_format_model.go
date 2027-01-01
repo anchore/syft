@@ -54,7 +54,7 @@ func ToFormatModel(s sbom.SBOM) *cyclonedx.BOM {
 	}
 	components = append(components, toOSComponent(s.Artifacts.LinuxDistribution)...)
 
-	components = append(components, toFileComponents(s.Artifacts, entries, top)...)
+	components = append(components, toFileComponents(s.Artifacts, entries, withoutSourceFile(s.Source, entries, top))...)
 	cdxBOM.Components = &components
 
 	dependencies := toDependencies(s.Relationships)
@@ -63,6 +63,38 @@ func ToFormatModel(s sbom.SBOM) *cyclonedx.BOM {
 	}
 
 	return cdxBOM
+}
+
+// withoutSourceFile drops the coordinate for the scanned file itself when the
+// source is a single file. That file is already described by
+// metadata.component (see toBomDescriptorComponent), so also listing it as a
+// file component duplicates it in the BOM -- and whether the duplicate
+// appeared depended on the host OS path handling (see #4242, where a
+// conan.lock scan on Linux listed /conan.lock as a component and the same
+// scan on Windows did not). Coordinates with nested archive entries are
+// kept: the archive component is what its entries are described under.
+func withoutSourceFile(src source.Description, entries map[file.Coordinates][]file.Coordinates, coordinates []file.Coordinates) []file.Coordinates {
+	metadata, ok := src.Metadata.(source.FileMetadata)
+	if !ok {
+		return coordinates
+	}
+	// the source path is a host path, so it may use Windows separators even
+	// though coordinates always use forward slashes
+	name := metadata.Path
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	if name == "" {
+		return coordinates
+	}
+	filtered := coordinates[:0:0]
+	for _, coordinate := range coordinates {
+		if len(entries[coordinate]) == 0 && coordinate.RealPath == "/"+name {
+			continue
+		}
+		filtered = append(filtered, coordinate)
+	}
+	return filtered
 }
 
 // toFileComponents describes each of coordinates that is a regular file with metadata, named by its path
