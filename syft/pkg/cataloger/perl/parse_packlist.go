@@ -55,6 +55,9 @@ func parsePacklist(_ context.Context, _ file.Resolver, _ *generic.Environment, r
 			files = append(files, f)
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return nil, nil, err
+	}
 
 	location := reader.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation)
 	md := pkg.CpanDistribution{MainModule: moduleFromDashedName(name), Files: files}
