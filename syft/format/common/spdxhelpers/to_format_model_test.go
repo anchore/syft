@@ -1549,3 +1549,46 @@ func Test_toFiles_archiveType(t *testing.T) {
 		"c.txt":     {"TEXT"},
 	}, got)
 }
+
+func Test_toFormatModel_toolCreators(t *testing.T) {
+	tests := []struct {
+		name         string
+		descriptor   sbom.Descriptor
+		wantCreators []spdx.Creator
+	}{
+		{
+			name:       "third-party tool omits Anchore organization",
+			descriptor: sbom.Descriptor{Name: "cdxgen", Version: "12.9.3"},
+			wantCreators: []spdx.Creator{
+				{Creator: "cdxgen-12.9.3", CreatorType: "Tool"},
+			},
+		},
+		{
+			name:       "syft descriptor retains Anchore organization",
+			descriptor: sbom.Descriptor{Name: "syft", Version: "1.57.2"},
+			wantCreators: []spdx.Creator{
+				{Creator: "Anchore, Inc", CreatorType: "Organization"},
+				{Creator: "syft-1.57.2", CreatorType: "Tool"},
+			},
+		},
+		{
+			name:       "empty descriptor defaults to Anchore organization",
+			descriptor: sbom.Descriptor{},
+			wantCreators: []spdx.Creator{
+				{Creator: "Anchore, Inc", CreatorType: "Organization"},
+				{Creator: "-", CreatorType: "Tool"},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := ToFormatModel(sbom.SBOM{
+				Descriptor: tt.descriptor,
+				Artifacts:  sbom.Artifacts{Packages: pkg.NewCollection()},
+			})
+			require.NotNil(t, doc.CreationInfo)
+			assert.Equal(t, tt.wantCreators, doc.CreationInfo.Creators)
+		})
+	}
+}

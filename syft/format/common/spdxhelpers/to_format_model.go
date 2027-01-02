@@ -137,16 +137,7 @@ func ToFormatModel(s sbom.SBOM) *spdx.Document {
 			// 6.8: Creators: may have multiple keys for Person, Organization
 			//      and/or Tool
 			// Cardinality: mandatory, one or many
-			Creators: []spdx.Creator{
-				{
-					Creator:     "Anchore, Inc",
-					CreatorType: "Organization",
-				},
-				{
-					Creator:     s.Descriptor.Name + "-" + s.Descriptor.Version,
-					CreatorType: "Tool",
-				},
-			},
+			Creators: toCreators(s.Descriptor),
 
 			// 6.9: Created: data format YYYY-MM-DDThh:mm:ssZ
 			// Cardinality: mandatory, one
@@ -161,6 +152,21 @@ func ToFormatModel(s sbom.SBOM) *spdx.Document {
 		Relationships: allRelationships,
 		OtherLicenses: convertOtherLicense(otherLicenses),
 	}
+}
+
+func toCreators(desc sbom.Descriptor) []spdx.Creator {
+	var creators []spdx.Creator
+	if desc.Name == "" || strings.EqualFold(desc.Name, "syft") {
+		creators = append(creators, spdx.Creator{
+			Creator:     "Anchore, Inc",
+			CreatorType: "Organization",
+		})
+	}
+	creators = append(creators, spdx.Creator{
+		Creator:     desc.Name + "-" + desc.Version,
+		CreatorType: "Tool",
+	})
+	return creators
 }
 
 // toRootRelationships relates the root package to every package, and to each file nothing else CONTAINS: what is
