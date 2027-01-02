@@ -505,3 +505,35 @@ func Test_collectFiles_refusedChainIsDropped(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"/app.war", "/app.war!/WEB-INF/lib/a.jar"}, got)
 }
+
+func Test_extractComponents_preservesNonContainerNonFileComponent(t *testing.T) {
+	libComp := &cyclonedx.Component{
+		BOMRef:     "pkg:maven/com.example/my-library@1.2.3",
+		Type:       cyclonedx.ComponentTypeLibrary,
+		Group:      "com.example",
+		Name:       "my-library",
+		Version:    "1.2.3",
+		PackageURL: "pkg:maven/com.example/my-library@1.2.3",
+		Supplier: &cyclonedx.OrganizationalEntity{
+			Name: "Example Corp",
+		},
+	}
+
+	desc := extractComponents(&cyclonedx.Metadata{
+		Component: libComp,
+	})
+
+	assert.Equal(t, libComp.BOMRef, desc.ID)
+	assert.Equal(t, libComp.Name, desc.Name)
+	assert.Equal(t, libComp.Version, desc.Version)
+	assert.Equal(t, "Example Corp", desc.Supplier)
+	metaComp, ok := desc.Metadata.(cyclonedx.Component)
+	require.True(t, ok, "expected Metadata to preserve cyclonedx.Component")
+	assert.Equal(t, *libComp, metaComp)
+
+	// Empty component should still return empty Description.
+	emptyDesc := extractComponents(&cyclonedx.Metadata{
+		Component: &cyclonedx.Component{},
+	})
+	assert.Nil(t, emptyDesc.Metadata)
+}
