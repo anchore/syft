@@ -90,6 +90,7 @@ func defaultJavaClassifiers() []binutils.Classifier {
 					Class: "java-binary-openjdk-fallthrough",
 					EvidenceMatcher: m.FileContentsVersionMatcher(
 						"openjdk",
+						`\x00java\x00`,
 						// [NUL]19.0.1+10-21[NUL]
 						`(?m)\x00(?P<version>[0-9]+[.0-9]+[+][-0-9]+)\x00`,
 					),
@@ -100,6 +101,8 @@ func defaultJavaClassifiers() []binutils.Classifier {
 				{
 					Class: "java-binary-oracle",
 					EvidenceMatcher: m.FileContentsVersionMatcher(
+						// A version string alone can belong to a shim named java.
+						`\x00java\x00`,
 						// [NUL]19.0.1+10-21[NUL]
 						// java[NUL]1.8[NUL]1.8.0_451-b10
 						`(?m)\x00(?P<version>[0-9]+\.[0-9]+\.[-._+a-zA-Z0-9]+)\x00`,
@@ -176,6 +179,7 @@ func defaultJavaClassifiers() []binutils.Classifier {
 					EvidenceMatcher: binutils.MatchAll(
 						m.FileContentsVersionMatcher(
 							"openjdk",
+							`com\.sun\.tools\.example\.debug\.tty\.`,
 							`(?m)\x00(?P<version>[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?([-._a-zA-Z0-9]+)?)\x00`),
 					),
 					Package: "openjdk",
@@ -185,6 +189,8 @@ func defaultJavaClassifiers() []binutils.Classifier {
 				{
 					Class: "java-binary-jdk",
 					EvidenceMatcher: m.FileContentsVersionMatcher(
+						// Require the debugger entry point, not just a jdb filename.
+						`com\.sun\.tools\.example\.debug\.tty\.`,
 						`(?m)\x00(?P<version>[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?([-._a-zA-Z0-9]+)?)\x00`),
 					Package: "jdk",
 					PURL:    mustPURL("pkg:generic/oracle/jdk@version"),
