@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/anchore/syft/internal/log"
@@ -41,6 +42,7 @@ type lockPackage struct {
 	Integrity    string             `json:"integrity"`
 	License      packageLockLicense `json:"license"`
 	Dev          bool               `json:"dev"`
+	Link         bool               `json:"link"`
 	Dependencies map[string]string  `json:"dependencies"`
 }
 
@@ -79,12 +81,18 @@ func (a genericPackageLockAdapter) parsePackageLock(ctx context.Context, resolve
 		}
 	}
 
+	var relationships []artifact.Relationship
+
 	if lock.LockfileVersion == 1 {
 		pkgs = append(pkgs, a.packageLockV1Packages(ctx, resolver, reader.Location, lock.Dependencies)...)
+		pkg.Sort(pkgs)
+		relationships = dependency.Resolve(packageLockDependencySpecifier, pkgs)
 	}
 
 	if lock.LockfileVersion == 2 || lock.LockfileVersion == 3 {
-		for name, pkgMeta := range lock.Packages {
+		pkgByLockPath := make(map[string]pkg.Package, len(lock.Packages))
+		for lockPath, pkgMeta := range lock.Packages {
+			name := lockPath
 			if name == "" {
 				if pkgMeta.Name == "" {
 					continue
@@ -104,12 +112,106 @@ func (a genericPackageLockAdapter) parsePackageLock(ctx context.Context, resolve
 
 			newPkg := newPackageLockV2Package(ctx, a.licenseResolver, resolver, reader.Location, getNameFromPath(name), pkgMeta)
 			pkgs = append(pkgs, newPkg)
+			pkgByLockPath[lockPath] = newPkg
+		}
+
+		pkg.Sort(pkgs)
+		relationships = resolvePackageLockV2Relationships(lock.Packages, pkgByLockPath)
+	}
+
+	return pkgs, relationships, unknown.IfEmptyf(pkgs, "unable to determine packages")
+}
+
+// resolvePackageLockV2Relationships resolves npm package-lock v2/v3 dependency edges using
+// Node.js node_modules ancestor directory scoping so nested multi-version packages are not
+// falsely linked across unrelated parents.
+func resolvePackageLockV2Relationships(lockPackages map[string]lockPackage, pkgByLockPath map[string]pkg.Package) []artifact.Relationship {
+	paths := make([]string, 0, len(pkgByLockPath))
+	for lockPath := range pkgByLockPath {
+		paths = append(paths, lockPath)
+	}
+	sort.Strings(paths)
+
+	type edgeKey struct {
+		from artifact.ID
+		to   artifact.ID
+	}
+	seen := make(map[edgeKey]struct{})
+	var relationships []artifact.Relationship
+
+	for _, lockPath := range paths {
+		parentPkg := pkgByLockPath[lockPath]
+		pkgMeta, ok := lockPackages[lockPath]
+		if !ok || len(pkgMeta.Dependencies) == 0 {
+			continue
+		}
+
+		depNames := make([]string, 0, len(pkgMeta.Dependencies))
+		for depName := range pkgMeta.Dependencies {
+			depNames = append(depNames, depName)
+		}
+		sort.Strings(depNames)
+
+		for _, depName := range depNames {
+			depPkg, found := resolveNodeModulesDependency(lockPath, depName, lockPackages, pkgByLockPath)
+			if !found || depPkg.ID() == parentPkg.ID() {
+				continue
+			}
+			key := edgeKey{from: depPkg.ID(), to: parentPkg.ID()}
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+			relationships = append(relationships, artifact.Relationship{
+				From: depPkg,
+				To:   parentPkg,
+				Type: artifact.DependencyOfRelationship,
+			})
 		}
 	}
 
-	pkg.Sort(pkgs)
+	return relationships
+}
 
-	return pkgs, dependency.Resolve(packageLockDependencySpecifier, pkgs), unknown.IfEmptyf(pkgs, "unable to determine packages")
+func resolveNodeModulesDependency(
+	parentLockPath string,
+	depName string,
+	lockPackages map[string]lockPackage,
+	pkgByLockPath map[string]pkg.Package,
+) (pkg.Package, bool) {
+	scope := parentLockPath
+	for {
+		var candidate string
+		if scope == "" {
+			candidate = "node_modules/" + depName
+		} else {
+			candidate = scope + "/node_modules/" + depName
+		}
+
+		if depPkg, exists := pkgByLockPath[candidate]; exists {
+			// Follow workspace link entries (e.g. "node_modules/ws": {"resolved": "packages/ws", "link": true})
+			if meta, ok := lockPackages[candidate]; ok && meta.Link && meta.Resolved != "" {
+				if targetPkg, targetExists := pkgByLockPath[meta.Resolved]; targetExists {
+					return targetPkg, true
+				}
+			}
+			return depPkg, true
+		}
+
+		if scope == "" {
+			return pkg.Package{}, false
+		}
+
+		if idx := strings.LastIndex(scope, "/node_modules/"); idx >= 0 {
+			scope = scope[:idx]
+		} else if strings.HasPrefix(scope, "node_modules/") {
+			scope = ""
+		} else if idx := strings.LastIndex(scope, "/"); idx >= 0 {
+			scope = scope[:idx]
+		} else {
+			scope = ""
+		}
+	}
 }
 
 func (a genericPackageLockAdapter) packageLockV1Packages(ctx context.Context, resolver file.Resolver, location file.Location, dependencies map[string]lockDependency) []pkg.Package {
