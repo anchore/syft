@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/anchore/syft/syft/cpe"
 	"github.com/anchore/syft/syft/file"
@@ -92,6 +93,52 @@ func Test_newDotnetDepsPackage_AssignsRuntimeCPEs(t *testing.T) {
 			)
 
 			assert.Equal(t, tc.expected, actual.CPEs)
+		})
+	}
+}
+
+func Test_newDotnetDepsPackage_RuntimePackName(t *testing.T) {
+	tests := []struct {
+		name         string
+		nameVersion  string
+		libraryType  string
+		expectedName string
+	}{
+		{
+			name:         ".NET runtime pack",
+			nameVersion:  "runtimepack.Microsoft.NETCore.App.Runtime.linux-x64/8.0.0",
+			libraryType:  "runtimepack",
+			expectedName: "Microsoft.NETCore.App.Runtime.linux-x64",
+		},
+		{
+			name:         "ASP.NET Core runtime pack",
+			nameVersion:  "runtimepack.Microsoft.AspNetCore.App.Runtime.linux-x64/8.0.0",
+			libraryType:  "runtimepack",
+			expectedName: "Microsoft.AspNetCore.App.Runtime.linux-x64",
+		},
+		{
+			name:         "package that is not a runtime pack keeps its name",
+			nameVersion:  "runtimepack.Some.Package/1.0.0",
+			libraryType:  "package",
+			expectedName: "runtimepack.Some.Package",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := newDotnetDepsPackage(
+				logicalDepsJSONPackage{
+					NameVersion: tc.nameVersion,
+					Library:     &depsLibrary{Type: tc.libraryType},
+				},
+				file.NewLocation("/app/test.deps.json"),
+			)
+
+			assert.Equal(t, tc.expectedName, actual.Name)
+			assert.Contains(t, actual.PURL, "pkg:nuget/"+tc.expectedName+"@")
+			metadata, ok := actual.Metadata.(pkg.DotnetDepsEntry)
+			require.True(t, ok)
+			assert.Equal(t, tc.expectedName, metadata.Name)
 		})
 	}
 }
