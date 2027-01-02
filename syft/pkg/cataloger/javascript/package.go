@@ -250,18 +250,28 @@ func getLicenseFromNpmRegistry(baseURL, packageName, version string) (string, er
 		}
 	}()
 
-	// Read "license" from the response
-	var license struct {
-		License string `json:"license"`
+	// Read "license" (or the deprecated "licenses") from the response.
+	var response struct {
+		License  json.RawMessage `json:"license"`
+		Licenses json.RawMessage `json:"licenses"`
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&license); err != nil {
+	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		return "", fmt.Errorf("unable to parse license from npm registry: %w", err)
 	}
 
-	log.Tracef("Retrieved License: %s", license.License)
+	licenses, err := (packageJSON{License: response.License, Licenses: response.Licenses}).licensesFromJSON()
+	if err != nil {
+		return "", fmt.Errorf("unable to parse license from npm registry: %w", err)
+	}
+	if len(licenses) == 0 {
+		return "", nil
+	}
 
-	return license.License, nil
+	license := strings.Join(licenses, " OR ")
+	log.Tracef("Retrieved License: %s", license)
+
+	return license, nil
 }
 
 func finalizeLockPkg(ctx context.Context, resolver file.Resolver, location file.Location, p pkg.Package) pkg.Package {
