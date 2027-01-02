@@ -16,6 +16,28 @@ catalogers:
       - model
       - package
     parsers: # AUTO-GENERATED structure
+      - function: parseOllamaGGUFManifest
+        detector: # AUTO-GENERATED
+          method: glob # AUTO-GENERATED
+          criteria: # AUTO-GENERATED
+            - '**/manifests/*/*/*/*'
+        capabilities: # MANUAL - preserved across regeneration
+          - name: license
+            default: true
+          - name: dependency.depth
+            default: []
+          - name: dependency.edges
+            default: ""
+          - name: dependency.kinds
+            default: []
+          - name: package_manager.files.listing
+            default: false
+          - name: package_manager.files.digests
+            default: false
+          - name: package_manager.package_integrity_hash
+            default: true
+            evidence:
+              - GGUFFileHeader.MetadataKeyValuesHash
       - function: parseGGUFModel
         detector: # AUTO-GENERATED
           method: glob # AUTO-GENERATED

@@ -36,6 +36,7 @@ func TestGGUFCataloger_Globs(t *testing.T) {
 			pkgtest.NewCatalogTester().
 				FromDirectory(t, test.fixture).
 				ExpectsResolverContentQueries(test.expected).
+				IgnoreUnfulfilledPathResponses("**/manifests/*/*/*/*"). // Covered by the Ollama store tests.
 				TestCataloger(t, NewGGUFCataloger())
 		})
 	}
