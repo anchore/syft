@@ -180,6 +180,20 @@ func TestJavascriptLicenseResolver_getLicenses(t *testing.T) {
 			expectedRequests: 1,
 		},
 		{
+			name:             "remote search returns the license from a legacy license object",
+			searchRemote:     true,
+			response:         `{"license": {"type": "MIT", "url": "https://github.com/jonschlinkert/ansi-wrap/blob/master/LICENSE"}}`,
+			expected:         pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "MIT")),
+			expectedRequests: 1,
+		},
+		{
+			name:             "remote search returns licenses from the deprecated licenses array",
+			searchRemote:     true,
+			response:         `{"licenses": [{"type": "MIT"}, {"type": "Apache-2.0"}]}`,
+			expected:         pkg.NewLicenseSet(pkg.NewLicenseWithContext(ctx, "MIT OR Apache-2.0")),
+			expectedRequests: 1,
+		},
+		{
 			name:             "an empty license yields an empty license set",
 			searchRemote:     true,
 			response:         `{"name": "no-license-pkg"}`,
