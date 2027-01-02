@@ -35,6 +35,7 @@ const (
 // Note that the new logicalDepsJSONPackage now directly holds library and executable information.
 func newDotnetDepsPackage(lp logicalDepsJSONPackage, depsLocation file.Location) *pkg.Package {
 	name, ver := extractNameAndVersion(lp.NameVersion)
+	name = normalizeDepsName(name, lp)
 	locs := file.NewLocationSet(depsLocation.WithAnnotation(pkg.EvidenceAnnotationKey, pkg.PrimaryEvidenceAnnotation))
 
 	for _, pe := range lp.Executables {
@@ -62,6 +63,19 @@ func newDotnetDepsPackage(lp logicalDepsJSONPackage, depsLocation file.Location)
 	p.SetID()
 
 	return p
+}
+
+// normalizeDepsName removes the "runtimepack." prefix that deps.json puts in
+// front of a runtime pack's name (the library entry's type is "runtimepack").
+// The prefix is not part of the NuGet package name, and advisories are filed
+// under the name without it, e.g. Microsoft.NETCore.App.Runtime.linux-x64.
+func normalizeDepsName(name string, lp logicalDepsJSONPackage) string {
+	if lp.Library != nil && lp.Library.Type == "runtimepack" {
+		if rest, ok := strings.CutPrefix(name, "runtimepack."); ok {
+			return rest
+		}
+	}
+	return name
 }
 
 func isRuntime(name string) bool {
@@ -146,6 +160,7 @@ func runtimeCPEs(name, ver string) []cpe.CPE {
 // newDotnetDepsEntry creates a Dotnet dependency entry using the new logicalDepsJSONPackage.
 func newDotnetDepsEntry(lp logicalDepsJSONPackage) pkg.DotnetDepsEntry {
 	name, ver := extractNameAndVersion(lp.NameVersion)
+	name = normalizeDepsName(name, lp)
 
 	// since this is a metadata type, we should not allocate this collection unless there are entries; otherwise
 	// the JSON serialization will produce an empty object instead of omitting the field.
