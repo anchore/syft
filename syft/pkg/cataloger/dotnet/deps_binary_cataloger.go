@@ -531,7 +531,8 @@ func readPEFile(resolver file.Resolver, loc file.Location) (*logicalPE, error) {
 		return nil, nil
 	}
 
-	if !ldpe.CLR.HasEvidenceOfCLR() {
+	// the host of a framework-dependent single-file bundle is a native binary, so its deps.json is the only evidence of .NET
+	if !ldpe.CLR.HasEvidenceOfCLR() && ldpe.EmbeddedDepsJSON == "" {
 		// this is not a .NET binary
 		return nil, nil
 	}
