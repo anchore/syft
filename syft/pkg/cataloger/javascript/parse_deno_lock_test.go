@@ -96,6 +96,92 @@ func TestParseDenoLock(t *testing.T) {
 	pkgtest.TestFileParser(t, fixture, adapter.parseDenoLock, expectedPkgs, expectedRelationships)
 }
 
+// npm packages in deno.lock must emit dependency-of relationships both for
+// npm-to-npm and JSR-to-npm dependencies, not just JSR-to-JSR.
+func TestParseDenoLockNpmDependencies(t *testing.T) {
+	fixture := "test-fixtures/deno-npm-deps/deno.lock"
+
+	expectedPkgs := []pkg.Package{
+		{
+			Name:     "@hono/hono",
+			Version:  "4.13.18",
+			PURL:     "pkg:npm/%40hono/hono@4.13.18?repository_url=https%3A%2F%2Fjsr.io",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			Metadata: pkg.DenoLockEntry{
+				Integrity: "2e9a294f8ed5ca8f0dddf08927ad46111e756f3329f1483db550cd60757f7e21",
+			},
+		},
+		{
+			Name:     "@hono/zod-validator",
+			Version:  "0.9.1",
+			PURL:     "pkg:npm/%40hono/zod-validator@0.9.1?repository_url=https%3A%2F%2Fjsr.io",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			Metadata: pkg.DenoLockEntry{
+				Integrity:    "d395d5437509890184c593ce117e48cbe887e1f556b15d4cc27c39367599c69f",
+				Dependencies: []string{"jsr:@hono/hono", "npm:zod"},
+			},
+		},
+		{
+			Name:     "has-flag",
+			Version:  "4.0.0",
+			PURL:     "pkg:npm/has-flag@4.0.0",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			Metadata: pkg.NpmPackageLockEntry{
+				Integrity: "sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==",
+			},
+		},
+		{
+			Name:     "supports-color",
+			Version:  "7.2.0",
+			PURL:     "pkg:npm/supports-color@7.2.0",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			Metadata: pkg.NpmPackageLockEntry{
+				Integrity:    "sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==",
+				Dependencies: map[string]string{"has-flag": ""},
+			},
+		},
+		{
+			Name:     "zod",
+			Version:  "4.6.7",
+			PURL:     "pkg:npm/zod@4.6.7",
+			Language: pkg.JavaScript,
+			Type:     pkg.NpmPkg,
+			Metadata: pkg.NpmPackageLockEntry{
+				Integrity: "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==",
+			},
+		},
+	}
+
+	for i := range expectedPkgs {
+		expectedPkgs[i].Locations.Add(file.NewLocation(fixture))
+	}
+
+	expectedRelationships := []artifact.Relationship{
+		{
+			From: expectedPkgs[0], // @hono/hono
+			To:   expectedPkgs[1], // @hono/zod-validator (JSR-to-JSR)
+			Type: artifact.DependencyOfRelationship,
+		},
+		{
+			From: expectedPkgs[4], // zod
+			To:   expectedPkgs[1], // @hono/zod-validator (JSR-to-npm)
+			Type: artifact.DependencyOfRelationship,
+		},
+		{
+			From: expectedPkgs[2], // has-flag
+			To:   expectedPkgs[3], // supports-color (npm-to-npm)
+			Type: artifact.DependencyOfRelationship,
+		},
+	}
+
+	adapter := newGenericDenoLockAdapter(DefaultCatalogerConfig())
+	pkgtest.TestFileParser(t, fixture, adapter.parseDenoLock, expectedPkgs, expectedRelationships)
+}
+
 func Test_corruptDenoLock(t *testing.T) {
 	adapter := newGenericDenoLockAdapter(DefaultCatalogerConfig())
 	pkgtest.NewCatalogTester().

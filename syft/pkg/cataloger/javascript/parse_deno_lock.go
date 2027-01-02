@@ -153,7 +153,8 @@ func newDenoNpmPackage(location file.Location, name, version string, meta denoNp
 		Language:  pkg.JavaScript,
 		Type:      pkg.NpmPkg,
 		Metadata: pkg.NpmPackageLockEntry{
-			Integrity: meta.Integrity,
+			Integrity:    meta.Integrity,
+			Dependencies: denoNpmDependencies(meta.Dependencies),
 		},
 	}
 	p.SetID()
@@ -265,27 +266,65 @@ func denoNpmPackageURL(name, version string) string {
 }
 
 func denoLockDependencySpecifier(p pkg.Package) dependency.Specification {
-	meta, ok := p.Metadata.(pkg.DenoLockEntry)
-	if !ok {
-		return dependency.Specification{}
-	}
-
-	provides := []string{p.Name}
 	var requires []string
 
-	for _, dep := range meta.Dependencies {
-		name := parseDenoDependencyName(dep)
-		if name != "" {
+	switch meta := p.Metadata.(type) {
+	case pkg.DenoLockEntry:
+		for _, dep := range meta.Dependencies {
+			if name := parseDenoDependencyName(dep); name != "" {
+				requires = append(requires, name)
+			}
+		}
+	case pkg.NpmPackageLockEntry:
+		for name := range meta.Dependencies {
 			requires = append(requires, name)
 		}
+	default:
+		return dependency.Specification{}
 	}
 
 	return dependency.Specification{
 		ProvidesRequires: dependency.ProvidesRequires{
-			Provides: provides,
+			Provides: []string{p.Name},
 			Requires: requires,
 		},
 	}
+}
+
+// denoNpmDependencies converts the dependency specifiers recorded for an npm
+// package in deno.lock (e.g. "has-flag" or "zod@^4.2.1") into the
+// name-to-version-marker map used by pkg.NpmPackageLockEntry.
+func denoNpmDependencies(deps []string) map[string]string {
+	if len(deps) == 0 {
+		return nil
+	}
+
+	dependencies := make(map[string]string, len(deps))
+	for _, dep := range deps {
+		name, version := parseDenoDependencyNameVersion(dep)
+		if name == "" {
+			continue
+		}
+		dependencies[name] = version
+	}
+
+	if len(dependencies) == 0 {
+		return nil
+	}
+	return dependencies
+}
+
+func parseDenoDependencyNameVersion(dep string) (name, version string) {
+	dep = strings.TrimPrefix(dep, "jsr:")
+	dep = strings.TrimPrefix(dep, "npm:")
+
+	// specifiers may carry a version marker (range or exact version) and a
+	// resolved peer dependency suffix, both handled by parseDenoNpmNameVersion
+	if name, version = parseDenoNpmNameVersion(dep); name != "" {
+		return name, version
+	}
+
+	return parseDenoDependencyName(dep), ""
 }
 
 func parseDenoDependencyName(dep string) string {
