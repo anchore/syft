@@ -18,7 +18,7 @@ func (c depsCataloger) Name() string {
 	return "dotnet-deps-cataloger"
 }
 
-func (c depsCataloger) Catalog(_ context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
+func (c depsCataloger) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) {
 	depJSONDocs, unknowns, err := findDepsJSON(resolver)
 	if err != nil {
 		return nil, nil, err
@@ -28,5 +28,7 @@ func (c depsCataloger) Catalog(_ context.Context, resolver file.Resolver) ([]pkg
 		DepPackagesMustHaveDLL:  false,
 		DepPackagesMustClaimDLL: false,
 	})
+	enrichPackagesWithNuspecLicenses(ctx, resolver, pkgs, rels)
+
 	return pkgs, rels, unknowns
 }

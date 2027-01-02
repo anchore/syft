@@ -46,7 +46,7 @@ func (c depsBinaryCataloger) Name() string {
 	return "dotnet-deps-binary-cataloger"
 }
 
-func (c depsBinaryCataloger) Catalog(_ context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) { //nolint:funlen
+func (c depsBinaryCataloger) Catalog(ctx context.Context, resolver file.Resolver) ([]pkg.Package, []artifact.Relationship, error) { //nolint:funlen
 	elfDepsJSONs, elfUnknowns := findELFBundledDepsJSON(resolver)
 
 	depJSONDocs, unknowns, err := findDepsJSON(resolver)
@@ -140,6 +140,8 @@ func (c depsBinaryCataloger) Catalog(_ context.Context, resolver file.Resolver) 
 			})
 		}
 	}
+
+	enrichPackagesWithNuspecLicenses(ctx, resolver, pkgs, relationships)
 
 	// in the process of creating root-to-runtime relationships, we may have created duplicate relationships. Use the relationship index to deduplicate.
 	return pkgs, relationship.NewIndex(relationships...).All(), unknowns

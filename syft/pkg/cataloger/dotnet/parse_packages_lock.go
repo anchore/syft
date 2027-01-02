@@ -65,7 +65,7 @@ type packagesLockEdge struct {
 	child, parent artifact.ID
 }
 
-func parseDotnetPackagesLock(_ context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
+func parseDotnetPackagesLock(ctx context.Context, resolver file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
 	dec := json.NewDecoder(reader)
 
 	// unmarshal file
@@ -89,6 +89,7 @@ func parseDotnetPackagesLock(_ context.Context, _ file.Resolver, _ *generic.Envi
 	}
 
 	relationships := packagesLockRelationships(frameworks, pkgMap)
+	enrichPackagesWithNuspecLicenses(ctx, resolver, pkgs, relationships)
 
 	// sort the relationships for deterministic output
 	relationship.Sort(relationships)
