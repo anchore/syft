@@ -1,6 +1,7 @@
 package syftjson
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,8 @@ var _ sbom.FormatDecoder = (*decoder)(nil)
 
 type decoder struct{}
 
+// NewFormatDecoder returns a decoder for Syft JSON documents. After format identification,
+// JSON syntax errors include a one-based line and column, counting columns in Unicode code points.
 func NewFormatDecoder() sbom.FormatDecoder {
 	return decoder{}
 }
@@ -50,7 +53,7 @@ func (d decoder) Decode(r io.Reader) (*sbom.SBOM, sbom.FormatID, string, error) 
 	dec := json.NewDecoder(reader)
 
 	if err = dec.Decode(&doc); err != nil {
-		return nil, "", "", fmt.Errorf("unable to decode syft-json document: %w", err)
+		return nil, "", "", fmt.Errorf("unable to decode syft-json document: %w", withSyntaxErrorLocation(dec, err))
 	}
 
 	if doc.Schema.Version == "" {
@@ -64,6 +67,32 @@ func (d decoder) Decode(r io.Reader) (*sbom.SBOM, sbom.FormatID, string, error) 
 	}
 
 	return toSyftModel(doc), ID, doc.Schema.Version, nil
+}
+
+// A syntax error leaves the first JSON value in the decoder buffer. Count runes
+// before the offending byte without copying the document or reading it again.
+func withSyntaxErrorLocation(dec *json.Decoder, err error) error {
+	var syntaxErr *json.SyntaxError
+	if !errors.As(err, &syntaxErr) {
+		return err
+	}
+
+	r := bufio.NewReader(dec.Buffered())
+	line, column := 1, 1
+	for pos := int64(1); pos < syntaxErr.Offset; {
+		ch, size, readErr := r.ReadRune()
+		if readErr != nil {
+			return err
+		}
+		pos += int64(size)
+		if ch == '\n' {
+			line++
+			column = 1
+		} else {
+			column++
+		}
+	}
+	return fmt.Errorf("line %d, column %d: %w", line, column, err)
 }
 
 func (d decoder) Identify(r io.Reader) (sbom.FormatID, string) {

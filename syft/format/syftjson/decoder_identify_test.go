@@ -221,6 +221,23 @@ type readerOnly struct {
 	io.Reader
 }
 
+func Test_Decode_syntaxErrorLocation(t *testing.T) {
+	for _, tt := range []struct {
+		input string
+		want  string
+	}{
+		{"{\n" + `  "artifacts": [!],`, "line 2, column 17"},
+		{`{"é": !,`, "line 1, column 7"},
+	} {
+		doc := tt.input + testIdentifySchemaBlock + "}"
+		_, _, _, err := NewFormatDecoder().Decode(strings.NewReader(doc))
+
+		var syntaxErr *json.SyntaxError
+		require.ErrorAs(t, err, &syntaxErr)
+		assert.ErrorContains(t, err, tt.want+": "+syntaxErr.Error())
+	}
+}
+
 func Test_Decode_rejectsADocumentTheTailDidNotDescribe(t *testing.T) {
 	// the tail can find a schema block belonging to a later document in the stream; whatever it decides, Decode
 	// must not hand back the empty SBOM that parsing the first document into model.Document would produce
