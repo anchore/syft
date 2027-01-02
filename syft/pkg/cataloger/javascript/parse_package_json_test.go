@@ -2,6 +2,8 @@ package javascript
 
 import (
 	"context"
+	"io"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -470,6 +472,65 @@ func Test_pathContainsNodeModulesDirectory(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.path, func(t *testing.T) {
 			assert.Equal(t, test.expected, pathContainsNodeModulesDirectory(test.path))
+		})
+	}
+}
+
+func TestParsePackageJSON_SkipsSubpathStubsAndTestFixtures(t *testing.T) {
+	ctx := context.TODO()
+	tests := []struct {
+		name     string
+		path     string
+		content  string
+		wantPkgs int
+	}{
+		{
+			name:     "subpath stub with hyphenated name",
+			path:     "app/node_modules/@firebase/auth/cordova/package.json",
+			content:  `{"name":"@firebase/auth-cordova","browser":"./cordova.js","typings":"./cordova.d.ts"}`,
+			wantPkgs: 0,
+		},
+		{
+			name:     "subpath stub with slash name",
+			path:     "app/node_modules/@firebase/auth/web-extension/package.json",
+			content:  `{"name":"@firebase/auth/web-extension","module":"./index.js"}`,
+			wantPkgs: 0,
+		},
+		{
+			name:     "test fixture inside node_modules package",
+			path:     "app/node_modules/resolve/test/resolver/baz/package.json",
+			content:  `{"name":"baz","main":"quux.js"}`,
+			wantPkgs: 0,
+		},
+		{
+			name:     "__fixtures__ inside node_modules package",
+			path:     "app/node_modules/some-lib/__fixtures__/sample/package.json",
+			content:  `{"name":"sample"}`,
+			wantPkgs: 0,
+		},
+		{
+			name:     "bundled versionless dependency under dist/compiled is preserved",
+			path:     "app/node_modules/next/dist/compiled/semver/package.json",
+			content:  `{"name":"semver","main":"index.js"}`,
+			wantPkgs: 1,
+		},
+		{
+			name:     "enclosing node_modules package itself is preserved",
+			path:     "app/node_modules/@firebase/auth/package.json",
+			content:  `{"name":"@firebase/auth","version":"1.13.12"}`,
+			wantPkgs: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := file.NewLocationReadCloser(
+				file.NewLocation(tc.path),
+				io.NopCloser(strings.NewReader(tc.content)),
+			)
+			pkgs, _, err := parsePackageJSON(ctx, file.NewMockResolverForPaths(tc.path), nil, reader)
+			assert.NoError(t, err)
+			assert.Len(t, pkgs, tc.wantPkgs)
 		})
 	}
 }
