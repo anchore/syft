@@ -618,3 +618,25 @@ func TestGetPURL(t *testing.T) {
 		})
 	}
 }
+
+func TestNpmExternalReferencesWithoutSyftProperties(t *testing.T) {
+	component := cyclonedx.Component{
+		Type:       cyclonedx.ComponentTypeLibrary,
+		Name:       "example",
+		Version:    "1.0.0",
+		PackageURL: "pkg:npm/example@1.0.0",
+		ExternalReferences: &[]cyclonedx.ExternalReference{
+			{Type: cyclonedx.ERTypeDistribution, URL: "https://example.org/example.tgz"},
+			{Type: cyclonedx.ERTypeWebsite, URL: "https://example.org/"},
+		},
+	}
+
+	p := decodeComponent(&component)
+	got := EncodeComponent(*p, "", nil)
+	assert.Equal(t, component.ExternalReferences, got.ExternalReferences)
+
+	component.ExternalReferences = &[]cyclonedx.ExternalReference{
+		{Type: cyclonedx.ERTypeIssueTracker, URL: "https://example.org/issues"},
+	}
+	assert.Nil(t, decodeComponent(&component).Metadata)
+}

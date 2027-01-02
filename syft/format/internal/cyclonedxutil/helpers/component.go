@@ -125,6 +125,16 @@ func decodeComponent(c *cyclonedx.Component) *pkg.Package {
 	setPackageName(p, c)
 
 	internal.Backfill(p)
+
+	// Other CycloneDX producers can supply npm distribution and website URLs
+	// without the Syft metadata type normally used to decode them.
+	if metadataType == "" && p.Type == pkg.NpmPkg && c.ExternalReferences != nil {
+		var metadata pkg.NpmPackage
+		decodeExternalReferences(c, &metadata)
+		if metadata.URL != "" || metadata.Homepage != "" {
+			p.Metadata = metadata
+		}
+	}
 	p.SetID()
 
 	return p
