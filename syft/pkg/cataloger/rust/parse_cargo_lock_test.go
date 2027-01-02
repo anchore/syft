@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/anchore/syft/syft/artifact"
 	"github.com/anchore/syft/syft/file"
@@ -908,4 +909,119 @@ func Test_corruptCargoLock(t *testing.T) {
 		FromFile(t, "testdata/glob-paths/src/Cargo.lock").
 		WithError().
 		TestParser(t, parseCargoLock)
+}
+
+// Cargo parses Cargo.lock with a TOML 1.1 parser, so a lock file may contain
+// syntax that TOML 1.0 rejects (multi-line inline tables with trailing commas,
+// \xHH and \e escapes, times without seconds).
+func TestCargoLockWithTOML11Syntax(t *testing.T) {
+	fixture := "testdata/toml-1.1/Cargo.lock"
+	locations := file.NewLocationSet(file.NewLocation(fixture))
+
+	ansiTerm := pkg.Package{
+		Name:      "ansi_term",
+		Version:   "0.12.1",
+		PURL:      "pkg:cargo/ansi_term@0.12.1",
+		Locations: locations,
+		Language:  pkg.Rust,
+		Type:      pkg.RustPkg,
+		Licenses:  pkg.NewLicenseSet(),
+		Metadata: pkg.RustCargoLockEntry{
+			Name:         "ansi_term",
+			Version:      "0.12.1",
+			Source:       "registry+https://github.com/rust-lang/crates.io-index",
+			Checksum:     "d52a9bb7ec0cf484c551830a7ce27bd20d67eac647e1befb56b0be4ee39a55d2",
+			Dependencies: []string{"winapi"},
+		},
+	}
+	winapi := pkg.Package{
+		Name:      "winapi",
+		Version:   "0.3.9",
+		PURL:      "pkg:cargo/winapi@0.3.9",
+		Locations: locations,
+		Language:  pkg.Rust,
+		Type:      pkg.RustPkg,
+		Licenses:  pkg.NewLicenseSet(),
+		Metadata: pkg.RustCargoLockEntry{
+			Name:         "winapi",
+			Version:      "0.3.9",
+			Source:       "registry+https://github.com/rust-lang/crates.io-index",
+			Checksum:     "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419",
+			Dependencies: []string{},
+		},
+	}
+
+	expectedPkgs := []pkg.Package{ansiTerm, winapi}
+	expectedRelationships := []artifact.Relationship{
+		{
+			From: winapi,
+			To:   ansiTerm,
+			Type: artifact.DependencyOfRelationship,
+		},
+	}
+
+	pkgtest.TestFileParser(t, fixture, parseCargoLock, expectedPkgs, expectedRelationships)
+}
+
+// each case exercises one piece of syntax that TOML 1.1 allows and TOML 1.0 does not
+func TestParseCargoLock_TOML11Features(t *testing.T) {
+	const pkgEntry = `
+[[package]]
+name = "memchr"
+version = "2.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78ca9ab1a0babb1e7d5695e3530886289c18cf2f87ec19a575a0abdce112e3a3"
+`
+	tests := []struct {
+		name  string
+		extra string
+	}{
+		{
+			// the previous parser (pelletier/go-toml v1) happened to accept this one,
+			// but it is TOML 1.1 syntax, so keep it as a regression guard
+			name:  "multi-line inline table",
+			extra: "[metadata]\ntool = {\n  name = \"cargo\"\n}\n",
+		},
+		{
+			name:  "trailing comma in inline table",
+			extra: "[metadata]\ntool = { name = \"cargo\", }\n",
+		},
+		{
+			name:  `\xHH escape`,
+			extra: "[metadata]\nnote = \"\\x41\"\n",
+		},
+		{
+			name:  `\e escape`,
+			extra: "[metadata]\nnote = \"\\e[0m\"\n",
+		},
+		{
+			name:  "local time without seconds",
+			extra: "[metadata]\ngenerated-at = 07:32\n",
+		},
+	}
+	memchr := pkg.Package{
+		Name:      "memchr",
+		Version:   "2.7.4",
+		PURL:      "pkg:cargo/memchr@2.7.4",
+		Locations: file.NewLocationSet(file.NewLocation("Cargo.lock")),
+		Language:  pkg.Rust,
+		Type:      pkg.RustPkg,
+		Licenses:  pkg.NewLicenseSet(),
+		Metadata: pkg.RustCargoLockEntry{
+			Name:         "memchr",
+			Version:      "2.7.4",
+			Source:       "registry+https://github.com/rust-lang/crates.io-index",
+			Checksum:     "78ca9ab1a0babb1e7d5695e3530886289c18cf2f87ec19a575a0abdce112e3a3",
+			Dependencies: []string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pkgtest.NewCatalogTester().
+				FromString("Cargo.lock", "version = 4\n"+pkgEntry+"\n"+tt.extra).
+				WithErrorAssertion(require.NoError).
+				Expects([]pkg.Package{memchr}, nil).
+				TestParser(t, parseCargoLock)
+		})
+	}
 }

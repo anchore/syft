@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -92,7 +91,7 @@ func addFiles(resolver file.Resolver, dbLocation file.Location, entry *pkg.Porta
 }
 
 func addLicenses(ctx context.Context, resolver file.Resolver, dbLocation file.Location, entry *pkg.PortageEntry) (pkg.LicenseSet, []file.Location) {
-	parentPath := filepath.Dir(dbLocation.LocalPath())
+	parentPath := path.Dir(dbLocation.LocalPath())
 
 	location := resolver.RelativeFileByPath(dbLocation, path.Join(parentPath, "LICENSE"))
 
@@ -115,7 +114,7 @@ func addLicenses(ctx context.Context, resolver file.Resolver, dbLocation file.Lo
 }
 
 func addSize(resolver file.Resolver, dbLocation file.Location, entry *pkg.PortageEntry) []file.Location {
-	parentPath := filepath.Dir(dbLocation.LocalPath())
+	parentPath := path.Dir(dbLocation.LocalPath())
 
 	location := resolver.RelativeFileByPath(dbLocation, path.Join(parentPath, "SIZE"))
 

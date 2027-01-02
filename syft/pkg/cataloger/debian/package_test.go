@@ -2,16 +2,23 @@ package debian
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"os"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/anchore/syft/internal/relationship"
+	"github.com/anchore/syft/internal/sbomsync"
 	"github.com/anchore/syft/syft/file"
 	"github.com/anchore/syft/syft/linux"
 	"github.com/anchore/syft/syft/pkg"
+	"github.com/anchore/syft/syft/sbom"
 )
 
 func Test_packageURL(t *testing.T) {
@@ -238,5 +245,190 @@ func Test_newDpkgPackage_declaredLicense(t *testing.T) {
 			sort.Strings(got)
 			require.Equal(t, test.expected, got)
 		})
+	}
+}
+
+// Image paths must retain forward slashes on every host.
+// Using filepath.Dir breaks these metadata lookups on Windows.
+func Test_getAdditionalFileListing_usesPosixImagePaths(t *testing.T) {
+	const testDigest = "d41d8cd98f00b204e9800998ecf8427e"
+
+	tests := []struct {
+		name              string
+		dbLocation        file.Location
+		contentsByPath    map[string]string
+		expectedFiles     []pkg.DpkgFileRecord
+		expectedLocations []file.Location
+	}{
+		{
+			name:       "standard status database",
+			dbLocation: file.NewLocation("/var/lib/dpkg/status"),
+			contentsByPath: map[string]string{
+				"/var/lib/dpkg/info/test-package.md5sums":   testDigest + "  usr/bin/test-package\n",
+				"/var/lib/dpkg/info/test-package.conffiles": "/etc/test-package.conf\n",
+			},
+			expectedFiles: []pkg.DpkgFileRecord{
+				{
+					Path: "/usr/bin/test-package",
+					Digest: &file.Digest{
+						Algorithm: "md5",
+						Value:     testDigest,
+					},
+				},
+				{
+					Path:         "/etc/test-package.conf",
+					IsConfigFile: true,
+				},
+			},
+			expectedLocations: []file.Location{
+				file.NewLocation("/var/lib/dpkg/info/test-package.md5sums").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.SupportingEvidenceAnnotation),
+				file.NewLocation("/var/lib/dpkg/info/test-package.conffiles").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.SupportingEvidenceAnnotation),
+			},
+		},
+		{
+			name:       "distroless status database",
+			dbLocation: file.NewLocation("/var/lib/dpkg/status.d/test-package"),
+			contentsByPath: map[string]string{
+				"/var/lib/dpkg/status.d/test-package.md5sums": testDigest + "  usr/bin/test-package\n",
+			},
+			expectedFiles: []pkg.DpkgFileRecord{
+				{
+					Path: "/usr/bin/test-package",
+					Digest: &file.Digest{
+						Algorithm: "md5",
+						Value:     testDigest,
+					},
+				},
+			},
+			expectedLocations: []file.Location{
+				file.NewLocation("/var/lib/dpkg/status.d/test-package.md5sums").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.SupportingEvidenceAnnotation),
+			},
+		},
+		{
+			// a dpkg database within an archive has the archive as its real path, so the info directory
+			// must be found from the path within the archive (LocalPath), not from the real path
+			name: "status database within an archive",
+			dbLocation: file.NewLocationFromCoordinates(file.Coordinates{
+				RealPath: "/rootfs.tar",
+				FullPath: "/rootfs.tar" + file.ArchivePathSeparator + "var/lib/dpkg/status",
+			}),
+			contentsByPath: map[string]string{
+				"/var/lib/dpkg/info/test-package.md5sums":   testDigest + "  usr/bin/test-package\n",
+				"/var/lib/dpkg/info/test-package.conffiles": "/etc/test-package.conf\n",
+			},
+			expectedFiles: []pkg.DpkgFileRecord{
+				{
+					Path: "/usr/bin/test-package",
+					Digest: &file.Digest{
+						Algorithm: "md5",
+						Value:     testDigest,
+					},
+				},
+				{
+					Path:         "/etc/test-package.conf",
+					IsConfigFile: true,
+				},
+			},
+			expectedLocations: []file.Location{
+				file.NewLocation("/var/lib/dpkg/info/test-package.md5sums").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.SupportingEvidenceAnnotation),
+				file.NewLocation("/var/lib/dpkg/info/test-package.conffiles").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.SupportingEvidenceAnnotation),
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resolver := newDpkgMetadataResolver(test.contentsByPath)
+			actualFiles, actualLocations := getAdditionalFileListing(
+				resolver,
+				test.dbLocation,
+				pkg.DpkgDBEntry{Package: "test-package"},
+			)
+
+			if diff := cmp.Diff(test.expectedFiles, actualFiles); diff != "" {
+				t.Errorf("unexpected package files (-want +got):\n%s", diff)
+			}
+			require.Equal(t, test.expectedLocations, actualLocations)
+		})
+	}
+}
+
+// The dpkg records in testdata/bash-ownership are verbatim from debian:13.1-slim
+// (debian@sha256:a347fd7510ee31a84387619a492ad6c8eb0af2f2682b916ff3e643eb076f925a).
+// The resolver here matches posix paths exactly, as the image resolver does. The directory resolver
+// normalizes backslash request paths, so FromDirectory tests can't catch a lookup built with filepath on windows.
+func TestDBCataloger_ownedFilesExcludeBinaryDuplicates(t *testing.T) {
+	const fixture = "testdata/bash-ownership"
+	contentsByPath := make(map[string]string)
+	for _, p := range []string{
+		"/var/lib/dpkg/status",
+		"/var/lib/dpkg/info/bash.md5sums",
+		"/var/lib/dpkg/info/bash.conffiles",
+	} {
+		contents, err := os.ReadFile(fixture + p)
+		require.NoError(t, err)
+		contentsByPath[p] = string(contents)
+	}
+	resolver := newDpkgMetadataResolver(contentsByPath)
+
+	pkgs, _, err := NewDBCataloger().Catalog(context.Background(), resolver)
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	debBash := pkgs[0]
+	require.Equal(t, "bash", debBash.Name)
+
+	// the dpkg package must claim the files listed in its md5sums and conffiles
+	entry, ok := debBash.Metadata.(pkg.DpkgDBEntry)
+	require.True(t, ok, "expected dpkg metadata, got %T", debBash.Metadata)
+	assert.Contains(t, entry.OwnedFiles(), "/usr/bin/bash")
+	assert.Contains(t, entry.OwnedFiles(), "/etc/bash.bashrc")
+	assert.Contains(t, debBash.Locations.ToSlice(), file.NewLocation("/var/lib/dpkg/info/bash.md5sums").WithAnnotation(pkg.EvidenceAnnotationKey, pkg.SupportingEvidenceAnnotation))
+
+	// what the binary classifier reports for the same /usr/bin/bash
+	binBash := pkg.Package{
+		Name:      "bash",
+		Version:   "5.2.37",
+		Type:      pkg.BinaryPkg,
+		FoundBy:   "binary-classifier-cataloger",
+		PURL:      "pkg:generic/bash@5.2.37",
+		Locations: file.NewLocationSet(file.NewLocation("/usr/bin/bash")),
+	}
+	binBash.SetID()
+
+	// the same ownership steps, in the same order, as cataloging runs them (internal/task/relationship_tasks.go)
+	s := &sbom.SBOM{Artifacts: sbom.Artifacts{Packages: pkg.NewCollection(debBash, binBash)}}
+	accessor := sbomsync.NewBuilder(s).(sbomsync.Accessor)
+	relationship.ByFileOwnershipOverlapWorker(resolver, accessor)
+	relationship.ExcludeBinariesByFileOwnershipOverlap(accessor)
+
+	assert.Nil(t, s.Artifacts.Packages.Package(binBash.ID()), "binary bash should be excluded as a duplicate of the dpkg package that owns /usr/bin/bash")
+	assert.NotNil(t, s.Artifacts.Packages.Package(debBash.ID()), "the dpkg bash package should remain")
+}
+
+type dpkgMetadataResolver struct {
+	*file.MockResolver
+	contentsByPath map[string]string
+}
+
+var _ file.Resolver = (*dpkgMetadataResolver)(nil)
+
+func (r *dpkgMetadataResolver) FileContentsByLocation(location file.Location) (io.ReadCloser, error) {
+	contents, exists := r.contentsByPath[location.RealPath]
+	if !exists {
+		return nil, fmt.Errorf("no contents for path: %s", location.RealPath)
+	}
+
+	return io.NopCloser(strings.NewReader(contents)), nil
+}
+
+func newDpkgMetadataResolver(contentsByPath map[string]string) *dpkgMetadataResolver {
+	paths := make([]string, 0, len(contentsByPath))
+	for path := range contentsByPath {
+		paths = append(paths, path)
+	}
+
+	return &dpkgMetadataResolver{
+		MockResolver:   file.NewMockResolverForPaths(paths...),
+		contentsByPath: contentsByPath,
 	}
 }

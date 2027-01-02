@@ -18,29 +18,39 @@ import (
 
 const linuxKernelMagicName = "Linux kernel"
 
-func parseLinuxKernelFile(_ context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
+func parseLinuxKernelFile(ctx context.Context, _ file.Resolver, _ *generic.Environment, reader file.LocationReadCloser) ([]pkg.Package, []artifact.Relationship, error) {
 	unionReader, err := unionreader.GetUnionReader(reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("unable to get union reader for file: %w", err)
 	}
 	magicType, err := magic.GetType(unionReader)
+	if err == nil && len(magicType) > 0 && magicType[0] == linuxKernelMagicName {
+		if metadata := parseLinuxKernelMetadata(magicType); metadata.Version != "" {
+			return []pkg.Package{
+				newLinuxKernelPackage(
+					metadata,
+					reader.Location,
+				),
+			}, nil, nil
+		}
+	}
+
+	// deitch/magic only gives versions for x86 kernel images (it may recognize
+	// an arm64 Image, but like file(1) reports no version for it); fall back to
+	// detecting arm64 images (raw, compressed, or EFI-zboot-wrapped) ourselves.
+	if metadata, ok := parseARM64LinuxKernelImage(ctx, unionReader); ok {
+		return []pkg.Package{
+			newLinuxKernelPackage(
+				metadata,
+				reader.Location,
+			),
+		}, nil, nil
+	}
+
 	if err != nil {
 		return nil, nil, fmt.Errorf("unable to get magic type for file: %w", err)
 	}
-	if len(magicType) < 1 || magicType[0] != linuxKernelMagicName {
-		return nil, nil, nil
-	}
-	metadata := parseLinuxKernelMetadata(magicType)
-	if metadata.Version == "" {
-		return nil, nil, nil
-	}
-
-	return []pkg.Package{
-		newLinuxKernelPackage(
-			metadata,
-			reader.Location,
-		),
-	}, nil, nil
+	return nil, nil, nil
 }
 
 func parseLinuxKernelMetadata(magicType []string) (p pkg.LinuxKernel) {

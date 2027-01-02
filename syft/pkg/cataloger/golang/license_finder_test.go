@@ -207,6 +207,12 @@ func TestFindAllLicenseCandidatesUpwards(t *testing.T) {
 			fs := afero.NewMemMapFs()
 			setupFS, startDir, stopAt, expectedFiles := afero.Fs(fs), tt.startDir, tt.stopAt, tt.expectedFiles
 			if runtime.GOOS == "windows" {
+				if tt.startDir == "/" {
+					// afero >= v1.16 MemMapFs roots every path with a leading separator (C:\ -> \C:\), so files at
+					// the drive root are filed under \C: and can't be listed via C:\. Production uses OsFs, and the
+					// root-termination branch is still covered on unix.
+					t.Skip("MemMapFs can't list a windows drive root")
+				}
 				// the finder wants native absolute paths, so root the posix-style cases on a drive
 				setupFS = afero.NewBasePathFs(fs, `C:\`)
 				startDir, stopAt = winAbs(startDir), winAbs(stopAt)

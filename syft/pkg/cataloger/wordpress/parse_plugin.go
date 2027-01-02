@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 
@@ -56,7 +56,7 @@ func parseWordpressPluginFiles(ctx context.Context, resolver file.Resolver, _ *g
 	version, versionOk := fields["version"]
 
 	// get a plugin name from a plugin's directory name
-	pluginInstallDirectory := filepath.Base(filepath.Dir(reader.LocalPath()))
+	pluginInstallDirectory := path.Base(path.Dir(reader.LocalPath()))
 
 	if nameOk && name != "" && versionOk && version != "" {
 		var metadata pluginData
